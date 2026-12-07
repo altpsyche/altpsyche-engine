@@ -4248,7 +4248,10 @@ table, and the count is the first thing on it that is wrong.
    drops its own count and links the table, so the number is stated in one place. Quotes `CLAUDE.md`'s table naming
    both files. **How to reverse it**: write the two files again and move the table into them; what would change the
    answer is a consumer needing the design record as one document it can version on its own.
-4. **A test holds the table to `graph/capability.ts`.** A node test reads the `Capability` union and the rows of the
+4. **Landed on 2026-12-08: `tests/capability-table.test.ts`, 4 cases; with the `occlusion` row deleted it failed
+   naming `occlusion`, and with the row back it passed. The suite 1,011 passed and 1 skipped over 86 files.** The union is
+   reached through a `Record<Capability, true>`, so a new capability fails `type-check` until the test lists it.
+   **As planned:** A test holds the table to `graph/capability.ts`. A node test reads the `Capability` union and the rows of the
    table in `docs/GUIDE-backends.md`, and fails naming any capability that is in one and not the other, or a heading
    whose count disagrees with the union's length. Quotes the test failing when one row is deleted and passing when it is
    back, and the suite's total. Siva asked for the table to be generated from code; a test holding a hand-written table
