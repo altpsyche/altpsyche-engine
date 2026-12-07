@@ -9,6 +9,42 @@ carries fixes. A caret range on a `0.x` version tracks the last number alone, so
 `^0.3.0` will not pick up a later `0.4.0`: a consumer moves to a feature release by
 asking for it.
 
+## 0.7.1
+
+**A fix release.** No export is added and none moves, so no import line changes. A caret on
+`^0.7.0` picks it up.
+
+### Fixed: the read half of a 32 bit float pair binds on a device without `float32-filterable`
+
+The WebGPU backend declared every texture a shader samples as `sampleType: 'float'` in the bind
+group layout. On a device without the `float32-filterable` feature, the one sample type
+`r32float`, `rg32float` and `rgba32float` have is `unfilterable-float`, so the card refused the
+bind group, and a frame whose pair was in one of those formats could not draw there. Chrome's
+refusal reads:
+
+```
+None of the supported sample types (UnfilterableFloat) of [Texture ... R32Float] match the expected sample types (Float).
+```
+
+The layout now declares those three formats `unfilterable-float` on such a device, and keeps
+`float` where the feature is present, since that is what a source filtering the texture needs.
+On a device without the feature, read such a texture with `textureLoad`. **A sampled integer or
+depth format is still declared `float`**, which is not its sample type, and is not changed here.
+
+Found by declaring a frame with two pairs, one `rgba16float` and one `r32float`, which no frame
+in this repository had done. The same work found nothing else: two pairs in one frame are two
+swaps, each pair takes the format the source declares on the half it stores into, and each
+trades places only with its own other half. That is held by node tests against a recorded
+device, and the browser gate draws the same frame four times running in the pinned Chromium on
+WebGPU and reads both pairs back counting on their own.
+
+### Fixed: a doc comment in the published types no longer cites an unrelated roadmap item
+
+The comment on `Backend.program` in `graph/types.ts`, which reaches the published `.d.ts`,
+cited "ROADMAP.md item 15". That number belonged to the queue deleted at `0.3.0`, and
+`docs/ROADMAP.md` numbers from 1 again, so it pointed at an item about something else. It now
+names the queue it came from.
+
 ## 0.7.0
 
 **A feature release: a live surface's clock can be moved and read.** No export is added and none

@@ -6,7 +6,7 @@
  * command the moment it is made — so this is `submit/`'s whole job here: bind the
  * program the pipeline compiled and the quad the arena allocated, and draw the
  * frame's own corners. It lived inside the backend's `createProgram` until
- * ROADMAP.md item 13 gave the executor its own layer; the
+ * the pre-0.3.0 queue's item 13 gave the executor its own layer; the
  * calls are unchanged by the move.
  *
  * It names no DOM object, per RoadToPureEngine.md

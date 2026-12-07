@@ -440,6 +440,74 @@ if (!counting) {
   }
 }
 
+/**
+ * Two pairs counted frame by frame and read back, on both turns of the swap.
+ *
+ * `core-pairs` adds 1 to its `rgba16float` pair and 3 to its `r32float` pair every
+ * frame and draws the counts it read, which are the ones the frame before left, as
+ * whole steps of red and green. So the picture after frame n carries n - 1 and
+ * 3(n - 1). A pair that did not swap reads the half nobody writes and stays at zero,
+ * and a pair bound under the other pair's name reads a count of the wrong step, so
+ * four frames read in a row cover both turns twice and say which pair went wrong.
+ *
+ * WebGPU only, since the frame needs compute and WebGL 2 has none.
+ */
+const paired = corpus.find((one) => one.id === 'core-pairs');
+if (!paired) {
+  console.log('FAIL core-pairs is not in the corpus, so two pairs in one frame are held to nothing');
+  failures++;
+} else {
+  const counted = await page.evaluate(
+    async ({ frame, values, W, H }) => {
+      const device = await window.requestWebGPUDevice();
+      if (!device) return { error: 'no WebGPU adapter, the browser needs --enable-unsafe-webgpu' };
+      /** @type {string[]} */
+      const refusals = [];
+      device.addEventListener('uncapturederror', (event) => refusals.push(String(/** @type {any} */ (event).error.message)));
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const backend = window.createWebGPUBackend(canvas, device);
+      if (!backend) return { error: 'no webgpu context' };
+      backend.resize(W, H);
+      /** @type {{ half: number, full: number }[]} */
+      const frames = [];
+      try {
+        const program = backend.program(frame);
+        program.setUniforms(values);
+        for (let i = 0; i < 4; i++) {
+          program.draw();
+          const px = await backend.readPixels();
+          // The centre pixel: every cell holds the same count, so any pixel would do.
+          const at = (Math.floor(H / 2) * W + Math.floor(W / 2)) * 4;
+          frames.push({ half: Math.round((px[at] - 10) / 50), full: Math.round((px[at + 1] - 10) / 20) });
+        }
+        program.dispose();
+      } catch (e) {
+        return { error: String(/** @type {any} */ (e).message || e).slice(0, 300) };
+      }
+      backend.dispose();
+      return refusals.length ? { error: refusals[0].slice(0, 300) } : { frames };
+    },
+    { frame: paired.frame, values: paired.values, W, H }
+  );
+
+  if (counted.error) {
+    console.log(`FAIL core-pairs counted over four frames  ${counted.error}`);
+    failures++;
+  } else {
+    const frames = /** @type {{ half: number, full: number }[]} */ (counted.frames);
+    const reading = frames.map(({ half, full }) => `${half}/${full}`).join(', ');
+    const wrong = frames.findIndex(({ half, full }, i) => half !== i || full !== 3 * i);
+    if (wrong !== -1) {
+      console.log(`FAIL core-pairs counted over four frames  frame ${wrong + 1} read ${frames[wrong]?.half}/${frames[wrong]?.full}, expected ${wrong}/${3 * wrong}  ${reading}`);
+      failures++;
+    } else {
+      console.log(`PASS core-pairs counted over four frames  half/full read ${reading}`);
+    }
+  }
+}
+
 await browser.close();
 host.close();
 rmSync(staging, { recursive: true, force: true });

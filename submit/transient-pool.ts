@@ -1,9 +1,9 @@
 /**
  * The pool a transient is drawn from and returned to, which is what lets one
  * allocation serve many frames rather than one — RoadToPureEngine.md
- * §8's pooling and aliasing, ROADMAP item 18.
+ * §8's pooling and aliasing, the pre-0.3.0 queue's item 18.
  *
- * A transient's whole life is `submit/`'s (item 17): the graph declares it by
+ * A transient's whole life is `submit/`'s (that queue's item 17): the graph declares it by
  * descriptor, `FrameResources` allocates it, and at the end of the frame it is
  * done with. Item 17 threw that allocation away when the frame ended, so a
  * depth target the toy tier asks for on every frame was made and disposed sixty

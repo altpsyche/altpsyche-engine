@@ -1460,6 +1460,15 @@ function compileModules(
   return compiled;
 }
 
+/** The formats whose only sample type is `unfilterable-float` on a device without
+ * `float32-filterable`, which are the three 32 bit float colour formats the
+ * WebGPU specification lists under that feature. */
+const UNFILTERABLE_UNLESS_FEATURE: ReadonlySet<GPUTextureFormat> = new Set<GPUTextureFormat>([
+  'r32float',
+  'rg32float',
+  'rgba32float',
+]);
+
 /** The pipelines the frame names, each with the group-0 layout its own bindings
  * ask for. The layout is built from what the description says rather than
  * inferred, so two pipelines can share a resource without each inferring a layout
@@ -1550,10 +1559,21 @@ function buildPipelines(
         storageTexture: { access: 'write-only', format: resource.format },
       };
     }
-    // Every format this corpus samples is one the card can read between
-    // pixels of, and a sampled binding declared any other way needs a
-    // sampler the layout above would refuse.
-    return { binding: at.binding, visibility, texture: { sampleType: 'float' } };
+    // A 32 bit float format is one a card may read between pixels of only where
+    // the device has `float32-filterable`. Without it the format's one sample
+    // type is `unfilterable-float`, and a layout declaring `float` over it is a
+    // bind group the card refuses, so the read half of an `r32float` pair could
+    // not be bound at all. With it, `float` is kept, because it is the entry a
+    // source that filters the texture needs and one that only loads accepts.
+    // **To reverse**: return `float` for every format again. **What would change
+    // the answer**: a sampled integer or depth format, whose sample types are
+    // `uint`, `sint` or `depth` and which this still declares as `float`.
+    const unfilterable = UNFILTERABLE_UNLESS_FEATURE.has(resource.format) && !device.features.has('float32-filterable');
+    return {
+      binding: at.binding,
+      visibility,
+      texture: { sampleType: unfilterable ? 'unfilterable-float' : 'float' },
+    };
   };
 
   const wired: { index: number; layouts: GPUBindGroupLayout[]; bands: BindingSpec[][] }[] = [];

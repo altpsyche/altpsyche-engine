@@ -268,6 +268,33 @@ and stores into `next`, and the backend hands it a different one of the two each
 halves are the same size and the same format and are used both ways, so declaring it twice
 would be saying it twice.
 
+**A pair declares no format, because the format is read off the half the source stores into.**
+`next` above is `texture_storage_2d<rgba16float, write>`, so both halves of the pair are
+`rgba16float`. A sampled declaration such as `texture_2d<f32>` names no format, which is why
+the read half cannot be the one that decides. Change the storage declaration and the pair
+changes with it, with nothing else to edit.
+
+**`pairs` is a list, and each entry is a pair of its own.** Two fields that each grow out of
+their own last state, such as a height and a trail, are two entries:
+
+```ts
+// continues the block above
+const twoFields: DeclaredFrame['pairs'] = [
+  { read: 'heightWas', write: 'heightNow', size: GRID },
+  { read: 'trailWas', write: 'trailNow', size: GRID },
+];
+```
+
+Each entry becomes its own swap on the graph. Every pair trades places on the same frame, and
+each one trades only with its own other half, so a name of one pair is never handed a texture
+of the other. Each pair takes its own format from its own storage declaration, so one pair can
+be `rgba16float` and the other `r32float` in the same frame.
+
+Note that a 32 bit float format such as `r32float` can be read between pixels only on a device
+with the `float32-filterable` feature. On any other device the backend binds the read half as
+unfilterable, which `textureLoad` reads and `textureSample` with a filtering sampler does not.
+Read a 32 bit float pair with `textureLoad` unless you know the device has the feature.
+
 **`groupsToCover` is the dispatch count**, the size being covered divided by the
 `@workgroup_size` the entry point declares, rounded up. It is the one number in a frame that is
 neither in the source nor a free choice, and getting it wrong leaves the edge of a picture

@@ -10,9 +10,10 @@ look for a reason that stands on the package's own merits.
 
 | document | owns |
 | --- | --- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | the stack as built: the door, the layers, the three lifetimes, handles, the capability model |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | the stack as built: the door, **the layer map**, the three lifetimes, handles, the capability model |
 | [docs/API.md](docs/API.md) | every name the door exports, grouped by what a reader is doing |
-| [docs/GUIDE-frame-graph.md](docs/GUIDE-frame-graph.md), [docs/GUIDE-backends.md](docs/GUIDE-backends.md) | the consumer guides |
+| [docs/GUIDE-backends.md](docs/GUIDE-backends.md) | the consumer guide to choosing a backend, and **the capability table**: each capability, what each backend answers, and why |
+| [docs/GUIDE-frame-graph.md](docs/GUIDE-frame-graph.md) | the consumer guide to writing a frame, by hand or with `declaredFrame` |
 | [docs/DEVICES.md](docs/DEVICES.md) | hardware readings, one row per machine per day |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | the gates, what each cannot see, and the rules that are not negotiable |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | what is available to work on, what is blocked, and what is only an idea |

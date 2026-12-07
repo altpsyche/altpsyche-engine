@@ -184,6 +184,13 @@ Generated geometry is the exception and names a `GeometryPrimitive`, because
 `GEOMETRY_PRIMITIVE` is on the door: a generator you can already reach is one a declaration may
 name.
 
+A pair declares no format. **Both halves take the format the source declares on the half it
+stores into**, since a `texture_2d<f32>` names none. `pairs` is a list and each entry becomes
+one swap on the graph, so a frame may carry several pairs in different formats, and each pair
+trades places only with its own other half. On WebGPU the read half of an `r32float`,
+`rg32float` or `rgba32float` pair is bound as unfilterable on a device without
+`float32-filterable`, so read it there with `textureLoad`.
+
 **The dispatch count a compute pass carries:**
 
 ```ts

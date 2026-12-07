@@ -120,8 +120,10 @@ describe('the build-time translation path bakes GLSL and ships no translator', (
     // skipped on WebGL 2 for want of a baked vertex: every remaining skip is a real
     // capability answer. Item 21's step 4 added `core-multisample-depth`'s four — two
     // vertex stages for the two sheets, which lean opposite ways and so cannot share
-    // one, and two fragment stages for the two colours — making 55.
-    expect(entryTotal).toBe(55);
+    // one, and two fragment stages for the two colours — making 55. Item 23 added
+    // `core-pairs`'s two, the counting compute stage and the fragment stage that
+    // reads both pairs, both refused before translation — making 57.
+    expect(entryTotal).toBe(57);
   });
 
   it('overlays a hand-authored GLSL bake where naga has no storage-buffer syntax (item 105)', () => {

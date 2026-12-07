@@ -1,7 +1,7 @@
 /**
- * The two frame-attachment analyses of ROADMAP.md item 1,
+ * The two frame-attachment analyses of the pre-0.3.0 queue's item 1,
  * kept pure and device-free so `cost()` reads one of them and the executor reads
- * both without either restating the rule (item 19's discipline).
+ * both without either restating the rule (that queue's item 19's discipline).
  *
  * `frameStores` is the **discard** half: an attachment whose contents nothing
  * reads after the pass that wrote them need not be stored, so the card is asked
