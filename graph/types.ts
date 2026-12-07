@@ -1017,7 +1017,7 @@ export interface Backend {
    * replaces `createProgram`, which built all three inside one method; each
    * lifetime now lives in its own module (`resource/`, `pipeline/`, `submit/`) and
    * this only composes them, per RoadToPureEngine.md
-   * §5 and ROADMAP.md item 15.
+   * §5 and the pre-0.3.0 queue's item 15.
    *
    * What it hands back is the composed frame, not a named vocabulary type: item 90
    * deleted the `ShaderProgram` interface §14 called "three lifetimes in a trench

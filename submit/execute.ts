@@ -6,7 +6,7 @@
  * §7's `submit/` layer. Every pass of the frame is recorded onto a single encoder
  * and the whole frame submitted once, exactly as the WebGPU backend's `draw` did
  * before this was its own layer. It lived inside `createProgram` until
- * ROADMAP.md item 13 lifted it out, and item 16 moved the
+ * the pre-0.3.0 queue's item 13 lifted it out, and its item 16 moved the
  * last string lookups out of the frame loop: what this file reads is a
  * `ResolvedRun` per pass, carrying the pipeline, the bind groups, the attachment
  * textures and the query sets **as the objects themselves** rather than as names

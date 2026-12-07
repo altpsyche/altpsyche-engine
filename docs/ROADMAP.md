@@ -4228,7 +4228,9 @@ table, and the count is the first thing on it that is wrong.
    line before and after. A search for "eleven" across `docs/` also finds dated history, which stays:
    `docs/DEVICES.md:101` counts the presets one machine compared on one day, and this file's closed items quote what was
    true when they landed.
-2. **Thirteen code comments cite an old item number that now names a live, unrelated item.** The queue deleted at
+2. **Landed on 2026-12-08: 13 citations reworded, the search reading 0 at 24 or below and `npm test` unchanged at
+   1,007 passed and 1 skipped over 85 files.** Three bare "item N" references inside the same comments were reworded with
+   them, since they collide the same way and the search does not match them. **As planned:** Thirteen code comments cite an old item number that now names a live, unrelated item.** The queue deleted at
    0.3.0 numbered its items from 1, and this file numbers from 1 again, so a citation of "ROADMAP item N" with N at most
    24 now points at the wrong work. `graph/validate.ts:16` cites item 19 for a rule about storage-buffer sizes, and item
    19 here is about presets drawing on one backend. `grep -rnoE "ROADMAP(\.md)? item [0-9]+"` over `.ts` and `.mjs`
