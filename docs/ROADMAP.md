@@ -4224,7 +4224,8 @@ table, and the count is the first thing on it that is wrong.
 
 ### Steps
 
-1. **`docs/ARCHITECTURE.md:136` stops stating a count and links the table in `docs/GUIDE-backends.md`.** Quotes the
+1. **Landed on 2026-12-08: the line reads "Both backends answer honestly about every capability name" and links the
+   table, where it read "There are eleven capability names".** **As planned:** `docs/ARCHITECTURE.md:136` stops stating a count and links the table in `docs/GUIDE-backends.md`.** Quotes the
    line before and after. A search for "eleven" across `docs/` also finds dated history, which stays:
    `docs/DEVICES.md:101` counts the presets one machine compared on one day, and this file's closed items quote what was
    true when they landed.

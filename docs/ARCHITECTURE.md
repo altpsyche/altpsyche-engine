@@ -133,7 +133,8 @@ of `graph/types.ts` and it is the best rule in the codebase.
 
 So a graph *declares* the capabilities it needs, a device *reports* the ones it has, and
 `refusal(graph, device)` reads both and names what is missing, before anything reaches a
-driver. There are eleven capability names and both backends answer honestly about all of them.
+driver. Both backends answer honestly about every capability name, and the table of them, with what each
+backend answers and why, is in [GUIDE-backends.md](GUIDE-backends.md).
 Neither has a method the other throws from.
 
 Selection happens first. `selectBackend` reads the language a graph is authored in and what
