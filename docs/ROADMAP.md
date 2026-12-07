@@ -11,11 +11,11 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-08: item 23's step 2, blocked on Playwright's pinned browser, which could not be
-downloaded.** Item 24 has landed all five steps. Item 23 landed steps 1 and 3 and found one defect, the read half of an
+**What is open, as of 2026-12-08: nothing but the tag.** Item 23's step 2 landed the same day once the pinned browser
+could be downloaded, `gate:browser` 4 of 4. **Read before that**: Item 24 has landed all five steps. Item 23 landed steps 1 and 3 and found one defect, the read half of an
 `r32float` pair refused on a device without `float32-filterable`, fixed in `0.7.1`. `0.7.1` is prepared and not
 tagged: its release commit records `npm test` 1,022 passed and 1 skipped over 87 files and `gate:pack` 17 of 17, and
-`gate:browser` and `gate:card` were not read at that tree. The baseline below is the one taken at `0.7.0`. Item 23
+`gate:browser` was then read 4 of 4 over it; `gate:card` was not read, since no card is reachable from a cloud session. The baseline below is the one taken at `0.7.0`. Item 23
 proves that a frame may declare more than one texture pair, and item 24 fixes the design record a consumer is pointed
 at, which Siva settled on 2026-12-08. **Both ship together as `0.7.1`, Siva's call of 2026-12-08**: a fix release, since no export
 is added or moved. What a consumer sees is a doc comment in the published types and the `r32float` fix. The next
@@ -4198,7 +4198,11 @@ buffer, one pair and float attachments at two scales of the frame. That is conte
    fixture declares two pairs of different formats and a pass that writes both. One pair `rgba16float`, one
    `r32float`, each written with a value that depends on the frame count, so a pair that failed to swap reads a value
    a frame behind. Quotes the node tests added and the suite's total.
-2. **Blocked on 2026-12-08 on the browser download; the readback is written and has never run.** `core-pairs` is in
+2. **Landed on 2026-12-08: `gate:browser` 4 of 4 in the pinned Chromium 151, `core-pairs` reading half/full 0/0, 1/3,
+   2/6, 3/9 over four frames on WebGPU, 480,000 of 480,000 pixels lit, and 68 calls agreeing between the double and the
+   device. Its WebGL 2 draw is skipped, since the frame has a compute stage. The software renderer has
+   `float32-filterable`, so this reading cannot see the `r32float` fix; only a device without the feature can.** Until
+   the browser could be downloaded this step read: Blocked on 2026-12-08 on the browser download; the readback is written and has never run. `core-pairs` is in
    the corpus because the corpus is `CAPABILITY_FIXTURES`, and `gates/corpus.mjs` now draws it four frames running
    and fails unless the centre pixel decodes to `0/0, 1/3, 2/6, 3/9`. `npx playwright install chromium` failed with
    `Error: Download failed: server returned code 403 body 'request blocked: no rule or allowlist entry allows host

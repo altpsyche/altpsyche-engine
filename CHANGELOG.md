@@ -35,8 +35,8 @@ Found by declaring a frame with two pairs, one `rgba16float` and one `r32float`,
 in this repository had done. The same work found nothing else: two pairs in one frame are two
 swaps, each pair takes the format the source declares on the half it stores into, and each
 trades places only with its own other half. That is held by node tests against a recorded
-device. The same frame drawn in a real browser is written into the browser gate and has not yet
-been run.
+device, and the browser gate draws the same frame four times running in the pinned Chromium on
+WebGPU and reads both pairs back counting on their own.
 
 ### Fixed: a doc comment in the published types no longer cites an unrelated roadmap item
 
