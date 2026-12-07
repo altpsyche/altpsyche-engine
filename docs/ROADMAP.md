@@ -4184,7 +4184,15 @@ buffer, one pair and float attachments at two scales of the frame. That is conte
 
 ### Steps
 
-1. **A fixture declares two pairs of different formats and a pass that writes both.** One pair `rgba16float`, one
+1. **Landed on 2026-12-08: `core-pairs`, and `tests/two-pairs.test.ts` with 7 cases; the suite 1,020 passed and 1
+   skipped over 87 files, from 1,011 over 86.** The other two new tests are cases the corpus suites make per fixture,
+   one of them `core-pairs`'s asserted cost, 6,144 transient bytes, which is each pair priced at its own format. Each pass adds
+   1 to the `rgba16float` pair and 3 to the `r32float` pair, so the count is the frame count and a pair that did not
+   swap stops counting. On the recording double the two pairs are two swaps, bound the other way round on the second
+   turn and never across. Re-baked with `naga-cli 30.0.1`, the version the artifact names; the only change is
+   `core-pairs`'s two refusals. Seen and not changed: `refusal` reads neither `compute` nor `storage-texture` off the
+   data, so it answers null for `core-pairs` on a WebGL 2 device, as it does for `core-state`. **As planned:** A
+   fixture declares two pairs of different formats and a pass that writes both. One pair `rgba16float`, one
    `r32float`, each written with a value that depends on the frame count, so a pair that failed to swap reads a value
    a frame behind. Quotes the node tests added and the suite's total.
 2. **The fixture joins the browser corpus.** Quotes `gate:browser` 4 of 4, with the fixture's readback matching the

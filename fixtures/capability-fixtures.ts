@@ -771,6 +771,30 @@ export const CAPABILITY_FIXTURES: CapabilityFixture[] = [
     },
   },
   {
+    id: 'core-pairs',
+    language: 'wgsl',
+    source: 'core-pairs.wgsl',
+    uniforms: [
+      { name: 'u_time', type: 'float', value: 0 },
+      { name: 'u_resolution', type: 'vec2', value: [800, 600] },
+    ],
+    frame: {
+      // Two pairs in one frame, in two formats, which is the case the list exists
+      // for and the one no other fixture declares. Neither names a format: each
+      // pair takes the one its source declares on the half it stores into, so the
+      // first is `rgba16float` and the second `r32float` because the source says
+      // so. Sixteen cells square, since every cell holds the same count and the
+      // grid only has to be big enough to be read back.
+      pairs: [
+        { read: 'halfWas', write: 'halfNow', size: { width: 16, height: 16 } },
+        { read: 'fullWas', write: 'fullNow', size: { width: 16, height: 16 } },
+      ],
+      // The counting pass over the grid in blocks of the source's 8×8, then the
+      // frame drawn from the halves the counting pass did not write.
+      passes: [{ pipeline: 'step', groups: groupsToCover({ width: 16, height: 16 }, [8, 8, 1]) }, { pipeline: 'shade' }],
+    },
+  },
+  {
     id: 'core-report',
     language: 'wgsl',
     source: 'core-report.wgsl',

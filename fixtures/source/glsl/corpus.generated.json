@@ -289,6 +289,18 @@
         "capability": "storage-texture"
       }
     ],
+    "core-pairs": [
+      {
+        "entry": "step",
+        "stage": "compute",
+        "capability": "compute"
+      },
+      {
+        "entry": "shade",
+        "stage": "fragment",
+        "capability": "storage-texture"
+      }
+    ],
     "core-perdraw": [
       {
         "entry": "warp",

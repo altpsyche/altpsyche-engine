@@ -250,6 +250,19 @@ const EXPECTED: Record<string, FrameCost> = {
     // 12 + 16 + 262144 * 2.
     transientBytes: 524316,
   },
+  'core-pairs': {
+    passes: 2,
+    draws: 1,
+    dispatches: 1,
+    pipelineSwitches: 2,
+    bindSwitches: 2,
+    attachmentLoads: 0,
+    attachmentStores: 1,
+    // Two pairs, each priced at its own format: 16 * 16 rgba16float twice is
+    // 2048 * 2, and 16 * 16 r32float twice is 1024 * 2. A pair priced at the
+    // other pair's format would read 8192 or 4096.
+    transientBytes: 6144,
+  },
   'core-report': {
     passes: 2,
     draws: 2,
