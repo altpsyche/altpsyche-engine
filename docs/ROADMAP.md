@@ -4260,7 +4260,8 @@ table, and the count is the first thing on it that is wrong.
    today, so a refactor that broke nothing turns it red. This one holds a table to a type the package publishes, so it
    goes red only when the published list and its documentation part. **Open for the review**: whether
    the WebGPU and WebGL 2 columns should instead be generated from what each backend reports.
-5. **The consuming site repoints its citations, as a pointer only.** Siva's answer: the site's `CLAUDE.md` names the
+5. **Landed on 2026-12-08 in the site's repository as `080268a` on its `frost-plan` branch: its `CLAUDE.md` names the
+   two files and restates nothing, and cites none of the three paths that do not exist.** **As planned:** The consuming site repoints its citations, as a pointer only. Siva's answer: the site's `CLAUDE.md` names the
    two engine files in one line and restates nothing about them. That change is committed in the site's repository and
    not here; this step closes when it has landed.
 
