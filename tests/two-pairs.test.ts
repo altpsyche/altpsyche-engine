@@ -129,3 +129,44 @@ describe('the two pairs on the WebGPU backend', () => {
     ]);
   });
 });
+
+/** A backend over a device that keeps every layout entry it is handed, since a
+ * trace reads a sampled texture's entry as its kind alone. */
+function layoutsOver(features: string[]) {
+  const gpu = createFakeGPU({ connected: false });
+  for (const feature of features) gpu.features.add(feature);
+  const entries: GPUBindGroupLayoutEntry[][] = [];
+  const device = new Proxy(gpu.device, {
+    get(target, key) {
+      if (key === 'createBindGroupLayout') {
+        return (descriptor: GPUBindGroupLayoutDescriptor) => {
+          entries.push([...descriptor.entries]);
+          return target.createBindGroupLayout(descriptor);
+        };
+      }
+      const value = Reflect.get(target, key) as unknown;
+      return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+  const backend = createWebGPUBackend(gpu.canvas, device);
+  if (!backend) throw new Error('the fake canvas gave no WebGPU context');
+  backend.resize(800, 600);
+  backend.program(assembled());
+  // The drawing pass's layout: the block, halfWas, fullWas.
+  const drawing = entries.find((layout) => layout.some((entry) => entry.buffer?.type === 'uniform'));
+  return (binding: number) => drawing?.find((entry) => entry.binding === binding)?.texture?.sampleType;
+}
+
+describe('the read half of a pair a card cannot filter', () => {
+  it('is declared unfilterable on a device without float32-filterable, which is the only kind it will bind', () => {
+    const sampleType = layoutsOver([]);
+    expect(sampleType(1)).toBe('float');
+    expect(sampleType(3)).toBe('unfilterable-float');
+  });
+
+  it('stays filterable on a device with float32-filterable, so a source may still filter it there', () => {
+    const sampleType = layoutsOver(['float32-filterable']);
+    expect(sampleType(1)).toBe('float');
+    expect(sampleType(3)).toBe('float');
+  });
+});

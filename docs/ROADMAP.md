@@ -4200,6 +4200,14 @@ buffer, one pair and float attachments at two scales of the frame. That is conte
 3. **`docs/GUIDE-frame-graph.md` and `docs/API.md` say what the fixture proved**, including what a pair's format is
    read from. Quotes nothing, since it is prose; the commit names the fixture it describes.
 
+**Found by step 1 and fixed on 2026-12-08: the read half of an `r32float` pair could not be bound on a device without
+`float32-filterable`.** The WebGPU backend declared every sampled texture `sampleType: 'float'`, and a 32 bit float
+format's only sample type there is `unfilterable-float`, so the card refuses the bind group. The layout now declares
+`unfilterable-float` for `r32float`, `rg32float` and `rgba32float` on such a device and keeps `float` where the feature
+is present. Two node tests, one failing before the change. Not changed: a sampled integer or depth format is still
+declared `float`. No gate can see the defect, because the gates' device requests every feature its adapter has and the
+software renderer's adapter has `float32-filterable`.
+
 **Blocked**: nothing. Step 2 needs Playwright's pinned browser, and `gate:card` is never part of an unattended run.
 
 ### Done when
