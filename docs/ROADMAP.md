@@ -13,7 +13,12 @@ consuming site recorded as its D118 and which put this file here in the first pl
 
 **What is open, as of 2026-12-08: items 23 and 24, both planned and neither worked.** Item 23 proves that a frame
 may declare more than one texture pair, and item 24 fixes the design record a consumer is pointed at, which Siva
-settled on 2026-12-08. **As of 2026-09-26 the queue was empty.** Item 22, a clock a caller can move, opened and closed that day with `0.7.0`. The queue has emptied three times now — item 20 closed
+settled on 2026-12-08. **Both ship together as `0.7.1`, Siva's call of 2026-12-08**: a fix release, since no export
+is added or moved and the one change a consumer sees is a doc comment in the published types. If item 23 finds that
+two pairs do not swap on their own, the fix rides in the same release. The session that planned them had no
+`node_modules`, no registry and no browser, so neither item has been worked; the next session installs, works both,
+runs `npm test`, `npm run type-check`, `gate:pack` and `gate:browser`, and tags only when Siva says so. The release
+commit says what `gate:card` read, or that no card read it. **As of 2026-09-26 the queue was empty.** Item 22, a clock a caller can move, opened and closed that day with `0.7.0`. The queue has emptied three times now — item 20 closed
 it on 2026-09-12, the layer bound closed it again the same day, and **item 21 opened it on 2026-09-13
 and closed it on 2026-09-14**, all five steps and the card reading its last line wanted. The five
 ruled candidates and the four standing ideas further down are still ideas and not items, and picking
