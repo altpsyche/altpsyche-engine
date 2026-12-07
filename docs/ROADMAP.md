@@ -4241,7 +4241,8 @@ table, and the count is the first thing on it that is wrong.
    `tests/submit-seam.test.ts`. Each is reworded to name the queue deleted at 0.3.0, which `git show` recovers, and keeps
    its reasoning. Citations above 24 do not collide yet and are left to the candidate below on documents deleted at
    0.3.0. Quotes the same search reading 0 at 24 or below, and `npm test` unchanged, since only comments move.
-3. **Siva answered on 2026-12-08: the record is the documents that exist, and the table is held to the code.**
+3. **Landed on 2026-12-08: `CLAUDE.md`'s table names `docs/ARCHITECTURE.md` as the layer map and
+   `docs/GUIDE-backends.md` as the capability table, each on a row of its own.** **As planned:** Siva answered on 2026-12-08: the record is the documents that exist, and the table is held to the code.**
    `CLAUDE.md`'s table of documents names `docs/ARCHITECTURE.md` as the layer map and the capability model, and
    `docs/GUIDE-backends.md` as the capability table. No file is written under the old names. `docs/ARCHITECTURE.md`
    drops its own count and links the table, so the number is stated in one place. Quotes `CLAUDE.md`'s table naming
