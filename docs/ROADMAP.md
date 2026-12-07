@@ -12,8 +12,8 @@ done twice. A piece of work is filed where the thing it changes lives, which is 
 consuming site recorded as its D118 and which put this file here in the first place.
 
 **What is open, as of 2026-12-08: items 23 and 24, both planned and neither worked.** Item 23 proves that a frame
-may declare more than one texture pair, and item 24 fixes the design record a consumer is pointed at, part of which is
-Siva's call. **As of 2026-09-26 the queue was empty.** Item 22, a clock a caller can move, opened and closed that day with `0.7.0`. The queue has emptied three times now — item 20 closed
+may declare more than one texture pair, and item 24 fixes the design record a consumer is pointed at, which Siva
+settled on 2026-12-08. **As of 2026-09-26 the queue was empty.** Item 22, a clock a caller can move, opened and closed that day with `0.7.0`. The queue has emptied three times now — item 20 closed
 it on 2026-09-12, the layer bound closed it again the same day, and **item 21 opened it on 2026-09-13
 and closed it on 2026-09-14**, all five steps and the card reading its last line wanted. The five
 ruled candidates and the four standing ideas further down are still ideas and not items, and picking
@@ -4197,7 +4197,7 @@ buffer, one pair and float attachments at two scales of the frame. That is conte
 
 ## Item 24 — the design record a consumer is pointed at does not exist, and the count beside it is wrong
 
-**Opened on 2026-12-08, planned and not worked. Part of it is Siva's call, named below.** The consuming site's `CLAUDE.md` cites
+**Opened on 2026-12-08, planned and not worked. Siva settled its open call the same day, in step 2.** The consuming site's `CLAUDE.md` cites
 `docs/RENDERER-DESIGN.md` and `docs/ABSTRACTION.md` in this repository, and `renderer/types.ts`, as the vocabulary, the type surface, the
 capability table and the layer map. Neither file is here at `0.7.0`, there is no `renderer/` directory, and `CLAUDE.md`'s table of
 documents does not name the two files. What they held is spread over three places that exist:
@@ -4215,24 +4215,32 @@ table, and the count is the first thing on it that is wrong.
 
 ### Steps
 
-1. **`docs/ARCHITECTURE.md` says thirteen.** One sentence. Quotes `docs/ARCHITECTURE.md:136` reading thirteen. A
-   search for "eleven" across `docs/` also finds dated history, which stays: `docs/DEVICES.md:101` counts the presets
-   one machine compared on one day, and this file's closed items quote what was true when they landed.
-2. **Siva's call: where the design record lives.** Siva said on 2026-12-08 that it belongs in this repository, with
-   `docs/API.md` and the guides updated to match. What is open is its shape: either the two files are written again
-   under their old names, or `CLAUDE.md`'s table of documents names `docs/ARCHITECTURE.md` and
-   `docs/GUIDE-backends.md` as the record and the consumer's citations move to them. **Waits on Siva**; the session
-   presents both with what each costs and changes nothing until he answers.
-3. **The record is made to match the answer**, and every document in this repository that names a capability or a
-   layer agrees with it. Quotes a search for each of the thirteen names across `docs/`, with any document that lists
-   capabilities listing all thirteen.
-4. **The consuming site repoints its citations**, which is step 2 of its own item on documents that disagree with its
-   tree. That change is committed in the site's repository and not here; this step closes when it has landed.
+1. **`docs/ARCHITECTURE.md:136` stops stating a count and links the table in `docs/GUIDE-backends.md`.** Quotes the
+   line before and after. A search for "eleven" across `docs/` also finds dated history, which stays:
+   `docs/DEVICES.md:101` counts the presets one machine compared on one day, and this file's closed items quote what was
+   true when they landed.
+2. **Siva answered on 2026-12-08: the record is the documents that exist, and the table is held to the code.**
+   `CLAUDE.md`'s table of documents names `docs/ARCHITECTURE.md` as the layer map and the capability model, and
+   `docs/GUIDE-backends.md` as the capability table. No file is written under the old names. `docs/ARCHITECTURE.md`
+   drops its own count and links the table, so the number is stated in one place. Quotes `CLAUDE.md`'s table naming
+   both files. **How to reverse it**: write the two files again and move the table into them; what would change the
+   answer is a consumer needing the design record as one document it can version on its own.
+3. **A test holds the table to `graph/capability.ts`.** A node test reads the `Capability` union and the rows of the
+   table in `docs/GUIDE-backends.md`, and fails naming any capability that is in one and not the other, or a heading
+   whose count disagrees with the union's length. Quotes the test failing when one row is deleted and passing when it is
+   back, and the suite's total. Siva asked for the table to be generated from code; a test holding a hand-written table
+   is the form proposed here, because the table's "why" column is prose no code holds. **Open for the review**: whether
+   the WebGPU and WebGL 2 columns should instead be generated from what each backend reports.
+4. **The consuming site repoints its citations, as a pointer only.** Siva's answer: the site's `CLAUDE.md` names the
+   two engine files in one line and restates nothing about them. That change is committed in the site's repository and
+   not here; this step closes when it has landed.
 
 ### Done when
 
 - No document in this repository states the current capability count as anything other than thirteen; a dated reading
   keeps the count it was taken at.
+- A node test fails when a capability in `graph/capability.ts` has no row in the table, or a row names one the union
+  does not have.
 - `CLAUDE.md`'s table of documents names the file that holds the capability table and the file that holds the layer
   map, and both exist.
 - Every citation of this repository's design record in the site's `CLAUDE.md`
