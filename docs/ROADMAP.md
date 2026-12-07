@@ -4195,7 +4195,15 @@ buffer, one pair and float attachments at two scales of the frame. That is conte
    fixture declares two pairs of different formats and a pass that writes both. One pair `rgba16float`, one
    `r32float`, each written with a value that depends on the frame count, so a pair that failed to swap reads a value
    a frame behind. Quotes the node tests added and the suite's total.
-2. **The fixture joins the browser corpus.** Quotes `gate:browser` 4 of 4, with the fixture's readback matching the
+2. **Blocked on 2026-12-08 on the browser download; the readback is written and has never run.** `core-pairs` is in
+   the corpus because the corpus is `CAPABILITY_FIXTURES`, and `gates/corpus.mjs` now draws it four frames running
+   and fails unless the centre pixel decodes to `0/0, 1/3, 2/6, 3/9`. `npx playwright install chromium` failed with
+   `Error: Download failed: server returned code 403 body 'request blocked: no rule or allowlist entry allows host
+   "cdn.playwright.dev"'.`, and `gate:browser` then read 0 of 4, each gate failing with `browserType.launch: Failed to
+   launch chromium because executable doesn't exist at /opt/pw-browsers/chromium-1234/chrome-linux64/chrome`. The
+   machine has `chromium-1243` and a Chrome for Testing 158, and neither is the pinned build, so neither was run as the
+   gate. A session with the pinned browser runs `gate:browser` and ticks this step with what it reads. **As planned:**
+   The fixture joins the browser corpus. Quotes `gate:browser` 4 of 4, with the fixture's readback matching the
    expected values on both swaps.
 3. **`docs/GUIDE-frame-graph.md` and `docs/API.md` say what the fixture proved**, including what a pair's format is
    read from. Quotes nothing, since it is prose; the commit names the fixture it describes.
@@ -4208,7 +4216,8 @@ is present. Two node tests, one failing before the change. Not changed: a sample
 declared `float`. No gate can see the defect, because the gates' device requests every feature its adapter has and the
 software renderer's adapter has `float32-filterable`.
 
-**Blocked**: nothing. Step 2 needs Playwright's pinned browser, and `gate:card` is never part of an unattended run.
+**Blocked**: step 2, on Playwright's pinned browser, which the session of 2026-12-08 could not download. `gate:card`
+is never part of an unattended run.
 
 ### Done when
 
