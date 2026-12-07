@@ -4208,6 +4208,10 @@ documents does not name the two files. What they held is spread over three place
 | the capability model and the layer map | `docs/ARCHITECTURE.md`, "Capabilities are data" and "The layers" |
 | the text of a type | `graph/types.ts`, and `Capability` itself in `graph/capability.ts` |
 
+**The two files were retired on purpose, and the site's citation is what went stale.** `4d304c4` deleted them on
+2026-08-26, and `d40a2c5` the same day wrote `docs/ARCHITECTURE.md`, `docs/API.md` and the two guides that replaced
+them. Read off `git log --diff-filter=D` and `--diff-filter=A` with history fetched to depth 400.
+
 **And the record that exists disagrees with itself.** `docs/ARCHITECTURE.md:136` says there are eleven capability
 names. `graph/capability.ts` declares thirteen, and `docs/API.md:339` and `docs/GUIDE-backends.md:107` both say thirteen.
 **The reason stands on the package's own merits**: a reader choosing what to build checks it against the capability
@@ -4219,19 +4223,32 @@ table, and the count is the first thing on it that is wrong.
    line before and after. A search for "eleven" across `docs/` also finds dated history, which stays:
    `docs/DEVICES.md:101` counts the presets one machine compared on one day, and this file's closed items quote what was
    true when they landed.
-2. **Siva answered on 2026-12-08: the record is the documents that exist, and the table is held to the code.**
+2. **Thirteen code comments cite an old item number that now names a live, unrelated item.** The queue deleted at
+   0.3.0 numbered its items from 1, and this file numbers from 1 again, so a citation of "ROADMAP item N" with N at most
+   24 now points at the wrong work. `graph/validate.ts:16` cites item 19 for a rule about storage-buffer sizes, and item
+   19 here is about presets drawing on one backend. `grep -rnoE "ROADMAP(\.md)? item [0-9]+"` over `.ts` and `.mjs`
+   finds 13 such citations in 11 files: `graph/attachments.ts`, `graph/types.ts`, `graph/validate.ts`,
+   `submit/execute.ts`, `submit/gl2.ts`, `submit/plan.ts` (two), `submit/transient-pool.ts`,
+   `tests/examples-door.test.ts`, `tests/graph-refs.test.ts` (two), `tests/submit-executor.test.ts` and
+   `tests/submit-seam.test.ts`. Each is reworded to name the queue deleted at 0.3.0, which `git show` recovers, and keeps
+   its reasoning. Citations above 24 do not collide yet and are left to the candidate below on documents deleted at
+   0.3.0. Quotes the same search reading 0 at 24 or below, and `npm test` unchanged, since only comments move.
+3. **Siva answered on 2026-12-08: the record is the documents that exist, and the table is held to the code.**
    `CLAUDE.md`'s table of documents names `docs/ARCHITECTURE.md` as the layer map and the capability model, and
    `docs/GUIDE-backends.md` as the capability table. No file is written under the old names. `docs/ARCHITECTURE.md`
    drops its own count and links the table, so the number is stated in one place. Quotes `CLAUDE.md`'s table naming
    both files. **How to reverse it**: write the two files again and move the table into them; what would change the
    answer is a consumer needing the design record as one document it can version on its own.
-3. **A test holds the table to `graph/capability.ts`.** A node test reads the `Capability` union and the rows of the
+4. **A test holds the table to `graph/capability.ts`.** A node test reads the `Capability` union and the rows of the
    table in `docs/GUIDE-backends.md`, and fails naming any capability that is in one and not the other, or a heading
    whose count disagrees with the union's length. Quotes the test failing when one row is deleted and passing when it is
    back, and the suite's total. Siva asked for the table to be generated from code; a test holding a hand-written table
-   is the form proposed here, because the table's "why" column is prose no code holds. **Open for the review**: whether
+   is the form proposed here, because the table's "why" column is prose no code holds. **It is not the snapshot gate the
+   candidate "the layer table held to the walk" doubts**: that one would hold a table to whatever the tree imports
+   today, so a refactor that broke nothing turns it red. This one holds a table to a type the package publishes, so it
+   goes red only when the published list and its documentation part. **Open for the review**: whether
    the WebGPU and WebGL 2 columns should instead be generated from what each backend reports.
-4. **The consuming site repoints its citations, as a pointer only.** Siva's answer: the site's `CLAUDE.md` names the
+5. **The consuming site repoints its citations, as a pointer only.** Siva's answer: the site's `CLAUDE.md` names the
    two engine files in one line and restates nothing about them. That change is committed in the site's repository and
    not here; this step closes when it has landed.
 
@@ -4239,6 +4256,7 @@ table, and the count is the first thing on it that is wrong.
 
 - No document in this repository states the current capability count as anything other than thirteen; a dated reading
   keeps the count it was taken at.
+- No code comment cites "ROADMAP item N" for an N this file already uses for another item.
 - A node test fails when a capability in `graph/capability.ts` has no row in the table, or a row names one the union
   does not have.
 - `CLAUDE.md`'s table of documents names the file that holds the capability table and the file that holds the layer
@@ -4632,7 +4650,9 @@ broke nothing, which is the kind of gate that gets deleted.
 `git show` recovers all four, and `CLAUDE.md` says as much, so a reader is not stranded. **One of
 them is worse than stale, though**, and it is the reason this is written down: `graph/validate.ts:17`
 says a rule landed "per ROADMAP.md item 19", and `docs/ROADMAP.md` exists again with items 1 to 18, so
-that reference now points at a live document and a dead item number. `tests/import-graph.test.ts`
+that reference now points at a live document and a dead item number. **Read again on 2026-12-08**: the file now runs
+to item 24, so item 19 exists and is about something else, and 13 citations at 24 or below now point at live work;
+item 24 step 2 takes those, and this candidate keeps the ones above 24. `tests/import-graph.test.ts`
 carries the same shape — it says `host/loop.ts` "arrives with submit(graph), item 68" while `submit`
 has been on the door since 0.3.0. **What makes it doubtful** is that these are the *why* at the point
 of the decision, which `CLAUDE.md` says is where a decision goes and which survives a file move; the
@@ -4664,6 +4684,15 @@ a standing refusal here, so the direction is worth stating where it binds.
 painter it has not built yet. This package never imports that one. The case that looks like it needs
 the second is a shader declaring a camera, and the answer is that whatever holds both reads the
 camera from here and hands it to a figure as data.
+
+**The site is the other consumer, and until 2026-12-08 this section did not name it.** It depends on this package
+directly, at `^0.7.0` in its lock file, through 30 files under `lib/`, `components/`, `app/`, `hooks/`, `scripts/`
+and `tests/`. Its roadmap plans to move its one multi-pass published shader onto `declaredFrame` and then build a
+second on it. **That shader's sizes change per build tier, so its declaration is a function from the tier's numbers to
+a `DeclaredFrame`, written in the site.** Siva ruled on 2026-12-08 that this package offers nothing for it: a function
+returning data needs nothing from here, and a declaration parameterised by named numbers would be shaped around one
+caller. What would change that is a second consumer writing the same function. The one thing the plan asks of this
+package is item 23, which stands on its own merits.
 
 **Re-read on 2026-09-11, and the rows below had gone stale by four versions.** That package is at
 **2.8.0** with its GPU painter built — its paint/gpu.ts and figure/gpu-frame.ts exist, the second
@@ -4800,7 +4829,8 @@ rather than a plain one, which is the recommendation in its own roadmap and is a
 when it first imports a name from here, now earlier than its painter. The reason belongs in this file because the alternative puts two copies of this package in
 one page. That site depends on this one directly in nineteen files, none of which draws a figure, so
 it keeps the dependency after the painter lands there and then holds it twice, once directly and once
-through that package. Both ranges read `^0.3.0` today and a caret on a `0.x` tracks the last number
+through that package. Both ranges read `^0.3.0` today (written on 2026-09-11; **on 2026-12-08 the site's lock file reads `0.7.0` and
+`@altpsyche/maths` 3.4.1 declares the peer as `^0.6.0 || ^0.7.0`**) and a caret on a `0.x` tracks the last number
 alone, so they are identical now and split the moment either side moves a minor.
 
 **What two copies of this package cost, read from it rather than assumed.** Three pieces of
