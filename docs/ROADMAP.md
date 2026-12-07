@@ -11,7 +11,9 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-09-26: nothing.** Item 22, a clock a caller can move, opened and closed that day with `0.7.0`. The queue has emptied three times now — item 20 closed
+**What is open, as of 2026-12-08: items 23 and 24, both planned and neither worked.** Item 23 proves that a frame
+may declare more than one texture pair, and item 24 fixes the design record a consumer is pointed at, part of which is
+Siva's call. **As of 2026-09-26 the queue was empty.** Item 22, a clock a caller can move, opened and closed that day with `0.7.0`. The queue has emptied three times now — item 20 closed
 it on 2026-09-12, the layer bound closed it again the same day, and **item 21 opened it on 2026-09-13
 and closed it on 2026-09-14**, all five steps and the card reading its last line wanted. The five
 ruled candidates and the four standing ideas further down are still ideas and not items, and picking
@@ -4160,6 +4162,81 @@ built rather than a feature a consumer asked for.
 - `elapsed` reads the clock after a seek and after frames.
 - A non-finite seek throws and leaves the clock unchanged.
 - A seek on a surface whose card has gone, or that was disposed, draws nothing.
+
+## Item 23 — `declaredFrame` takes a list of pairs, and no fixture declares more than one
+
+**Opened on 2026-12-08, planned and not worked. A session reviews it against the tree before taking a step.**
+`DeclaredFrame.pairs` is a list, and `docs/GUIDE-frame-graph.md` works its example with one entry. No fixture and no
+test declares two: a search of every `.ts` file for a `pairs` list with a second entry finds none. So two claims the
+type makes have no gate behind them: that two pairs in one frame each swap on their own, and that a pair's format
+follows the storage texture the source declares for it. **The reason stands on the package's own merits**: a field
+that grows out of its own last state is the case `pairs` exists for, and a simulation with two such fields, a height
+and a trail, or two species of a reaction, is the next shape a consumer reaches for. A list whose second entry has
+never been drawn is a promise the package has not checked.
+
+The consumer that found it is a snow system planned in the site's repository, which needs a particle buffer, an atomic
+buffer, one pair and float attachments at two scales of the frame. That is context and not the reason.
+
+### Steps
+
+1. **A fixture declares two pairs of different formats and a pass that writes both.** One pair `rgba16float`, one
+   `r32float`, each written with a value that depends on the frame count, so a pair that failed to swap reads a value
+   a frame behind. Quotes the node tests added and the suite's total.
+2. **The fixture joins the browser corpus.** Quotes `gate:browser` 4 of 4, with the fixture's readback matching the
+   expected values on both swaps.
+3. **`docs/GUIDE-frame-graph.md` and `docs/API.md` say what the fixture proved**, including what a pair's format is
+   read from. Quotes nothing, since it is prose; the commit names the fixture it describes.
+
+**Blocked**: nothing. Step 2 needs Playwright's pinned browser, and `gate:card` is never part of an unattended run.
+
+### Done when
+
+- A frame declaring two pairs passes `validate`, `cost` and `refusal`, and draws.
+- Each pair holds the value its own pass wrote last frame, read on both swaps, on WebGPU.
+- A pair's format is stated in the guide, with the fixture that proves it named in the commit.
+
+## Item 24 — the design record a consumer is pointed at does not exist, and the count beside it is wrong
+
+**Opened on 2026-12-08, planned and not worked. Part of it is Siva's call, named below.** The consuming site's `CLAUDE.md` cites
+`docs/RENDERER-DESIGN.md` and `docs/ABSTRACTION.md` in this repository, and `renderer/types.ts`, as the vocabulary, the type surface, the
+capability table and the layer map. Neither file is here at `0.7.0`, there is no `renderer/` directory, and `CLAUDE.md`'s table of
+documents does not name the two files. What they held is spread over three places that exist:
+
+| what a reader wants | where it is at `0.7.0` |
+| --- | --- |
+| the capability table: each capability, what each backend answers, and why | `docs/GUIDE-backends.md`, "The thirteen capabilities" |
+| the capability model and the layer map | `docs/ARCHITECTURE.md`, "Capabilities are data" and "The layers" |
+| the text of a type | `graph/types.ts`, and `Capability` itself in `graph/capability.ts` |
+
+**And the record that exists disagrees with itself.** `docs/ARCHITECTURE.md:136` says there are eleven capability
+names. `graph/capability.ts` declares thirteen, and `docs/API.md:339` and `docs/GUIDE-backends.md:107` both say thirteen.
+**The reason stands on the package's own merits**: a reader choosing what to build checks it against the capability
+table, and the count is the first thing on it that is wrong.
+
+### Steps
+
+1. **`docs/ARCHITECTURE.md` says thirteen.** One sentence. Quotes `docs/ARCHITECTURE.md:136` reading thirteen. A
+   search for "eleven" across `docs/` also finds dated history, which stays: `docs/DEVICES.md:101` counts the presets
+   one machine compared on one day, and this file's closed items quote what was true when they landed.
+2. **Siva's call: where the design record lives.** Siva said on 2026-12-08 that it belongs in this repository, with
+   `docs/API.md` and the guides updated to match. What is open is its shape: either the two files are written again
+   under their old names, or `CLAUDE.md`'s table of documents names `docs/ARCHITECTURE.md` and
+   `docs/GUIDE-backends.md` as the record and the consumer's citations move to them. **Waits on Siva**; the session
+   presents both with what each costs and changes nothing until he answers.
+3. **The record is made to match the answer**, and every document in this repository that names a capability or a
+   layer agrees with it. Quotes a search for each of the thirteen names across `docs/`, with any document that lists
+   capabilities listing all thirteen.
+4. **The consuming site repoints its citations**, which is step 2 of its own item on documents that disagree with its
+   tree. That change is committed in the site's repository and not here; this step closes when it has landed.
+
+### Done when
+
+- No document in this repository states the current capability count as anything other than thirteen; a dated reading
+  keeps the count it was taken at.
+- `CLAUDE.md`'s table of documents names the file that holds the capability table and the file that holds the layer
+  map, and both exist.
+- Every citation of this repository's design record in the site's `CLAUDE.md`
+  resolves to a file here at the version the site installs.
 
 ## What is still to be settled, and it does not block item 1
 
