@@ -4205,8 +4205,13 @@ buffer, one pair and float attachments at two scales of the frame. That is conte
    gate. A session with the pinned browser runs `gate:browser` and ticks this step with what it reads. **As planned:**
    The fixture joins the browser corpus. Quotes `gate:browser` 4 of 4, with the fixture's readback matching the
    expected values on both swaps.
-3. **`docs/GUIDE-frame-graph.md` and `docs/API.md` say what the fixture proved**, including what a pair's format is
-   read from. Quotes nothing, since it is prose; the commit names the fixture it describes.
+3. **Landed on 2026-12-08: the guide and the reference say a pair's format is read off the half the source stores
+   into, that each entry of `pairs` is its own swap, and that a 32 bit float pair is read with `textureLoad` on a
+   device without `float32-filterable`.** The guide's new block compiles under `tests/docs-code.test.ts`, the suite
+   unchanged at 1,022 passed and 1 skipped. What it says rests on step 1 and the fix after it; the draw on a real
+   device waits on step 2. **As planned:** `docs/GUIDE-frame-graph.md` and `docs/API.md` say what the fixture proved,
+   including what a pair's format is read from. Quotes nothing, since it is prose; the commit names the fixture it
+   describes.
 
 **Found by step 1 and fixed on 2026-12-08: the read half of an `r32float` pair could not be bound on a device without
 `float32-filterable`.** The WebGPU backend declared every sampled texture `sampleType: 'float'`, and a 32 bit float
