@@ -336,6 +336,13 @@ export interface BindingSpec {
    * binding's rather than the resource's. Absent for a texture used one way and
    * for everything that is not a texture. */
   reads?: 'storage' | 'sample';
+  /** How this binding reaches its buffer, where the resource alone cannot say. A
+   * buffer one stage writes and another only reads is bound under two
+   * declarations, and a vertex stage may hold the read-only kind alone, so the
+   * resource is writable and this binding is not. Absent for a binding whose
+   * access is the resource's own, and for everything that is not a buffer. It may
+   * narrow the resource's access and never widen it. */
+  access?: 'read' | 'read-write';
   /** That this binding reads one `size`-byte slice of its buffer chosen per
    * draw rather than the whole buffer, absent for a binding every draw reads the
    * same. The buffer it names is bound as a uniform with a dynamic offset the

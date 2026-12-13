@@ -36,11 +36,18 @@ export interface DeclaredFrame {
    * whatever the memory held. */
   textures?: {
     name: string;
+    /** Every other name the source binds this same texture under. A texture a
+     * compute stage stores into and a fragment stage samples is two declarations
+     * in the source, since one binding cannot be both kinds, and without this the
+     * two names would be two textures with nothing written into the second.
+     * The texture carries the use of every name, and each binding the use of its
+     * own. */
+    aliases?: string[];
     size: DeclaredSize;
     /** The picture this texture is handed before anything reads it, absent for a
      * texture the shader itself writes. A texture with one is a texture the source
-     * samples, and one without is a texture the source stores into, so this is
-     * also what says which of the two a name is.
+     * samples through every name, and one without is a texture the source stores
+     * into through at least one, so this is also what says which of the two it is.
      *
      * **It carries the format and the address rather than naming a generator,
      * because a generator's name is the data it generates.** The pictures this
@@ -83,6 +90,13 @@ export interface DeclaredFrame {
    * itself lives, which is what a pass reading its own counts needs. */
   buffers?: {
     name: string;
+    /** Every other name the source binds this same buffer under, which is how a
+     * buffer a compute stage writes reaches a vertex or fragment stage: WGSL
+     * refuses a `read_write` storage buffer in a vertex stage, so the reader
+     * declares its own `var<storage, read>` at another binding. Each binding takes
+     * the access its own declaration names, and the buffer is writable if any of
+     * them is. */
+    aliases?: string[];
     bytes: DeclaredCount;
     /** Where the numbers this buffer is handed before anything reads it are
      * fetched from, absent for a buffer a pass fills or a query resolves into. A

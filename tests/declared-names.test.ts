@@ -195,3 +195,233 @@ describe('what review found the first reading let through', () => {
     expect(bytesOf(made)[0]).toBe(786432 * 4);
   });
 });
+
+// One texture, stored into by the compute stage as `field` and sampled by the
+// fragment stage as `painted`, at a size the source declares.
+const STORE_THEN_SAMPLE = `struct Uniforms { u_time: f32, u_resolution: vec2<f32> };
+@binding(0) @group(0) var<uniform> uniforms: Uniforms;
+@binding(1) @group(0) var field: texture_storage_2d<rgba8unorm, write>;
+const FIELD = 256u;
+
+@compute @workgroup_size(8, 8)
+fn fill(@builtin(global_invocation_id) pixel: vec3<u32>) {
+  if (pixel.x >= FIELD || pixel.y >= FIELD) { return; }
+  textureStore(field, vec2<i32>(pixel.xy), vec4<f32>(uniforms.u_time));
+}
+
+@binding(2) @group(0) var painted: texture_2d<f32>;
+@binding(3) @group(0) var smoothing: sampler;
+
+@fragment
+fn fragMain(@builtin(position) fragCoord: vec4<f32>) -> @location(0) vec4<f32> {
+  return textureSample(painted, smoothing, fragCoord.xy / uniforms.u_resolution);
+}`;
+
+const STORE_THEN_SAMPLE_FRAME: DeclaredFrame = {
+  textures: [{ name: 'field', aliases: ['painted'], size: { width: 'FIELD', height: 'FIELD' } }],
+  samplers: [{ name: 'smoothing', filter: 'linear', wrap: 'clamp' }],
+  passes: [{ pipeline: 'fill', groups: { cover: ['FIELD', 'FIELD'] } }, { pipeline: 'fragMain' }],
+};
+
+// The graph the declaration above stands for, written out by hand: one texture
+// carrying both uses, bound for storing at 1 and for sampling at 2.
+const STORE_THEN_SAMPLE_GRAPH: FrameGraph = {
+  authored: 'wgsl',
+  resources: [
+    { kind: 'uniform' },
+    { kind: 'texture', size: { width: 256, height: 256 }, format: 'rgba8unorm', use: ['storage', 'sample'] },
+    { kind: 'sampler', filter: 'linear', wrap: 'clamp' },
+  ],
+  modules: [{ name: 'wgsl', wgsl: '' }],
+  pipelines: [
+    {
+      kind: 'compute',
+      compute: { module: moduleHandle(0), entry: 'fill' },
+      bindings: [
+        { group: 0, binding: 0, resource: uniform(0), visibility: ['compute'] },
+        { group: 0, binding: 1, resource: texture(1), visibility: ['compute'], reads: 'storage' },
+      ],
+      workgroup: [8, 8, 1],
+    },
+    {
+      kind: 'render',
+      source: { wgsl: { vertex: '', fragment: '' } },
+      fragment: { document: 'wgsl', entry: 'fragMain' },
+      bindings: [
+        { group: 0, binding: 0, resource: uniform(0), visibility: ['fragment'] },
+        { group: 0, binding: 2, resource: texture(1), visibility: ['fragment'], reads: 'sample' },
+        { group: 0, binding: 3, resource: sampler(2), visibility: ['fragment'] },
+      ],
+    },
+  ],
+  passes: [
+    { pipeline: pipelineHandle(0), groups: [32, 32, 1] },
+    { pipeline: pipelineHandle(1), draws: [{ vertices: 3 }] },
+  ],
+};
+
+// A buffer a compute stage writes and a fragment stage reads through a read-only
+// declaration of its own, which WGSL needs since a binding has one access.
+const RECORDS = `struct Uniforms { u_time: f32, u_resolution: vec2<f32> };
+@group(0) @binding(0) var<uniform> uniforms: Uniforms;
+const TEXELS = 4096u;
+@group(0) @binding(1) var<storage, read_write> written: array<vec4<f32>>;
+@group(0) @binding(2) var<storage, read> records: array<vec4<f32>>;
+
+@compute @workgroup_size(64)
+fn place(@builtin(global_invocation_id) at: vec3<u32>) {
+  if (at.x >= TEXELS) { return; }
+  written[at.x] = vec4<f32>(fract(uniforms.u_time));
+}
+
+@fragment
+fn shade(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+  return records[u32(at.x) % TEXELS];
+}`;
+
+const RECORDS_FRAME: DeclaredFrame = {
+  buffers: [{ name: 'written', aliases: ['records'], bytes: 'TEXELS * 16' }],
+  passes: [{ pipeline: 'place', groups: { cover: ['TEXELS'] } }, { pipeline: 'shade' }],
+};
+
+/** The description with every document filled by the one source, which is what a
+ * loader does before a backend is handed it. */
+const filled = (frame: FrameGraph, code: string): FrameGraph =>
+  ({
+    ...frame,
+    modules: frame.modules.map((one) => ({ ...one, wgsl: code })),
+    pipelines: frame.pipelines.map((one) =>
+      one.kind === 'render' ? { ...one, source: { wgsl: { vertex: code, fragment: code } } } : one
+    ),
+  }) as FrameGraph;
+
+function backendOver() {
+  const gpu = createFakeGPU({ connected: false });
+  const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+  if (!backend) throw new Error('the fake canvas gave no WebGPU context');
+  backend.resize(800, 600);
+  return { gpu, backend };
+}
+
+describe('one texture bound under two names', () => {
+  it('is one resource carrying both uses, each binding saying which it does', () => {
+    expect(declaredFrame('fixture', STORE_THEN_SAMPLE, STORE_THEN_SAMPLE_FRAME)).toEqual(STORE_THEN_SAMPLE_GRAPH);
+  });
+
+  it('sizes a texture off a name, so a fixed size follows the source', () => {
+    const frame = declaredFrame('field', STORE_THEN_SAMPLE.replace('256u', '512u'), STORE_THEN_SAMPLE_FRAME);
+    expect((frame.resources[1] as TextureResource).size).toEqual({ width: 512, height: 512 });
+    expect(groupsOf(frame)[0]).toEqual([64, 64, 1]);
+  });
+
+
+  it('is refused where an alias is a name the source binds as no texture', () => {
+    const frame: DeclaredFrame = {
+      ...STORE_THEN_SAMPLE_FRAME,
+      textures: [{ name: 'field', aliases: ['smoothing'], size: { width: 8, height: 8 } }],
+      samplers: [],
+    };
+    expect(() => declaredFrame('fixture', STORE_THEN_SAMPLE, frame)).toThrow(
+      /binds "field" as "smoothing", which its source binds as no texture/
+    );
+  });
+
+  it('is refused where contents are given and one of its names is stored into', () => {
+    const frame: DeclaredFrame = {
+      ...STORE_THEN_SAMPLE_FRAME,
+      textures: [
+        { name: 'painted', aliases: ['field'], size: { width: 8, height: 8 }, sampled: { format: 'rgba8unorm', source: 'x.bin' } },
+      ],
+    };
+    expect(() => declaredFrame('fixture', STORE_THEN_SAMPLE, frame)).toThrow(
+      /gives "painted" contents and binds it as "field", which its source never samples/
+    );
+  });
+
+  it('is refused where a name is declared twice, since one binding would answer to two resources', () => {
+    const frame: DeclaredFrame = {
+      ...STORE_THEN_SAMPLE_FRAME,
+      textures: [
+        { name: 'field', aliases: ['painted'], size: { width: 8, height: 8 } },
+        { name: 'painted', size: { width: 8, height: 8 }, sampled: { format: 'rgba8unorm', source: 'x.bin' } },
+      ],
+    };
+    expect(() => declaredFrame('fixture', STORE_THEN_SAMPLE, frame)).toThrow(/declares "painted" twice/);
+  });
+
+  it('is refused where one pipeline reaches it through both names and one of them writes', () => {
+    const both = STORE_THEN_SAMPLE.replace(
+      'textureStore(field, vec2<i32>(pixel.xy), vec4<f32>(uniforms.u_time));',
+      'textureStore(field, vec2<i32>(pixel.xy), textureSampleLevel(painted, smoothing, vec2<f32>(0.5), 0.0));'
+    );
+    expect(() => declaredFrame('fixture', both, STORE_THEN_SAMPLE_FRAME)).toThrow(
+      /runs "fill" over "field" through both "field" and "painted", and one of them writes it/
+    );
+  });
+});
+
+describe('one buffer bound under two names', () => {
+  const frame = () => declaredFrame('records', RECORDS, RECORDS_FRAME);
+
+  it('is one writable resource, read-only on the binding whose declaration is', () => {
+    const made = frame();
+    expect(made.resources[1]).toEqual({ kind: 'buffer', bytes: 4096 * 16, access: 'read-write' });
+    expect(made.pipelines[0]!.bindings).toEqual([
+      { group: 0, binding: 0, resource: uniform(0), visibility: ['compute'] },
+      { group: 0, binding: 1, resource: buffer(1), visibility: ['compute'] },
+    ]);
+    expect(made.pipelines[1]!.bindings).toEqual([
+      { group: 0, binding: 2, resource: buffer(1), visibility: ['fragment'], access: 'read' },
+    ]);
+  });
+
+  it('reaches the WebGPU layout as read-only storage for the reader and writable storage for the writer', () => {
+    const { gpu, backend } = backendOver();
+    backend.program(filled(frame(), RECORDS));
+    const layouts = gpu.calls('createBindGroupLayout').map((call) => call.entries);
+    expect(layouts).toContainEqual([
+      { binding: 0, visibility: GPUShaderStage.COMPUTE, kind: 'buffer:uniform' },
+      { binding: 1, visibility: GPUShaderStage.COMPUTE, kind: 'buffer:storage' },
+    ]);
+    expect(layouts).toContainEqual([
+      { binding: 2, visibility: GPUShaderStage.FRAGMENT, kind: 'buffer:read-only-storage' },
+    ]);
+    // One buffer is made for the two names.
+    expect(gpu.calls('createBuffer').filter((call) => call.label === 'buffer1')).toHaveLength(1);
+    expect(gpu.calls('createBuffer').filter((call) => call.label === 'buffer2')).toHaveLength(0);
+  });
+
+  it('is refused where an alias is no storage buffer the source declares', () => {
+    expect(() =>
+      declaredFrame('records', RECORDS, { ...RECORDS_FRAME, buffers: [{ name: 'written', aliases: ['uniforms'], bytes: 64 }] })
+    ).toThrow(/binds the buffer "written" as "uniforms", which its source declares as no storage buffer/);
+  });
+
+  it('is refused by the graph where a binding would write a buffer the frame declares read-only', () => {
+    const made = frame();
+    const widened: FrameGraph = {
+      ...made,
+      resources: made.resources.map((one) => (one.kind === 'buffer' ? { ...one, access: 'read' as const } : one)),
+      pipelines: made.pipelines.map((one, at) =>
+        at === 0 ? { ...one, bindings: one.bindings.map((b) => (b.binding === 1 ? { ...b, access: 'read-write' as const } : b)) } : one
+      ),
+    };
+    expect(() => validate(widened)).toThrow(/writes resource 1 through binding 1, and it declares that buffer read-only/);
+  });
+
+  it('is found by any of its names where a pass reads its counts from it', () => {
+    const counted = RECORDS.replace(
+      '@group(0) @binding(2) var<storage, read> records: array<vec4<f32>>;',
+      '@group(0) @binding(2) var<storage, read> records: array<vec4<f32>>;\n@group(0) @binding(3) var<storage, read_write> counts: array<u32>;\n@group(0) @binding(4) var<storage, read> tally: array<u32>;'
+    )
+      .replace('if (at.x >= TEXELS) { return; }', 'if (at.x >= TEXELS) { return; }\n  counts[0] = 3u;')
+      .replace('return records[u32(at.x) % TEXELS];', 'return records[(u32(at.x) + tally[0]) % TEXELS];');
+    const made = declaredFrame('records', counted, {
+      ...RECORDS_FRAME,
+      buffers: [...RECORDS_FRAME.buffers!, { name: 'counts', aliases: ['tally'], bytes: 16 }],
+      passes: [RECORDS_FRAME.passes[0]!, { pipeline: 'shade', indirect: 'tally' }],
+    });
+    expect(made.passes[1]).toMatchObject({ draws: [{ indirect: buffer(2) }] });
+  });
+});
+

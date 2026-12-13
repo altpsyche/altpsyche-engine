@@ -180,6 +180,10 @@ blocks of the entry point's own `@workgroup_size`. `values` hands in the number 
 pipeline for an `override`, since the text still carries the source's own; it sizes the frame and
 is not passed on to the pipeline. Types: `DeclaredCount`, `DeclaredSize`.
 
+A texture or buffer bound under several names in the source is one resource, declared once with
+`aliases` naming the rest. Each binding keeps the access of its own declaration, which is how a
+buffer a compute stage writes reaches a vertex stage as read-only storage.
+
 It is not a second way to describe a frame. It returns the same `FrameGraph` the builders
 return, so `cost`, `validate`, `refusal` and both backends read it the same way.
 [GUIDE-frame-graph.md](GUIDE-frame-graph.md) works an example of two passes end to end. Type:

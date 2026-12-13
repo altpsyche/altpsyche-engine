@@ -89,6 +89,18 @@ export function validate(graph: FrameGraph): void {
   for (const spec of graph.pipelines) {
     for (const binding of spec.bindings) {
       wantsResource(binding.resource, undefined, 'binds');
+      // A binding's own access narrows its buffer's and may not widen it: the
+      // capability a write needs is read off the resource, so a binding writing a
+      // buffer declared read-only would reach a device that cannot write one.
+      if (binding.access !== undefined) {
+        wantsResource(binding.resource, 'buffer', 'binds by its access');
+        const held = graph.resources[indexOf(binding.resource)] as { access: 'read' | 'read-write' };
+        if (binding.access === 'read-write' && held.access === 'read') {
+          throw new Error(
+            `the frame for "${id}" writes resource ${indexOf(binding.resource)} through binding ${binding.binding}, and it declares that buffer read-only`
+          );
+        }
+      }
     }
     if (spec.kind === 'render') {
       // A render pipeline carries its own source (item 99) rather than a

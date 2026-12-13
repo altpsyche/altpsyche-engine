@@ -1541,12 +1541,14 @@ function buildPipelines(
     }
     // A buffer the source only reads is a different entry from one it writes,
     // and a layout claiming the writable kind over a source that declared the
-    // read-only one is a pipeline the card refuses by binding number.
+    // read-only one is a pipeline the card refuses by binding number. The
+    // binding's own access wins, since one buffer may be written through one
+    // declaration and read through another.
     if (resource.kind === 'buffer') {
       return {
         binding: at.binding,
         visibility,
-        buffer: { type: resource.access === 'read' ? 'read-only-storage' : 'storage' },
+        buffer: { type: (at.access ?? resource.access) === 'read' ? 'read-only-storage' : 'storage' },
       };
     }
     // How the binding reads it wins over what the resource is used for, since

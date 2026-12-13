@@ -337,6 +337,13 @@ Generated geometry is the exception and names a `GeometryPrimitive`, because
 `GEOMETRY_PRIMITIVE` is on the door: a generator you can already reach is one a declaration may
 name. [API.md](API.md) lists the fields.
 
+**One resource may have several names.** A compute stage stores into a texture through a
+`texture_storage_2d` and a fragment stage samples it through a `texture_2d`, which are two
+declarations at two bindings, so the texture is declared once with `aliases: ['painted']` naming
+the second. A buffer works the same way, and it is how a buffer a compute stage writes reaches a
+vertex stage: WGSL refuses a `read_write` storage buffer there, so the vertex stage declares
+`var<storage, read>` of its own and that binding is read-only while the buffer stays writable.
+
 ## Clipping a pass to a rectangle
 
 A pass may name the rectangle it is allowed to write into, which is `RenderPassSpec.scissor` on a

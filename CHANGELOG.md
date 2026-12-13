@@ -11,6 +11,19 @@ asking for it.
 
 ## Unreleased
 
+### Added: one texture or buffer bound under several names
+
+A texture a compute stage stores into and a fragment stage samples is two declarations in a WGSL
+source, since one binding cannot be both kinds, and `declaredFrame` made each name a texture of its
+own. `aliases` on a texture or a buffer names the other declarations of the same resource. The
+resource carries the use of every name, and each binding the use of its own. A buffer written by a
+compute stage and read by a vertex stage is the case WebGPU forces: a vertex stage may not hold a
+`read_write` storage buffer, so the reader declares `var<storage, read>` at another binding, and that
+binding now reaches the layout as `read-only-storage` while the buffer stays writable.
+
+`BindingSpec` gains `access`, which narrows a buffer binding's access below its resource's.
+`validate` refuses one that would widen it.
+
 ### Added: a count written as a name the source declares
 
 A size, a byte count, a group count and an instance count may each be written as a `const` or

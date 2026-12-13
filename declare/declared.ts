@@ -60,6 +60,9 @@ const FULLSCREEN_VERTICES = 3;
 /** How many copies of its geometry a pass draws when it asks for no number. */
 const ONE_INSTANCE = 1;
 
+/** Every name one texture or buffer is bound under, its own first. */
+const namesOf = (one: { name: string; aliases?: string[] }): string[] => [one.name, ...(one.aliases ?? [])];
+
 /** Where one buffer of a generated primitive is fetched from. The role is in the
  * name because a primitive is two files and both are the same shader's, and it is
  * one address per shader and primitive for the reason a picture's is: the numbers
@@ -136,6 +139,18 @@ export function declaredFrame(
     'scale' in size
       ? size
       : { width: count(`the width of ${what}`, size.width), height: count(`the height of ${what}`, size.height) };
+
+  // One name is one resource. A name declared twice, as an alias or otherwise,
+  // would have two resources answer one binding and only the last be bound.
+  const everyName = [
+    ...(declared.textures ?? []).flatMap(namesOf),
+    ...(declared.pairs ?? []).flatMap((pair) => [pair.read, pair.write]),
+    ...(declared.buffers ?? []).flatMap(namesOf),
+    ...(declared.samplers ?? []).map((one) => one.name),
+    ...(declared.attachments ?? []).map((one) => one.name),
+  ];
+  const twice = everyName.find((name, at) => everyName.indexOf(name) !== at);
+  if (twice !== undefined) throw new Error(`the frame for "${id}" declares "${twice}" twice`);
 
   // One pipeline per entry point a pass names, in the order the passes name them,
   // and a pipeline named by two passes is built once and run twice.
@@ -349,11 +364,36 @@ export function declaredFrame(
   // sized as a storage one is a binding the layout declares as the other kind,
   // and a stored name given a picture is bytes written into a texture the shader
   // overwrites before anything reads it.
+  //
+  // A texture bound under several names is held to the same rule over all of
+  // them: one given contents is sampled through every name, and one without is
+  // stored into through at least one and bound as a texture through the rest.
   for (const texture of declared.textures ?? []) {
-    const holds = texture.sampled ? sampled : written;
-    if (!holds.has(texture.name)) {
-      const verb = texture.sampled ? 'samples' : 'writes';
-      throw new Error(`the frame for "${id}" sizes a texture "${texture.name}" its source never ${verb}`);
+    if (texture.sampled) {
+      if (!sampled.has(texture.name)) {
+        throw new Error(`the frame for "${id}" sizes a texture "${texture.name}" its source never samples`);
+      }
+      const stores = (texture.aliases ?? []).find((alias) => !sampled.has(alias));
+      if (stores !== undefined) {
+        throw new Error(
+          `the frame for "${id}" gives "${texture.name}" contents and binds it as "${stores}", which its source never samples`
+        );
+      }
+    } else {
+      const names = namesOf(texture);
+      if (!names.some((name) => written.has(name))) {
+        throw new Error(`the frame for "${id}" sizes a texture "${texture.name}" its source never writes`);
+      }
+      const unbound = names.find((name) => !written.has(name) && !sampled.has(name));
+      if (unbound !== undefined) {
+        throw new Error(`the frame for "${id}" binds "${texture.name}" as "${unbound}", which its source binds as no texture`);
+      }
+      // The format is the store's, so two stores naming two formats leave the
+      // texture with two answers and the card refuses whichever binding is second.
+      const formats = [...new Set(names.filter((name) => written.has(name)).map((name) => written.get(name)!.format))];
+      if (formats.length > 1) {
+        throw new Error(`the frame for "${id}" stores into "${texture.name}" in two formats, ${formats.join(' and ')}`);
+      }
     }
     if (texture.sampled && 'scale' in texture.size) {
       throw new Error(`the frame for "${id}" gives "${texture.name}" contents and the frame's own size`);
@@ -372,7 +412,7 @@ export function declaredFrame(
     ];
     for (const [named, what] of takes) {
       if (named === undefined) continue;
-      const buffer = (declared.buffers ?? []).find((one) => one.name === named);
+      const buffer = (declared.buffers ?? []).find((one) => namesOf(one).includes(named));
       if (!buffer) {
         throw new Error(
           `the pass on "${pass.pipeline}" of "${id}" writes ${what} into "${named}", which the frame never declares`
@@ -394,8 +434,19 @@ export function declaredFrame(
     if (!stored.has(buffer.name) && !answers.has(buffer.name) && !perDrawBuffers.has(buffer.name)) {
       throw new Error(`the frame for "${id}" sizes a buffer "${buffer.name}" its source never declares`);
     }
+    // Only a storage buffer is bound under several names. A query's answers and a
+    // per-draw slice are each read through one binding by construction.
+    if ((buffer.aliases ?? []).length > 0 && !stored.has(buffer.name)) {
+      throw new Error(`the frame for "${id}" binds "${buffer.name}" under several names, and only a storage buffer is bound that way`);
+    }
+    const unbound = (buffer.aliases ?? []).find((alias) => !stored.has(alias));
+    if (unbound !== undefined) {
+      throw new Error(
+        `the frame for "${id}" binds the buffer "${buffer.name}" as "${unbound}", which its source declares as no storage buffer`
+      );
+    }
   }
-  const unsized = [...stored.keys()].find((name) => !(declared.buffers ?? []).some((one) => one.name === name));
+  const unsized = [...stored.keys()].find((name) => !(declared.buffers ?? []).some((one) => namesOf(one).includes(name)));
   if (unsized !== undefined) {
     throw new Error(`the frame for "${id}" declares a buffer "${unsized}" in its source and no size for it`);
   }
@@ -409,7 +460,7 @@ export function declaredFrame(
         ? pass.groups.indirect
         : undefined);
     if (named === undefined) continue;
-    if (!(declared.buffers ?? []).some((one) => one.name === named)) {
+    if (!(declared.buffers ?? []).some((one) => namesOf(one).includes(named))) {
       throw new Error(
         `the pass on "${pass.pipeline}" of "${id}" reads its counts from "${named}", which the frame never declares`
       );
@@ -446,7 +497,7 @@ export function declaredFrame(
   }
   if (
     declared.present !== undefined &&
-    !(declared.textures ?? []).some((one) => one.name === declared.present) &&
+    !(declared.textures ?? []).some((one) => namesOf(one).includes(declared.present!)) &&
     !attachments.has(declared.present)
   ) {
     throw new Error(`the frame for "${id}" shows "${declared.present}" and declares no texture by that name`);
@@ -485,14 +536,16 @@ export function declaredFrame(
     throw new Error(`the frame for "${id}" samples "${bound.name}", which keeps several samples a pixel`);
   }
   const described = [
-    ...(declared.textures ?? []),
+    ...(declared.textures ?? []).flatMap((one) => namesOf(one).map((name) => ({ name }))),
     ...paired,
     ...read,
     // A buffer only the card writes is left out, because no stage reads it and the
     // check below is about a resource the frame described for a stage that never
     // asks for it. A per-draw uniform buffer is read — one slice a draw — so it is
     // among what a layout may name and carries its per-draw binding below.
-    ...(declared.buffers ?? []).filter((buffer) => stored.has(buffer.name) || perDrawBuffers.has(buffer.name)),
+    ...(declared.buffers ?? [])
+      .filter((buffer) => stored.has(buffer.name) || perDrawBuffers.has(buffer.name))
+      .flatMap((one) => namesOf(one).map((name) => ({ name }))),
     ...(declared.samplers ?? []),
   ];
 
@@ -505,6 +558,33 @@ export function declaredFrame(
   const unread = described.find((resource) => !everyReader.some((name) => reaches.get(name)?.has(resource.name)));
   if (unread) {
     throw new Error(`the frame for "${id}" describes "${unread.name}", which no pass of it reads`);
+  }
+
+  // Whether a buffer is written through any of its names, which is the access the
+  // resource carries. A binding whose own declaration is read-only says so on the
+  // binding, since that is the only kind a vertex stage may hold.
+  const bufferAccess = new Map<string, 'read' | 'read-write'>();
+  for (const one of declared.buffers ?? []) {
+    const access = namesOf(one).some((name) => stored.get(name)?.access === 'read-write') ? 'read-write' : 'read';
+    for (const name of namesOf(one)) bufferAccess.set(name, access);
+  }
+
+  // One pipeline reaching a resource through two names, one of which writes it,
+  // is a dispatch or a pass using one resource as writable storage and as
+  // something else at once, which the card refuses as a usage conflict naming
+  // neither name.
+  for (const name of named) {
+    const entriesRun = stages.get(name) ? [name] : [name, ...(drawn.has(name) ? [drawn.get(name)!.vertex] : [])];
+    const reachedHere = new Set(entriesRun.flatMap((entry) => [...(reaches.get(entry) ?? [])]));
+    for (const one of [...(declared.textures ?? []), ...(declared.buffers ?? [])]) {
+      const through = namesOf(one).filter((alias) => reachedHere.has(alias));
+      const writes = through.some((alias) => written.has(alias) || stored.get(alias)?.access === 'read-write');
+      if (through.length > 1 && writes) {
+        throw new Error(
+          `the frame for "${id}" runs "${name}" over "${one.name}" through both "${through[0]}" and "${through[1]}", and one of them writes it`
+        );
+      }
+    }
   }
 
   // Each resource's handle: the index it sits at in the `resources` array below,
@@ -522,12 +602,26 @@ export function declaredFrame(
     resourceHandleOf.set(name, brand(handleAt));
     handleAt += 1;
   };
-  for (const one of declared.textures ?? []) registerResource(one.name, texture);
+  // An alias answers to the handle of the resource it names, which is what makes
+  // it one resource rather than two.
+  const registerAliases = (one: { name: string; aliases?: string[] }): void => {
+    for (const alias of one.aliases ?? []) {
+      nameIndex.set(alias, nameIndex.get(one.name)!);
+      resourceHandleOf.set(alias, resourceHandleOf.get(one.name)!);
+    }
+  };
+  for (const one of declared.textures ?? []) {
+    registerResource(one.name, texture);
+    registerAliases(one);
+  }
   for (const pair of declared.pairs ?? []) {
     registerResource(pair.read, texture);
     registerResource(pair.write, texture);
   }
-  for (const one of declared.buffers ?? []) registerResource(one.name, buffer);
+  for (const one of declared.buffers ?? []) {
+    registerResource(one.name, buffer);
+    registerAliases(one);
+  }
   for (const one of declared.samplers ?? []) registerResource(one.name, sampler);
   for (const one of declared.attachments ?? []) registerResource(one.name, texture);
   for (const one of declared.geometry ?? []) {
@@ -571,6 +665,11 @@ export function declaredFrame(
             // only answer for a name the frame uses both ways.
             ...(written.has(resource.name) ? { reads: 'storage' as const } : {}),
             ...(sampled.has(resource.name) ? { reads: 'sample' as const } : {}),
+            // A buffer bound read-only through this name and written through
+            // another carries its own access, which the resource's cannot say.
+            ...(stored.has(resource.name) && stored.get(resource.name)!.access !== bufferAccess.get(resource.name)
+              ? { access: stored.get(resource.name)!.access }
+              : {}),
             // A per-draw uniform buffer carries the width of the one slice a draw
             // reads of it, so the backend binds one record's worth at the draw's
             // offset rather than the whole buffer.
@@ -588,13 +687,17 @@ export function declaredFrame(
       // A stored texture's format is the source's, because the shader declares it
       // on the store. A sampled one's is the declaration's, because the bytes and
       // the format are one answer and the source samples without naming either.
+      // Its uses are every name's together, and each binding says which it does.
+      const names = namesOf(texture);
+      const store = names.find((name) => written.has(name));
       return {
         kind: 'texture',
         size: sized(`the texture "${texture.name}"`, texture.size),
-        format: texture.sampled
-          ? texture.sampled.format
-          : (written.get(texture.name) as { format: GPUTextureFormat }).format,
-        use: texture.sampled ? ['sample'] : ['storage'],
+        format: texture.sampled ? texture.sampled.format : written.get(store!)!.format,
+        use: [
+          ...(store !== undefined ? (['storage'] as const) : []),
+          ...(texture.sampled || names.some((name) => sampled.has(name)) ? (['sample'] as const) : []),
+        ],
         ...(texture.mips ? { mips: texture.mips } : {}),
         ...(texture.sampled ? { source: texture.sampled.source } : {}),
       };
@@ -616,10 +719,10 @@ export function declaredFrame(
       (buffer): ResourceSpec => ({
         kind: 'buffer',
         bytes: count(`the buffer "${buffer.name}"`, buffer.bytes),
-        // A buffer the source binds says whether the shader may write it. One only
-        // a query resolves into is read by nobody on this side of the card, so it
-        // takes the access that names no writing.
-        access: stored.get(buffer.name)?.access ?? 'read',
+        // A buffer the source binds says whether the shader may write it, through
+        // any of its names. One only a query resolves into is read by nobody on
+        // this side of the card, so it takes the access that names no writing.
+        access: bufferAccess.get(buffer.name) ?? 'read',
         // A buffer that is filled before the frame runs carries the address its
         // bytes live at, the same split a picture and a run of vertices carry: the
         // description names where they live and the runtime fetches them.

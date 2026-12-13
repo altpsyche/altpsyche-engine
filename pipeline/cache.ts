@@ -139,7 +139,7 @@ function bindingsOf(frame: FrameGraph, spec: PipelineSpec): NonNullable<Pipeline
     const resource = resourceOf(frame, at.resource);
     if (!resource) return fact;
     fact.kind = resource.kind;
-    if (resource.kind === 'buffer') fact.access = resource.access;
+    if (resource.kind === 'buffer') fact.access = at.access ?? resource.access;
     if (resource.kind === 'texture') {
       fact.format = resource.format;
       fact.use = resource.use.join(',');
