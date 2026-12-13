@@ -45,15 +45,17 @@ it" is thrown out and replaced by a reason that stands on the package's own meri
 
 **Where the package stands, as the baseline any item below is measured against.** The renderer is
 built to the whole WebGPU core specification, every capability has a fixture the gates draw, and the
-gates are green: 4 of 4 browser gates, **20 of 20 on the recording contract**, **35 of 35 corpus
-draws** with 0 failed and 6 WebGL 2 skips, **22 of 22 surface checks**, **17 of 17 consumer checks
-under `gate:pack`**, and **1,008 node tests over 85 files**, **all re-taken on 2026-09-26 at `0.7.0`,
-with every item in this file landed or closed.** The surface checks and the node tests grew by item
-22's one browser check and five tests. The door carries **73 run-time names** as counted on
-2026-09-14, and `0.7.0` adds no export, only a method and a property on `Surface`. **The card read
-the `0.7.0` tree on 2026-09-26**: 37 PASS and 0 FAIL on `nvidia / blackwell`, eleven presets compared
-with ten at 0 of 1,440,000 channels differing and `core-texture` at 40 at worst 1, the widened list
-empty.
+gates are green: 4 of 4 browser gates, **21 of 21 on the recording contract**, **36 of 36 corpus
+draws** with 0 failed and 7 WebGL 2 skips, **22 of 22 surface checks**, **17 of 17 consumer checks
+under `gate:pack`**, and **1,060 node tests over 88 files**, **all re-taken on 2026-12-13 at `0.8.0`,
+with every item in this file landed or closed.** Against `0.7.0`'s 1,008 over 85, the node tests grew
+by fifteen and two files with the `r32float` pair fix prepared as `0.7.1`, which ships inside `0.8.0`,
+and by thirty-seven with `0.8.0`'s three declaration changes, which arrived from a session rather
+than through this file. The door carries **73 run-time names** as counted on 2026-09-14, and neither
+`0.7.0` nor `0.8.0` adds one: `0.8.0` adds two types and an optional argument. **No card has read the `0.8.0`
+tree**; the last reading is of `0.7.0` on 2026-09-26, 37 PASS and 0 FAIL on `nvidia / blackwell`,
+eleven presets compared with ten at 0 of 1,440,000 channels differing and `core-texture` at 40 at
+worst 1, the widened list empty.
 
 **Three of those numbers moved since 2026-09-12 and not one of them is an improvement.** The line
 above read 19 on the recording contract, 33 corpus draws and 989 node tests over 84 files. The

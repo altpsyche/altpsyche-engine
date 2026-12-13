@@ -9,11 +9,14 @@ carries fixes. A caret range on a `0.x` version tracks the last number alone, so
 `^0.3.0` will not pick up a later `0.4.0`: a consumer moves to a feature release by
 asking for it.
 
-## Unreleased
+## 0.8.0
 
-**A frame declaration says three things it could not.** `declaredFrame` takes a fourth argument and
-`DeclaredFrame` gains four fields, all optional, so a declaration written for `0.7.0` describes the
-same graph it did. The door gains the `DeclaredCount` and `DeclaredSize` types and no run-time name.
+**A feature release: a frame declaration says three things it could not.** `declaredFrame` takes an
+optional fourth argument and `DeclaredFrame` gains four optional fields, so a declaration written for
+`0.7.0` describes the same graph it did, except that a count of zero and an instance count on a pass
+that cannot use one are now refused where they were passed through. The door gains the
+`DeclaredCount` and `DeclaredSize` types and no run-time name. A caret on `^0.7.x` will not pick this
+up, since a `0.x` caret tracks the last number alone.
 
 ### Added: one texture or buffer bound under several names
 
@@ -48,8 +51,8 @@ a pass drawing the backend's own corners, or a dispatch, is refused for naming o
 
 ## 0.7.1
 
-**A fix release.** No export is added and none moves, so no import line changes. A caret on
-`^0.7.0` picks it up.
+**A fix release, never published on its own.** It was prepared and not tagged, and it reaches
+npm inside `0.8.0`. No export is added and none moves, so no import line changes.
 
 ### Fixed: the read half of a 32 bit float pair binds on a device without `float32-filterable`
 
