@@ -303,3 +303,89 @@ export function sampledTexturesOf(source: string): BoundResource[] {
 export function samplersOf(source: string): BoundResource[] {
   return boundResourcesOf(source, /sampler\s*;/);
 }
+
+/** A number the source declares at module scope, and which of the two ways it
+ * declares it. `value` is absent where the declaration is not a plain number: an
+ * `override` with no initializer, or a `const` written as a call or as arithmetic,
+ * which this reader does not evaluate. */
+export interface DeclaredValue {
+  kind: 'const' | 'override';
+  value?: number;
+}
+
+/** A WGSL number literal on its own, in decimal or hexadecimal, with the suffix
+ * that names its type. `4u` is four and `1536.0` is fifteen hundred and thirty-six. */
+const NUMBER_LITERAL = /^(?:0[xX][0-9a-fA-F]+[iu]?|(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?[fhiu]?)$/;
+
+/** What a literal `NUMBER_LITERAL` accepted is worth. Hexadecimal sheds only an
+ * integer suffix, since `f` is one of its digits. */
+const numberIn = (literal: string): number =>
+  /^0[xX]/.test(literal) ? Number.parseInt(literal.replace(/[iu]$/, ''), 16) : Number(literal.replace(/[fhiu]$/, ''));
+
+/** The source with every comment and everything inside a brace replaced by spaces,
+ * so what is left is the module scope alone. WGSL block comments nest, which is
+ * why they are counted rather than matched. A `const` inside a function is a local
+ * the module cannot see, so it is blanked with the body around it. */
+function moduleScopeOf(source: string): string {
+  let out = '';
+  let braces = 0;
+  let comments = 0;
+  for (let at = 0; at < source.length; at++) {
+    const pair = source.slice(at, at + 2);
+    if (comments === 0 && pair === '//') {
+      while (at < source.length && source[at] !== '\n') {
+        out += ' ';
+        at++;
+      }
+      out += source[at] ?? '';
+      continue;
+    }
+    if (pair === '/*') {
+      comments++;
+      out += '  ';
+      at++;
+      continue;
+    }
+    if (comments > 0 && pair === '*/') {
+      comments--;
+      out += '  ';
+      at++;
+      continue;
+    }
+    const char = source[at] as string;
+    if (comments > 0) {
+      out += char === '\n' ? '\n' : ' ';
+      continue;
+    }
+    if (char === '{') braces++;
+    const blank = braces > 0;
+    if (char === '}') braces = Math.max(0, braces - 1);
+    out += blank && char !== '\n' ? ' ' : char;
+  }
+  return out;
+}
+
+/**
+ * Every `const` and `override` the source declares at module scope, by name.
+ *
+ * It is read so a frame can be sized by a number the source already carries
+ * rather than by the same number written a second time beside it. Both kinds are
+ * read because which one a value has to be is decided by where it stands in the
+ * source: an `override` may not size an array outside the workgroup address space,
+ * so a count the source needs at compile time is a `const` even where a caller
+ * varies it.
+ */
+export function declaredValuesOf(source: string): Map<string, DeclaredValue> {
+  const found = new Map<string, DeclaredValue>();
+  const declaration =
+    /(?<!\w)(const|override)\s+([A-Za-z_]\w*)\s*(?::\s*[A-Za-z_][\w<>, ]*)?\s*(?:=\s*([^;]+))?;/g;
+  for (const match of moduleScopeOf(source).matchAll(declaration)) {
+    const written = match[3]?.trim();
+    const value = written !== undefined && NUMBER_LITERAL.test(written) ? numberIn(written) : undefined;
+    found.set(match[2] as string, {
+      kind: match[1] as DeclaredValue['kind'],
+      ...(value !== undefined && Number.isFinite(value) ? { value } : {}),
+    });
+  }
+  return found;
+}

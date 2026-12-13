@@ -158,7 +158,7 @@ the shape and not a finished frame.
 **Declaring a frame of more than one pass**, which is the alternative to building one by hand:
 
 ```ts
-declaredFrame(id: string, code: string, declared: DeclaredFrame): FrameGraph
+declaredFrame(id: string, code: string, declared: DeclaredFrame, values?: Readonly<Record<string, number>>): FrameGraph
 ```
 
 A `DeclaredFrame` says the handful of things a WGSL source cannot say about itself — how big
@@ -172,6 +172,13 @@ sentence naming the disagreement**, which matters because every one of them is s
 card: a dispatch of an entry point the file does not declare is a pipeline the driver refuses
 after the fact, a texture nothing binds is a picture that stays whatever the memory held, and a
 `present` naming nothing copies out the wrong texture.
+
+A count in a declaration, whether a size, a byte count, a group count or an instance count, may be a
+number or a name the source declares with `const` or `override`, or `+ - * /` and brackets over
+those: `bytes: 'POPULATION * 32'`. `groups: { cover: ['FIELD', 'FIELD'] }` is that work in whole
+blocks of the entry point's own `@workgroup_size`. `values` hands in the number a caller gives a
+pipeline for an `override`, since the text still carries the source's own; it sizes the frame and
+is not passed on to the pipeline. Types: `DeclaredCount`, `DeclaredSize`.
 
 It is not a second way to describe a frame. It returns the same `FrameGraph` the builders
 return, so `cost`, `validate`, `refusal` and both backends read it the same way.

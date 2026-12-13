@@ -112,7 +112,7 @@ describe('the core-draw-list preset draws a scene as a draw list', () => {
 
   it('fills the buffer with the draw list world matrices, in draw order', () => {
     const buffer = modelsBuffer();
-    const bytes = BUFFER_CONTENT['draw-list-models'].bytes(buffer?.bytes ?? 0);
+    const bytes = BUFFER_CONTENT['draw-list-models'].bytes(Number(buffer?.bytes ?? 0));
     const packed = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
     const expected = drawList(DRAW_LIST_SCENE).flatMap((draw) => Array.from(mat4.pack(draw.world)));
     expect(Array.from(packed)).toEqual(expected);
@@ -183,7 +183,7 @@ describe('the core-material preset draws two objects sharing a pipeline', () => 
 
   it('fills the buffer with each object world matrix then its material colour', () => {
     const buffer = objectsBuffer();
-    const bytes = BUFFER_CONTENT['material-objects'].bytes(buffer?.bytes ?? 0);
+    const bytes = BUFFER_CONTENT['material-objects'].bytes(Number(buffer?.bytes ?? 0));
     const packed = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
     const drawn = batchOnePipeline(MATERIAL_SCENE, MATERIALS);
     drawn.draws.forEach((draw, index) => {

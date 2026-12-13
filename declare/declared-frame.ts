@@ -10,7 +10,14 @@
  */
 import type { GeometryPrimitive } from '../shader-geometry.js';
 import type { StencilMode } from '../graph/types.js';
-import type { TransientSize } from '../graph/refs.js';
+import type { DeclaredCount } from './count.js';
+
+export type { DeclaredCount } from './count.js';
+
+/** How big a resource is: a share of the frame, or a width and a height that may
+ * each be a count the source declares, so a field the source sizes at `FIELD` is
+ * declared `{ width: 'FIELD', height: 'FIELD' }` and follows it. */
+export type DeclaredSize = { scale: number } | { width: DeclaredCount; height: DeclaredCount };
 
 /**
  * What a shader's entry says about its frame that its own source cannot.
@@ -29,7 +36,7 @@ export interface DeclaredFrame {
    * whatever the memory held. */
   textures?: {
     name: string;
-    size: TransientSize;
+    size: DeclaredSize;
     /** The picture this texture is handed before anything reads it, absent for a
      * texture the shader itself writes. A texture with one is a texture the source
      * samples, and one without is a texture the source stores into, so this is
@@ -68,7 +75,7 @@ export interface DeclaredFrame {
    * the backend hands it a different one of the pair each frame. One declaration
    * rather than two, because both halves are the same size and the same format
    * and are used both ways, and saying that twice is saying it twice. */
-  pairs?: { read: string; write: string; size: TransientSize }[];
+  pairs?: { read: string; write: string; size: DeclaredSize }[];
   /** Every block of bytes the frame owns, by the name its source binds it under.
    * How big it is is here because the type a source declares may be an array with
    * no length at all, and whether the shader may write into it is the source's, so
@@ -76,7 +83,7 @@ export interface DeclaredFrame {
    * itself lives, which is what a pass reading its own counts needs. */
   buffers?: {
     name: string;
-    bytes: number;
+    bytes: DeclaredCount;
     /** Where the numbers this buffer is handed before anything reads it are
      * fetched from, absent for a buffer a pass fills or a query resolves into. A
      * buffer with one is a buffer the shader only reads, and it is what a copy of
@@ -113,7 +120,7 @@ export interface DeclaredFrame {
    * formats are the entry's answer rather than being read off a declaration. */
   attachments?: {
     name: string;
-    size: TransientSize;
+    size: DeclaredSize;
     format: GPUTextureFormat;
     /** How many readings of each pixel it keeps, absent for the one every other
      * attachment keeps. Four of them is what turns the staircase a slanted edge
@@ -127,28 +134,36 @@ export interface DeclaredFrame {
     samples?: 4;
   }[];
   /** The passes in the order they run. A pass names an entry point the source
-   * declares, and a compute pass carries `groups`: the whole workgroup count a
-   * producer worked out from the size it had (`groupsToCover` covers a pixel size
-   * in whole blocks of the entry point's own workgroup size), or a buffer to read
-   * that count from. A pass naming geometry draws it through a vertex entry point
-   * of the shader's own, as many instances over as it asks for. A pass with none
-   * of the three draws the backend's own three corners, and which kind of work a
-   * pass is comes off the stage the source declares its entry point at. */
+   * declares, and a compute pass carries `groups`: the whole workgroup count, the
+   * work it covers in whole blocks of the entry point's own workgroup size, or a
+   * buffer to read that count from. A pass naming geometry draws it through a
+   * vertex entry point of the shader's own, as many instances over as it asks
+   * for. A pass with none of the three draws the backend's own three corners, and
+   * which kind of work a pass is comes off the stage the source declares its entry
+   * point at. */
   passes: {
     pipeline: string;
     /** The whole workgroup count, or the buffer to read it from named the way this
      * declaration names every buffer — by the name its source binds it under (item
      * 87). `declaredFrame` lowers that name to the buffer's handle on the frame; the
      * engine `Groups` type carries the handle, which a name-based declaration cannot,
-     * so the shape is spelled out here rather than imported. */
-    groups?: [number, number, number] | { indirect: string };
+     * so the shape is spelled out here rather than imported.
+     *
+     * `cover` is the amount of work along each axis, and the count is that work in
+     * whole blocks of the entry point's own `@workgroup_size`, rounded up, which is
+     * `groupsToCover` read against the source rather than against a size the
+     * caller copied out of it. An axis left out is one. */
+    groups?:
+      | [DeclaredCount, DeclaredCount, DeclaredCount]
+      | { indirect: string }
+      | { cover: [DeclaredCount] | [DeclaredCount, DeclaredCount] | [DeclaredCount, DeclaredCount, DeclaredCount] };
     /** The vertex entry point the geometry is read by, which a drawn pass needs
      * because the frame's own corners are the backend's program rather than the
      * shader's. */
     vertex?: string;
     geometry?: string;
     /** How many copies of that geometry to draw. One where it is left out. */
-    instances?: number;
+    instances?: DeclaredCount;
     /** That this pass draws its geometry once per record of a per-draw uniform
      * buffer, each draw pointed at one slice by the byte offset it names. `buffer`
      * is the uniform the source binds the record through, `slice` is the width of

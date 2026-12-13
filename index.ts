@@ -254,7 +254,9 @@ export {
   declaredFrame,
 } from './declare/declared.js';
 export type {
+  DeclaredCount,
   DeclaredFrame,
+  DeclaredSize,
 } from './declare/declared-frame.js';
 
 // The engine above the renderer: the maths, the scene, and a scene becoming a

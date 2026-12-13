@@ -20,6 +20,7 @@ import { buffer, indices, moduleHandle, pipelineHandle, sampler, texture, unifor
 import type { ResourceHandle, TextureHandle } from '../graph/handles.js';
 import {
   computeEntriesOf,
+  declaredValuesOf,
   hasEntry,
   sampledTexturesOf,
   samplersOf,
@@ -29,6 +30,10 @@ import {
   vertexInputsOf,
 } from '../wgsl-pipelines.js';
 import { GEOMETRY_PRIMITIVE } from '../shader-geometry.js';
+import { groupsToCover } from '../graph/refs.js';
+import type { TransientSize } from '../graph/refs.js';
+import { countOf } from './count.js';
+import type { DeclaredCount } from './count.js';
 import type {
   BindingSpec,
   FrameGraph,
@@ -38,7 +43,7 @@ import type {
   RenderPipelineSpec,
   ResourceSpec,
 } from '../graph/types.js';
-import type { DeclaredFrame } from './declared-frame.js';
+import type { DeclaredFrame, DeclaredSize } from './declared-frame.js';
 
 /** What one pipeline draws its colours into and how each one is mixed, which is
  * read off the attachments its pass writes rather than declared beside it. */
@@ -83,9 +88,54 @@ export const indexResourceName = (name: string): string => `${name}-indices`;
  * is not in the file is a pipeline the driver refuses after the fact, a texture
  * nothing binds is a picture that stays whatever the memory held, and a present
  * naming nothing is a frame that copies out the wrong texture.
+ *
+ * `values` is the number a caller hands a pipeline for an `override` the source
+ * declares, which the text still carries its own number for. A count naming that
+ * override is worked out with the caller's number, because a buffer sized off the
+ * text alone reserves room for a population the pipeline was told to ignore. A
+ * value for a `const` has to be the number the text already carries, and a value
+ * for a name the source never declares is refused. The values size the frame and
+ * nothing else: handing them to the pipeline is still the caller's.
  */
-export function declaredFrame(id: string, code: string, declared: DeclaredFrame): FrameGraph {
+export function declaredFrame(
+  id: string,
+  code: string,
+  declared: DeclaredFrame,
+  values: Readonly<Record<string, number>> = {}
+): FrameGraph {
   const entries = new Map(computeEntriesOf(code).map((found) => [found.entry, found]));
+
+  // The numbers a count may name, checked against what the caller handed in
+  // before any count is worked out, so a wrong value is refused whether or not
+  // anything is sized by it.
+  const sourceValues = declaredValuesOf(code);
+  for (const [name, value] of Object.entries(values)) {
+    const found = sourceValues.get(name);
+    if (!found) throw new Error(`the frame for "${id}" is handed a value for "${name}", which its source never declares`);
+    if (found.kind === 'const' && found.value !== value) {
+      throw new Error(
+        `the frame for "${id}" is handed ${value} for "${name}", which its source fixes as a const at ${found.value ?? 'something other than a number'}`
+      );
+    }
+  }
+  const valueOf = (name: string): number => {
+    const found = sourceValues.get(name);
+    if (!found) throw new Error(`the frame for "${id}" is sized by "${name}", which its source never declares`);
+    const value = (found.kind === 'override' && Object.hasOwn(values, name) ? values[name] : undefined) ?? found.value;
+    if (value === undefined) {
+      throw new Error(
+        found.kind === 'override'
+          ? `the frame for "${id}" is sized by the override "${name}", which carries no number in its source and was handed none`
+          : `the frame for "${id}" is sized by "${name}", which its source declares as something other than a number`
+      );
+    }
+    return value;
+  };
+  const count = (what: string, written: DeclaredCount): number => countOf(id, what, written, valueOf);
+  const sized = (what: string, size: DeclaredSize): TransientSize =>
+    'scale' in size
+      ? size
+      : { width: count(`the width of ${what}`, size.width), height: count(`the height of ${what}`, size.height) };
 
   // One pipeline per entry point a pass names, in the order the passes name them,
   // and a pipeline named by two passes is built once and run twice.
@@ -540,7 +590,7 @@ export function declaredFrame(id: string, code: string, declared: DeclaredFrame)
       // the format are one answer and the source samples without naming either.
       return {
         kind: 'texture',
-        size: texture.size,
+        size: sized(`the texture "${texture.name}"`, texture.size),
         format: texture.sampled
           ? texture.sampled.format
           : (written.get(texture.name) as { format: GPUTextureFormat }).format,
@@ -555,7 +605,7 @@ export function declaredFrame(id: string, code: string, declared: DeclaredFrame)
       // declares on the half it stores into: a sampled declaration names none.
       [pair.read, pair.write].map(() => ({
         kind: 'texture',
-        size: pair.size,
+        size: sized(`the pair "${pair.read}" and "${pair.write}"`, pair.size),
         format: (written.get(pair.write) as { format: GPUTextureFormat }).format,
         use: ['storage', 'sample'],
       }))
@@ -565,7 +615,7 @@ export function declaredFrame(id: string, code: string, declared: DeclaredFrame)
     ...(declared.buffers ?? []).map(
       (buffer): ResourceSpec => ({
         kind: 'buffer',
-        bytes: buffer.bytes,
+        bytes: count(`the buffer "${buffer.name}"`, buffer.bytes),
         // A buffer the source binds says whether the shader may write it. One only
         // a query resolves into is read by nobody on this side of the card, so it
         // takes the access that names no writing.
@@ -588,7 +638,7 @@ export function declaredFrame(id: string, code: string, declared: DeclaredFrame)
     ...(declared.attachments ?? []).map(
       (one): ResourceSpec => ({
         kind: 'texture',
-        size: one.size,
+        size: sized(`the attachment "${one.name}"`, one.size),
         format: one.format,
         use: sampled.has(one.name) ? ['attachment', 'sample'] : ['attachment'],
         ...(one.samples ? { samples: one.samples } : {}),
@@ -660,6 +710,21 @@ export function declaredFrame(id: string, code: string, declared: DeclaredFrame)
   // file, so a loader fetches it once whichever holds it.
   const hasCompute = pipelines.some((spec) => spec.kind === 'compute');
 
+  const coverOf = (
+    pipeline: string,
+    cover: DeclaredCount[],
+    workgroup: [number, number, number]
+  ): [number, number, number] => {
+    if (cover.length === 0 || cover.length > 3) {
+      throw new Error(`the frame for "${id}" covers ${cover.length} axes with "${pipeline}", where one to three are wanted`);
+    }
+    const [width, height = 1, depth = 1] = cover.map((one, axis) =>
+      count(`axis ${axis} of the work "${pipeline}" covers`, one)
+    );
+    const [across, down] = groupsToCover({ width: width!, height }, workgroup);
+    return [across, down, Math.ceil(depth / workgroup[2])];
+  };
+
   const passes: PassSpec[] = declared.passes.map((pass) => {
     // What the card is asked to say about this pass, carried through as the names
     // the entry gave, since where an answer lands is the entry's and how many
@@ -675,9 +740,18 @@ export function declaredFrame(id: string, code: string, declared: DeclaredFrame)
     if (pass.groups !== undefined) {
       // A count read out of a buffer names it by the buffer's handle, the same way a
       // binding does — the name the declaration gave the buffer lowered to its index.
+      // A cover is the work along each axis in whole blocks of the entry point's
+      // own size, so the block size is read off the source rather than copied.
+      const workgroup = stages.get(pass.pipeline)!.workgroup;
       const groups = Array.isArray(pass.groups)
-        ? pass.groups
-        : { indirect: buffer(nameIndex.get(pass.groups.indirect)!) };
+        ? (pass.groups.map((one, axis) => count(`axis ${axis} of the groups of "${pass.pipeline}"`, one)) as [
+            number,
+            number,
+            number,
+          ])
+        : 'indirect' in pass.groups
+          ? { indirect: buffer(nameIndex.get(pass.groups.indirect)!) }
+          : coverOf(pass.pipeline, pass.groups.cover, workgroup);
       return { pipeline, groups, ...said };
     }
     // What a pass attaches, carrying only what the entry said: a clear value where
@@ -712,6 +786,8 @@ export function declaredFrame(id: string, code: string, declared: DeclaredFrame)
     // draw naming the byte offset of its slice (§8). One draw per offset, each a
     // single instance, so the record — not the copy number — is what one draw
     // reads of its own.
+    const copies =
+      pass.instances === undefined ? undefined : count(`the instances of "${pass.pipeline}"`, pass.instances);
     if (pass.perDraw !== undefined) {
       return {
         pipeline,
@@ -723,7 +799,7 @@ export function declaredFrame(id: string, code: string, declared: DeclaredFrame)
     // How many vertices a drawn pass covers is the buffer's, so the pass carries
     // the instance count alone and the count of vertices stays where the bytes are.
     if (pass.geometry !== undefined) {
-      return { pipeline, draws: [{ instances: pass.instances ?? ONE_INSTANCE }], ...attaches, ...said };
+      return { pipeline, draws: [{ instances: copies ?? ONE_INSTANCE }], ...attaches, ...said };
     }
     return { pipeline, draws: [{ vertices: FULLSCREEN_VERTICES }], ...attaches, ...said };
   });

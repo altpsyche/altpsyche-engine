@@ -40,6 +40,7 @@ const SHIPPING = [
   'graph/blend.ts',
   'declare/declared.ts',
   'declare/declared-frame.ts',
+  'declare/count.ts',
   'wgsl-pipelines.ts',
   'toy/frame.ts',
   'toy/reflect.ts',

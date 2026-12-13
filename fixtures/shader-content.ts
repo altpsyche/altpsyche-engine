@@ -354,6 +354,10 @@ export function generatedBytes(id: string, declared: FixtureFrame | undefined): 
     // pair. A `{ scale }` here is that refused case; generate nothing and let the
     // describe throw name it.
     if (!('width' in texture.size)) continue;
+    // A size written as a name needs the source to be read, and no fixture names one.
+    if (typeof texture.size.width !== 'number' || typeof texture.size.height !== 'number') {
+      throw new Error(`the fixture "${id}" sizes the texture "${texture.name}" by a name, which its contents cannot be made at`);
+    }
     made.set(
       textureFileName(id, texture.name),
       TEXTURE_CONTENT[texture.content].bytes(texture.size.width, texture.size.height)
@@ -368,6 +372,9 @@ export function generatedBytes(id: string, declared: FixtureFrame | undefined): 
 
   for (const buffer of declared?.buffers ?? []) {
     if (!buffer.content) continue;
+    if (typeof buffer.bytes !== 'number') {
+      throw new Error(`the fixture "${id}" sizes the buffer "${buffer.name}" by a name, which its contents cannot be made at`);
+    }
     made.set(bufferFileName(id, buffer.name), BUFFER_CONTENT[buffer.content].bytes(buffer.bytes));
   }
 

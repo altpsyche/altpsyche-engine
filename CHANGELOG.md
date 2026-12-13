@@ -9,6 +9,19 @@ carries fixes. A caret range on a `0.x` version tracks the last number alone, so
 `^0.3.0` will not pick up a later `0.4.0`: a consumer moves to a feature release by
 asking for it.
 
+## Unreleased
+
+### Added: a count written as a name the source declares
+
+A size, a byte count, a group count and an instance count may each be written as a `const` or
+`override` the source declares, or as `+ - * /` and brackets over those and whole numbers:
+`bytes: 'POPULATION * 32'`. A division has to come out whole, and every count, a number written
+out included, has to be a whole number of one or more: a buffer of no bytes or a dispatch of no
+groups is refused where it is declared. `groups: { cover: ['FIELD', 'FIELD'] }` is that work in
+whole blocks of the entry point's own `@workgroup_size`. The fourth argument hands in the number a
+caller gives a pipeline for an `override`, since the text still carries the source's own; a value
+for a `const` the text fixes at another number is refused.
+
 ## 0.7.1
 
 **A fix release.** No export is added and none moves, so no import line changes. A caret on

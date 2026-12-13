@@ -301,6 +301,12 @@ neither in the source nor a free choice, and getting it wrong leaves the edge of
 unwritten with nothing to say so. Note it covers the grid — 256 by 256 — and not the frame,
 because that is the texture this pass writes.
 
+**A count can be a name the source declares instead.** `size: { width: 'GRID', height: 'GRID' }`
+and `groups: { cover: ['GRID', 'GRID'] }` read a `const GRID = 256u;` off the file, so the size is
+written once. A count may also be arithmetic over names and whole numbers, such as
+`'POPULATION * 32'`, and a division has to come out whole. The fourth argument to `declaredFrame`
+hands in a value a caller gives a pipeline for an `override`.
+
 **Which kind of work a pass is comes off the source.** `step` is declared `@compute` and
 `shade` is declared `@fragment`, so the first pass is a dispatch and the second is a draw, and
 neither says so in the declaration. A pass that names a group count for a fragment entry point
