@@ -425,3 +425,153 @@ describe('one buffer bound under two names', () => {
   });
 });
 
+// A splat: a compute stage writes one record per texel into a buffer, and a drawn
+// pass places one quad per record, read back by instance through a read-only
+// declaration of the same buffer, over a depth attachment.
+const SPLAT = `struct Uniforms { u_time: f32, u_resolution: vec2<f32> };
+@group(0) @binding(0) var<uniform> uniforms: Uniforms;
+struct Splat { at: vec2<f32>, size: f32, shade: f32 };
+const TEXELS = 4096u;
+@group(0) @binding(1) var<storage, read_write> written: array<Splat>;
+@group(0) @binding(2) var<storage, read> splats: array<Splat>;
+
+@compute @workgroup_size(64)
+fn place(@builtin(global_invocation_id) at: vec3<u32>) {
+  if (at.x >= TEXELS) { return; }
+  let cell = vec2<f32>(f32(at.x % 64u), f32(at.x / 64u));
+  written[at.x] = Splat(cell / 64.0, 1.0 / 64.0, fract(uniforms.u_time));
+}
+
+struct Corner { @builtin(position) at: vec4<f32>, @location(0) shade: f32 };
+
+@vertex
+fn corner(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Corner {
+  let splat = splats[i];
+  let quad = array<vec2<f32>, 6>(vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(1.0, 1.0));
+  let at = (splat.at + quad[v] * splat.size) * 2.0 - 1.0;
+  return Corner(vec4<f32>(at, splat.shade, 1.0), splat.shade);
+}
+
+@fragment
+fn shade(in: Corner) -> @location(0) vec4<f32> {
+  return vec4<f32>(in.shade, in.shade, in.shade, 1.0);
+}`;
+
+const SPLAT_FRAME: DeclaredFrame = {
+  buffers: [{ name: 'written', aliases: ['splats'], bytes: 'TEXELS * 16' }],
+  attachments: [
+    { name: 'picture', size: { scale: 1 }, format: 'rgba8unorm' },
+    { name: 'depth', size: { scale: 1 }, format: 'depth24plus' },
+  ],
+  passes: [
+    { pipeline: 'place', groups: { cover: ['TEXELS'] } },
+    {
+      pipeline: 'shade',
+      vertex: 'corner',
+      vertices: 6,
+      instances: 'TEXELS',
+      colour: [{ resource: 'picture', clear: [0, 0, 0, 1] }],
+      depth: { resource: 'depth', clear: 1, compare: 'less', write: true },
+    },
+  ],
+  present: 'picture',
+};
+
+describe('a vertex stage drawing with no geometry', () => {
+  it('runs the shader’s own vertex stage, binds no geometry and draws its corners once per instance', () => {
+    const made = declaredFrame('splat', SPLAT, SPLAT_FRAME);
+    const pipeline = made.pipelines[1] as RenderPipelineSpec;
+    expect(pipeline.vertex).toEqual({ document: 'wgsl', entry: 'corner' });
+    expect(pipeline.geometry).toBeUndefined();
+    expect(pipeline.depth).toEqual({ format: 'depth24plus', compare: 'less', write: true });
+    expect(made.passes[0]).toEqual({ pipeline: pipelineHandle(0), groups: [64, 1, 1] });
+    expect(made.passes[1]).toMatchObject({ pipeline: pipelineHandle(1), draws: [{ vertices: 6, instances: 4096 }] });
+    expect(made.pipelines[1]!.bindings).toEqual([
+      { group: 0, binding: 2, resource: buffer(1), visibility: ['vertex'], access: 'read' },
+    ]);
+    expect(() => validate(made)).not.toThrow();
+  });
+
+  it('reaches the card as six corners four thousand and ninety-six times over, with no vertex buffer', () => {
+    const { gpu, backend } = backendOver();
+    backend.program(filled(declaredFrame('splat', SPLAT, SPLAT_FRAME), SPLAT)).draw();
+    expect(gpu.calls('draw')[0]).toMatchObject({ count: 6, instances: 4096 });
+    expect(gpu.calls('setVertexBuffer')).toHaveLength(0);
+    const descriptor = gpu.calls('createRenderPipeline')[0]?.descriptor as GPURenderPipelineDescriptor;
+    expect(descriptor.vertex.entryPoint).toBe('corner');
+    expect(descriptor.vertex.buffers).toBeUndefined();
+  });
+
+  it('may read its counts from a buffer instead of naming them', () => {
+    const counted = SPLAT.replace(
+      '@group(0) @binding(2) var<storage, read> splats: array<Splat>;',
+      '@group(0) @binding(2) var<storage, read> splats: array<Splat>;\n@group(0) @binding(3) var<storage, read_write> counts: array<u32>;'
+    ).replace('if (at.x >= TEXELS) { return; }', 'if (at.x >= TEXELS) { return; }\n  counts[0] = 6u;');
+    const shade = SPLAT_FRAME.passes[1]!;
+    const made = declaredFrame('splat', counted, {
+      ...SPLAT_FRAME,
+      buffers: [...SPLAT_FRAME.buffers!, { name: 'counts', bytes: 16 }],
+      passes: [SPLAT_FRAME.passes[0]!, { ...shade, vertices: undefined, instances: undefined, indirect: 'counts' }],
+    });
+    expect(made.passes[1]).toMatchObject({ draws: [{ indirect: buffer(2) }] });
+  });
+
+  const refused = (pass: Partial<DeclaredFrame['passes'][number]>, pattern: RegExp, code = SPLAT) =>
+    expect(() =>
+      declaredFrame('splat', code, { ...SPLAT_FRAME, passes: [SPLAT_FRAME.passes[0]!, { ...SPLAT_FRAME.passes[1]!, ...pass }] })
+    ).toThrow(pattern);
+
+  it('is refused where it says neither how many corners it places nor where it reads them', () => {
+    refused({ vertices: undefined }, /says neither how many corners it places nor where it reads its counts/);
+  });
+
+  it('is refused where a count of corners is named with no vertex stage to place them', () => {
+    refused({ vertex: undefined }, /places 6 corners and names no vertex stage to place them/);
+  });
+
+  it('is refused where the vertex stage is not one the source declares', () => {
+    refused({ vertex: 'shade' }, /draws through "shade", which its source declares as no vertex stage/);
+  });
+
+  it('never drops an instance count: the backend’s own corners refuse one, and so does a dispatch', () => {
+    refused(
+      { vertex: undefined, vertices: undefined },
+      /draws the backend's own corners and names TEXELS instances, which they carry to no stage of the shader/
+    );
+    expect(() =>
+      declaredFrame('splat', SPLAT, {
+        ...SPLAT_FRAME,
+        passes: [{ ...SPLAT_FRAME.passes[0]!, instances: 2 }, SPLAT_FRAME.passes[1]!],
+      })
+    ).toThrow(/dispatches "place" and counts what it draws, which a dispatch has no use for/);
+  });
+});
+
+describe('a vertex stage drawing with no geometry, as review found it', () => {
+  it('reads a vertex stage’s struct parameter, so a stage reading a location through one needs geometry', () => {
+    const code = SPLAT.replace(
+      '@vertex\nfn corner(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Corner {',
+      'struct VIn { @builtin(vertex_index) v: u32, @builtin(instance_index) i: u32, @location(0) pos: vec2<f32> };\n@vertex\nfn corner(input: VIn) -> Corner {\n  let v = input.v;\n  let i = input.i;'
+    );
+    expect(code).toContain('fn corner(input: VIn)');
+    expect(() => declaredFrame('splat', code, SPLAT_FRAME)).toThrow(
+      /the vertex stage "corner" of "splat" reads a vertex at location 0 and the pass on "shade" names no geometry/
+    );
+  });
+
+  it('refuses a pass naming no vertex stage on a pipeline another pass draws through its own', () => {
+    const again = { pipeline: 'shade', colour: [{ resource: 'picture' }], depth: { resource: 'depth', compare: 'less' as const, write: true } };
+    expect(() => declaredFrame('splat', SPLAT, { ...SPLAT_FRAME, passes: [...SPLAT_FRAME.passes, again] })).toThrow(
+      /the pass on "shade" of "splat" names no vertex stage, and another pass draws that pipeline through "corner"/
+    );
+    expect(() =>
+      declaredFrame('splat', SPLAT, { ...SPLAT_FRAME, passes: [SPLAT_FRAME.passes[0]!, again, SPLAT_FRAME.passes[1]!] })
+    ).toThrow(/names no vertex stage, and another pass draws that pipeline through "corner"/);
+  });
+
+  it('refuses a pass placing no corners', () => {
+    expect(() =>
+      declaredFrame('splat', SPLAT, { ...SPLAT_FRAME, passes: [SPLAT_FRAME.passes[0]!, { ...SPLAT_FRAME.passes[1]!, vertices: 0 }] })
+    ).toThrow(/sizes the corners "corner" places by "0", which is no whole number of one or more/);
+  });
+});

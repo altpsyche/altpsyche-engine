@@ -35,9 +35,18 @@ describe('the fields a vertex stage reads', () => {
     expect(() => vertexInputsOf(GRID, 'shade')).toThrow(/declares no vertex entry point "shade"/);
   });
 
-  it('refuses a stage taking its fields in a struct, rather than reading it wrong', () => {
+  it('reads the fields of a stage taking them in a struct off the struct’s members', () => {
+    const code = `struct Vertex { @location(1) at: vec2<f32>, @builtin(vertex_index) v: u32, @location(0) tint: vec3f };
+@vertex fn warp(input: Vertex) -> @builtin(position) vec4f { return vec4f(input.at, 0.0, 1.0); }`;
+    expect(vertexInputsOf(code, 'warp')).toEqual([
+      { location: 1, format: 'float32x2' },
+      { location: 0, format: 'float32x3' },
+    ]);
+  });
+
+  it('refuses a stage taking a struct the source never declares, rather than reading it wrong', () => {
     expect(() => vertexInputsOf(`@vertex fn warp(in: Vertex) -> Vertex { return in; }`, 'warp')).toThrow(
-      /reads no field of a vertex at a location of its own/
+      /takes a "Vertex", which the source declares as no struct/
     );
   });
 

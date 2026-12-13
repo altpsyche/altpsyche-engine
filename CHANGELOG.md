@@ -11,6 +11,10 @@ asking for it.
 
 ## Unreleased
 
+**A frame declaration says three things it could not.** `declaredFrame` takes a fourth argument and
+`DeclaredFrame` gains four fields, all optional, so a declaration written for `0.7.0` describes the
+same graph it did. The door gains the `DeclaredCount` and `DeclaredSize` types and no run-time name.
+
 ### Added: one texture or buffer bound under several names
 
 A texture a compute stage stores into and a fragment stage samples is two declarations in a WGSL
@@ -26,14 +30,21 @@ binding now reaches the layout as `read-only-storage` while the buffer stays wri
 
 ### Added: a count written as a name the source declares
 
-A size, a byte count, a group count and an instance count may each be written as a `const` or
-`override` the source declares, or as `+ - * /` and brackets over those and whole numbers:
-`bytes: 'POPULATION * 32'`. A division has to come out whole, and every count, a number written
-out included, has to be a whole number of one or more: a buffer of no bytes or a dispatch of no
-groups is refused where it is declared. `groups: { cover: ['FIELD', 'FIELD'] }` is that work in
+A size, a byte count, a group count, an instance count and a count of corners may each be written
+as a `const` or `override` the source declares, or as `+ - * /` and brackets over those and whole
+numbers: `bytes: 'POPULATION * 32'`. A division has to come out whole, and every count, a number
+written out included, has to be a whole number of one or more: a buffer of no bytes or a pass of no
+corners is refused where it is declared. `groups: { cover: ['FIELD', 'FIELD'] }` is that work in
 whole blocks of the entry point's own `@workgroup_size`. The fourth argument hands in the number a
 caller gives a pipeline for an `override`, since the text still carries the source's own; a value
 for a `const` the text fixes at another number is refused.
+
+### Added: a vertex stage of the shader's own drawing with no geometry
+
+A pass may name `vertex` without `geometry` and say `vertices: N`, or read its counts from
+`indirect`, and `instances` copies of those corners are drawn with no vertex buffer bound. The stage
+may read no field at a location. **An instance count is no longer dropped where it cannot apply**:
+a pass drawing the backend's own corners, or a dispatch, is refused for naming one.
 
 ## 0.7.1
 

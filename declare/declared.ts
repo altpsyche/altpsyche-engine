@@ -22,6 +22,7 @@ import {
   computeEntriesOf,
   declaredValuesOf,
   hasEntry,
+  locatedInputsOf,
   sampledTexturesOf,
   samplersOf,
   storageBuffersOf,
@@ -176,6 +177,9 @@ export function declaredFrame(
   );
   for (const pass of declared.passes) {
     const compute = stages.get(pass.pipeline);
+    if (compute && (pass.instances !== undefined || pass.vertices !== undefined)) {
+      throw new Error(`the frame for "${id}" dispatches "${pass.pipeline}" and counts what it draws, which a dispatch has no use for`);
+    }
     if (compute && pass.groups === undefined) {
       throw new Error(`the frame for "${id}" runs the compute entry "${pass.pipeline}" with no groups`);
     }
@@ -187,43 +191,101 @@ export function declaredFrame(
   }
 
   // Which primitive each pass draws and which vertex stage reads it. A pass
-  // naming one without the other has nowhere for its vertices to come from or
-  // nothing to read them, and both are a pipeline the driver refuses after the
-  // fact rather than a picture that comes out wrong.
+  // naming geometry without a vertex stage has nothing to read it, and a vertex
+  // stage with no geometry places its corners from builtins alone, so it has to
+  // say how many and may read no field at a location. Each mistake is a pipeline
+  // the driver refuses after the fact rather than a picture that comes out wrong.
   const primitives = new Map((declared.geometry ?? []).map((one) => [one.name, one]));
-  const drawn = new Map<string, { geometry: string; vertex: string }>();
+  const drawn = new Map<string, { geometry?: string; vertex: string }>();
   for (const pass of declared.passes) {
+    if (pass.vertices !== undefined && pass.vertex === undefined) {
+      throw new Error(`the pass on "${pass.pipeline}" of "${id}" places ${pass.vertices} corners and names no vertex stage to place them`);
+    }
+    // The backend's own corners carry no copy number to the shader, so every copy
+    // past the first draws the same pixels again. A pass slicing a buffer per draw
+    // or reading its counts is refused for naming one below, in its own words.
+    if (
+      pass.instances !== undefined &&
+      pass.vertex === undefined &&
+      pass.perDraw === undefined &&
+      pass.indirect === undefined &&
+      !stages.get(pass.pipeline)
+    ) {
+      throw new Error(
+        `the pass on "${pass.pipeline}" of "${id}" draws the backend's own corners and names ${pass.instances} instances, which they carry to no stage of the shader`
+      );
+    }
     if (pass.geometry === undefined && pass.vertex === undefined) continue;
-    if (pass.geometry === undefined || pass.vertex === undefined) {
-      const half = pass.geometry === undefined ? 'geometry' : 'vertex stage';
-      throw new Error(`the pass on "${pass.pipeline}" of "${id}" draws through a ${half} it does not name`);
+    if (pass.vertex === undefined) {
+      throw new Error(`the pass on "${pass.pipeline}" of "${id}" draws through a vertex stage it does not name`);
     }
     if (stages.get(pass.pipeline)) {
-      throw new Error(`the frame for "${id}" draws geometry through "${pass.pipeline}", which is a compute stage`);
-    }
-    const primitive = primitives.get(pass.geometry);
-    if (!primitive) {
       throw new Error(
-        `the pass on "${pass.pipeline}" of "${id}" draws "${pass.geometry}", which the frame never declares`
+        pass.geometry !== undefined
+          ? `the frame for "${id}" draws geometry through "${pass.pipeline}", which is a compute stage`
+          : `the frame for "${id}" draws through "${pass.vertex}" into "${pass.pipeline}", which is a compute stage`
       );
     }
-    // What the source reads out of one vertex against what the generator wrote
-    // into it. A stage reading a field the bytes do not carry reads every vertex
-    // after the first out of the middle of the last one, and the card says nothing.
-    const reads = vertexInputsOf(code, pass.vertex);
-    const holds = GEOMETRY_PRIMITIVE[primitive.primitive].attributes;
-    const written_ = holds.map((field) => `${field.location}:${field.format}`).join(', ');
-    const read = reads.map((field) => `${field.location}:${field.format}`).join(', ');
-    if (written_ !== read) {
-      throw new Error(
-        `the vertex stage "${pass.vertex}" of "${id}" reads ${read} and "${pass.geometry}" holds ${written_}`
-      );
+    if (pass.geometry === undefined) {
+      if (!hasEntry(code, 'vertex', pass.vertex)) {
+        throw new Error(`the pass on "${pass.pipeline}" of "${id}" draws through "${pass.vertex}", which its source declares as no vertex stage`);
+      }
+      const reads = locatedInputsOf(code, pass.vertex);
+      if (reads.length > 0) {
+        throw new Error(
+          `the vertex stage "${pass.vertex}" of "${id}" reads a vertex at location ${reads[0]?.location} and the pass on "${pass.pipeline}" names no geometry to read it from`
+        );
+      }
+      if (pass.vertices === undefined && pass.indirect === undefined) {
+        throw new Error(
+          `the pass on "${pass.pipeline}" of "${id}" draws through "${pass.vertex}" with no geometry and says neither how many corners it places nor where it reads its counts`
+        );
+      }
+      if (pass.vertices !== undefined && pass.indirect !== undefined) {
+        throw new Error(
+          `the pass on "${pass.pipeline}" of "${id}" reads its counts from "${pass.indirect}" and names a count of corners`
+        );
+      }
+    } else {
+      if (pass.vertices !== undefined) {
+        throw new Error(
+          `the pass on "${pass.pipeline}" of "${id}" draws "${pass.geometry}", which carries its own count of vertices, and names ${pass.vertices} corners besides`
+        );
+      }
+      const primitive = primitives.get(pass.geometry);
+      if (!primitive) {
+        throw new Error(
+          `the pass on "${pass.pipeline}" of "${id}" draws "${pass.geometry}", which the frame never declares`
+        );
+      }
+      // What the source reads out of one vertex against what the generator wrote
+      // into it. A stage reading a field the bytes do not carry reads every vertex
+      // after the first out of the middle of the last one, and the card says nothing.
+      const reads = vertexInputsOf(code, pass.vertex);
+      const holds = GEOMETRY_PRIMITIVE[primitive.primitive].attributes;
+      const written_ = holds.map((field) => `${field.location}:${field.format}`).join(', ');
+      const read = reads.map((field) => `${field.location}:${field.format}`).join(', ');
+      if (written_ !== read) {
+        throw new Error(
+          `the vertex stage "${pass.vertex}" of "${id}" reads ${read} and "${pass.geometry}" holds ${written_}`
+        );
+      }
     }
     const already = drawn.get(pass.pipeline);
     if (already && (already.geometry !== pass.geometry || already.vertex !== pass.vertex)) {
       throw new Error(`the frame for "${id}" runs "${pass.pipeline}" over two different geometries`);
     }
-    drawn.set(pass.pipeline, { geometry: pass.geometry, vertex: pass.vertex });
+    drawn.set(pass.pipeline, { ...(pass.geometry !== undefined ? { geometry: pass.geometry } : {}), vertex: pass.vertex });
+  }
+  // A pipeline is built once with whatever vertex stage a pass gave it, so a pass
+  // naming none would run that stage over the backend's three corners.
+  for (const pass of declared.passes) {
+    const run = drawn.get(pass.pipeline);
+    if (pass.vertex === undefined && run !== undefined) {
+      throw new Error(
+        `the pass on "${pass.pipeline}" of "${id}" names no vertex stage, and another pass draws that pipeline through "${run.vertex}"`
+      );
+    }
   }
   const unused = (declared.geometry ?? []).find((one) => ![...drawn.values()].some((run) => run.geometry === one.name));
   if (unused) throw new Error(`the frame for "${id}" declares geometry "${unused.name}" no pass of it draws`);
@@ -794,11 +856,9 @@ export function declaredFrame(
           // vertex stage at all where the backend covers the frame with its corners.
           source: { wgsl: { vertex: '', fragment: '' } },
           fragment: { document: WGSL_DOCUMENT, entry: name },
-          ...(drawn.has(name)
-            ? {
-                vertex: { document: WGSL_DOCUMENT, entry: (drawn.get(name) as { vertex: string }).vertex },
-                geometry: vertices(nameIndex.get((drawn.get(name) as { geometry: string }).geometry)!),
-              }
+          ...(drawn.has(name) ? { vertex: { document: WGSL_DOCUMENT, entry: drawn.get(name)!.vertex } } : {}),
+          ...(drawn.get(name)?.geometry !== undefined
+            ? { geometry: vertices(nameIndex.get(drawn.get(name)!.geometry!)!) }
             : {}),
           bindings: bindingsOf(name),
           ...(draws && draws.targets.length > 0 ? { targets: draws.targets } : {}),
@@ -889,12 +949,16 @@ export function declaredFrame(
     // draw naming the byte offset of its slice (§8). One draw per offset, each a
     // single instance, so the record — not the copy number — is what one draw
     // reads of its own.
+    const corners =
+      pass.vertices === undefined ? undefined : count(`the corners "${pass.vertex}" places`, pass.vertices);
     const copies =
       pass.instances === undefined ? undefined : count(`the instances of "${pass.pipeline}"`, pass.instances);
     if (pass.perDraw !== undefined) {
       return {
         pipeline,
-        draws: pass.perDraw.offsets.map((offset) => ({ instances: 1, perDraw: offset })),
+        draws: pass.perDraw.offsets.map((offset) =>
+          corners !== undefined ? { vertices: corners, perDraw: offset } : { instances: 1, perDraw: offset }
+        ),
         ...attaches,
         ...said,
       };
@@ -903,6 +967,17 @@ export function declaredFrame(
     // the instance count alone and the count of vertices stays where the bytes are.
     if (pass.geometry !== undefined) {
       return { pipeline, draws: [{ instances: copies ?? ONE_INSTANCE }], ...attaches, ...said };
+    }
+    // A vertex stage with no geometry places as many corners as the pass says, as
+    // many times over as it asks, and the instance index is how each copy finds
+    // its own record.
+    if (corners !== undefined) {
+      return {
+        pipeline,
+        draws: [{ vertices: corners, ...(copies !== undefined ? { instances: copies } : {}) }],
+        ...attaches,
+        ...said,
+      };
     }
     return { pipeline, draws: [{ vertices: FULLSCREEN_VERTICES }], ...attaches, ...said };
   });

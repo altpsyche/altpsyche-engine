@@ -342,7 +342,9 @@ name. [API.md](API.md) lists the fields.
 declarations at two bindings, so the texture is declared once with `aliases: ['painted']` naming
 the second. A buffer works the same way, and it is how a buffer a compute stage writes reaches a
 vertex stage: WGSL refuses a `read_write` storage buffer there, so the vertex stage declares
-`var<storage, read>` of its own and that binding is read-only while the buffer stays writable.
+`var<storage, read>` of its own and that binding is read-only while the buffer stays writable. A
+vertex stage with no geometry names `vertex` and `vertices` on its pass and reads its record by
+`@builtin(instance_index)`.
 
 ## Clipping a pass to a rectangle
 

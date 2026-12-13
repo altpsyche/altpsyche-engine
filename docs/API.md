@@ -182,7 +182,9 @@ is not passed on to the pipeline. Types: `DeclaredCount`, `DeclaredSize`.
 
 A texture or buffer bound under several names in the source is one resource, declared once with
 `aliases` naming the rest. Each binding keeps the access of its own declaration, which is how a
-buffer a compute stage writes reaches a vertex stage as read-only storage.
+buffer a compute stage writes reaches a vertex stage as read-only storage. A drawn pass may name a
+`vertex` entry point and no `geometry`, saying `vertices` and `instances`, and its stage places its
+corners from its builtins with no vertex buffer bound.
 
 It is not a second way to describe a frame. It returns the same `FrameGraph` the builders
 return, so `cost`, `validate`, `refusal` and both backends read it the same way.

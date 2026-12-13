@@ -251,6 +251,18 @@ const VERTEX_FORMATS: Record<string, GPUVertexFormat> = {
  * is refused by name rather than read wrong.
  */
 export function vertexInputsOf(source: string, entry: string): VertexInput[] {
+  const found = locatedInputsOf(source, entry);
+  if (found.length === 0) {
+    throw new Error(`the vertex entry point "${entry}" reads no field of a vertex at a location of its own`);
+  }
+  return found;
+}
+
+/** Every field one vertex entry point reads at a location, which is empty for a
+ * stage that places its corners from builtins alone. A stage like that is the one
+ * kind that may run with no vertex buffer bound, since it asks the buffer for
+ * nothing. */
+export function locatedInputsOf(source: string, entry: string): VertexInput[] {
   const declared = new RegExp(`@\\s*vertex\\s+fn\\s+${entry}\\s*\\(`).exec(source);
   if (!declared) throw new Error(`the source declares no vertex entry point "${entry}"`);
 
@@ -272,8 +284,28 @@ export function vertexInputsOf(source: string, entry: string): VertexInput[] {
     }
   }
 
-  const found: VertexInput[] = [];
+  // A parameter with no attribute is a struct, whose members carry the
+  // locations, so each such parameter is read as the members of its type.
+  const fields: string[] = [];
   for (const parameter of source.slice(opens + 1, closes).split(',')) {
+    if (/@/.test(parameter)) {
+      fields.push(parameter);
+      continue;
+    }
+    const typed = /^\s*[A-Za-z_]\w*\s*:\s*([A-Za-z_]\w*)\s*$/.exec(parameter);
+    if (!typed) {
+      if (parameter.trim() === '') continue;
+      throw new Error(`the vertex entry point "${entry}" takes "${parameter.trim()}", which this build cannot read`);
+    }
+    const body = new RegExp(`struct\\s+${typed[1]}\\s*\\{([^}]*)\\}`).exec(source)?.[1];
+    if (body === undefined) {
+      throw new Error(`the vertex entry point "${entry}" takes a "${typed[1]}", which the source declares as no struct`);
+    }
+    fields.push(...body.split(','));
+  }
+
+  const found: VertexInput[] = [];
+  for (const parameter of fields) {
     const at = /@\s*location\s*\(\s*(\d+)\s*\)\s*[A-Za-z_]\w*\s*:\s*([A-Za-z0-9_<>\s]+)/.exec(parameter);
     if (!at) continue;
     const written = (at[2] as string).replace(/\s+/g, '');
@@ -284,9 +316,6 @@ export function vertexInputsOf(source: string, entry: string): VertexInput[] {
     found.push({ location: Number(at[1]), format });
   }
 
-  if (found.length === 0) {
-    throw new Error(`the vertex entry point "${entry}" reads no field of a vertex at a location of its own`);
-  }
   return found;
 }
 

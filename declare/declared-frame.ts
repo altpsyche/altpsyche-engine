@@ -152,9 +152,10 @@ export interface DeclaredFrame {
    * work it covers in whole blocks of the entry point's own workgroup size, or a
    * buffer to read that count from. A pass naming geometry draws it through a
    * vertex entry point of the shader's own, as many instances over as it asks
-   * for. A pass with none of the three draws the backend's own three corners, and
-   * which kind of work a pass is comes off the stage the source declares its entry
-   * point at. */
+   * for, and a pass naming a vertex entry point alone places `vertices` corners
+   * that many times over. A pass with none of these draws the backend's own three
+   * corners, and which kind of work a pass is comes off the stage the source
+   * declares its entry point at. */
   passes: {
     pipeline: string;
     /** The whole workgroup count, or the buffer to read it from named the way this
@@ -171,12 +172,20 @@ export interface DeclaredFrame {
       | [DeclaredCount, DeclaredCount, DeclaredCount]
       | { indirect: string }
       | { cover: [DeclaredCount] | [DeclaredCount, DeclaredCount] | [DeclaredCount, DeclaredCount, DeclaredCount] };
-    /** The vertex entry point the geometry is read by, which a drawn pass needs
-     * because the frame's own corners are the backend's program rather than the
-     * shader's. */
+    /** The vertex entry point this pass draws through, absent where the backend's
+     * own three corners cover the frame. With `geometry` it reads that geometry a
+     * vertex at a time. Without it, it places `vertices` corners from its builtins
+     * alone, so it may read no field at a location and no vertex buffer is bound. */
     vertex?: string;
     geometry?: string;
-    /** How many copies of that geometry to draw. One where it is left out. */
+    /** How many corners a vertex stage with no geometry places per copy. Required
+     * for that pass, unless it reads its counts from `indirect`, and refused
+     * anywhere else, since geometry carries its own count and the backend's
+     * corners are always three. */
+    vertices?: DeclaredCount;
+    /** How many copies of that geometry, or of those corners, to draw. One where it
+     * is left out. Refused on a pass it cannot reach: the backend's own corners
+     * carry no copy number to a shader, and a dispatch draws nothing. */
     instances?: DeclaredCount;
     /** That this pass draws its geometry once per record of a per-draw uniform
      * buffer, each draw pointed at one slice by the byte offset it names. `buffer`

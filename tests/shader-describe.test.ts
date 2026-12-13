@@ -410,13 +410,15 @@ describe('the geometry a description says the build writes', () => {
     expect(once).toEqual({ pipeline: pipelineHandle(0), draws: [{ instances: 1 }] });
   });
 
-  it('refuses a pass naming one half of a drawn pass without the other', () => {
+  it('refuses geometry with no vertex stage, and a vertex stage reading fields no geometry holds', () => {
     expect(() =>
       declaredFrame('x', DRAWS, { ...DRAWN_FRAME, passes: [{ pipeline: 'shade', geometry: 'grid' }] })
     ).toThrow(/draws through a vertex stage it does not name/);
+    // A vertex stage may draw with no geometry only where it reads no field at a
+    // location, since no buffer is bound to read one from.
     expect(() =>
-      declaredFrame('x', DRAWS, { ...DRAWN_FRAME, passes: [{ pipeline: 'shade', vertex: 'warp' }] })
-    ).toThrow(/draws through a geometry it does not name/);
+      declaredFrame('x', DRAWS, { ...DRAWN_FRAME, passes: [{ pipeline: 'shade', vertex: 'warp', vertices: 6 }] })
+    ).toThrow(/reads a vertex at location 0 and the pass on "shade" names no geometry to read it from/);
   });
 
   it('refuses a pass drawing geometry the frame never declares', () => {
