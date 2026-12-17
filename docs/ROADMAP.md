@@ -4700,8 +4700,11 @@ small frame, on both doubles; the corpus gate says the same on a real context, w
 second: the depth test on the frame itself is refused by name, and formats, samplers, the clear, `timed`, `reads`,
 names, whole numbers and the shared rules are gone, each in its own commit.
 
-**No card read it.** `gate:browser` is the software renderer, and what changed most is what WebGL 2 asks a driver for.
-A `gate:card` run is wanted before the release that carries this.
+**The card read it on 2026-12-17, with Siva present**, at `030ffdb`, the commit that closed this item: 38 PASS and 0
+FAIL on `nvidia / blackwell`. Of the eleven presets drawn on both backends, nine read 0 of 1,440,000 channels differing,
+`core-texture` 51 and `core-target` 1, both at worst 1. Those are the counts the `0.9.0` tree read that day, so nothing
+step 4 changed moved a preset on this card. **What it could not see**: the gate draws the corpus and none of the small
+frames in `fixtures/agreement.ts`, so the differences this item closed have been read on the software renderer alone.
 
 **Seen and left out**, each read off the source and not run unless it says so:
 
