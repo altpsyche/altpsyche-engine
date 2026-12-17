@@ -22,7 +22,7 @@ change needs one, it needs a decision first.
 | `npm test` | ~2s | the pure layers, both backends against recording doubles, and every code block in the documents |
 | `npm run type-check` | seconds | the types |
 | `npm run gate:pack` | seconds | the built package installs and plain node can import it |
-| `npm run gate:browser` | minutes | four gates in a real browser: the corpus on both backends, the trace contract, a live surface |
+| `npm run gate:browser` | minutes | five gates in a real browser: the corpus on both backends, small frames both have to draw alike, the trace contract, a live surface |
 | `npm run gate:card` | a desktop session and a graphics card | the only gate that reads real hardware |
 
 Run `gate:browser`'s gates **one at a time** if you run them by hand. Several at once starve

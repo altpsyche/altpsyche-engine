@@ -11,14 +11,14 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 25 to 27 and 31 to 37, planned and not worked.** Items 28 to 30 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 25 to 27 and 32 to 37, planned and not worked.** Items 28 to 31 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
 1. **Defects**: landed, as items 28, 29, 30 and 38. They shipped as `0.9.0`, a minor because item 30 adds an option and two
    refusals. **It is tagged and on npm as of 2026-12-17**, published by hand because GitHub starts no job while the
    account has a billing lock. So it carries no provenance attestation, and neither does `0.8.0`.
-2. **Making `refusal` true**: item 31. The items after it add refusals to the same place.
+2. **Making `refusal` true**: item 31, landed and not released. The items after it add refusals to the same place.
 3. **Features**: item 27, then 25, then 26, then the decision in 37.
 4. **Reach**: items 32, 33 and 34. Step 1 of item 34 corrects the README and may go at any time.
 5. **Structure**: item 36, then item 35.
@@ -4622,7 +4622,7 @@ only reads pixels over WebGPU says so, and `RendererOptions` gains a field.
 
 ## Item 31 — the two backends draw different pictures and `refusal` does not say so
 
-**Opened on 2026-12-17, planned and not worked.** `refusal` works out 3 of the 13 capabilities from a graph and trusts
+**Opened on 2026-12-17 and closed the same day.** What follows is the reading it opened on. `refusal` works out 3 of the 13 capabilities from a graph and trusts
 `requires` for the rest, and `declaredFrame` never sets `requires`. So a graph that only computes is answered null for
 WebGL 2, which was run. Read off the source unless it says otherwise:
 
@@ -4674,11 +4674,45 @@ before a driver is reached. This item makes that true.
    that leaves out `reads` is worked out by one function in `graph/`, a name keeps its number unless the source was
    translated, and one function writes uniforms by type for both backends. One commit each. The measurement: for each,
    a fixture that reads differently on the two backends before and the same after.
+   **Landed on 2026-12-17**, one commit a difference. `node gates/agree.mjs` is the fixture for all of them: 16 frames
+   on two backends, each held to a written colour, and it reads 32 of 32. It read 11 of 22 over the first 11 frames
+   when this step began. It is the fifth gate in `gate:browser`, which read 5 of 5.
+
+   **The reading had moved in both directions.** WebGPU was wrong too, in four places nobody had listed: contents in
+   any format not four bytes wide were refused by the card, so was a ladder over any format but `rgba8unorm`, every
+   whole number in a uniform arrived as a float's bits, and nine numbers did not fill a three by three matrix. WebGL 2
+   had five more: an error raised on every draw of a translated frame, an sRGB picture shown dark, a clear clipped by
+   the scissor of the pass before it, a binding found by part of its number, and `swap` ignored, which is refused by
+   name now.
+
+   **It changes what a caller sees**, so the release that carries it says: a uniform in a hand-written GLSL block is
+   fed by the name the source gives it, so one called `u_time_0` is no longer fed by `u_time`; a WebGL 2 pass that
+   draws the frame itself starts it black; a frame that swaps is refused on WebGL 2; and `BindingSpec` has a new
+   optional `sampler`.
 
 ### Done when
 
 - No preset and no fixture here is answered null by `refusal` and then thrown on by a build.
 - Each difference listed above is either gone or refused by name.
+
+**Both hold as of 2026-12-17.** The first is 37 tests in `tests/refusal-reads-graph.test.ts`, one a preset and one a
+small frame, on both doubles; the corpus gate says the same on a real context, with its 7 skips each named. For the
+second: the depth test on the frame itself is refused by name, and formats, samplers, the clear, `timed`, `reads`,
+names, whole numbers and the shared rules are gone, each in its own commit.
+
+**No card read it.** `gate:browser` is the software renderer, and what changed most is what WebGL 2 asks a driver for.
+A `gate:card` run is wanted before the release that carries this.
+
+**Seen and left out**, each read off the source and not run unless it says so:
+
+- **A pair that swaps could be drawn on WebGL 2**, by turning the pass's targets, what it samples and what is presented.
+- **A depth test on the frame itself could be too**, with a depth renderbuffer on the backend's own surface.
+- **Blend and depth stay on after a frame that used them.** A program that names no blend touches no blend state, so
+  one drawn after it on the same WebGL 2 backend may mix with what was there.
+- **A 32-bit float texture read through a smooth sampler, or given a ladder, needs a filterable feature** on either
+  backend, and `refusal` does not name it.
+- **`rg11b10ufloat` as a target is an optional WebGPU feature**, and `refusal` counts it as core.
+- **`openRenderer` never calls `refusal` itself.**
 
 ## Item 32 — a graph is never checked against what the device can hold
 

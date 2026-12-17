@@ -45,7 +45,7 @@ and it belongs in the commit message.
 | `npm test` | about 2 seconds | every step, always |
 | `npm run type-check` | seconds | every step, always |
 | `npm run gate:pack` | seconds | any step touching `package.json`, `index.ts` or the export surface |
-| `npm run gate:browser` | minutes, four gates, needs Playwright's pinned browser | **once over a batch**, not per step |
+| `npm run gate:browser` | minutes, five gates, needs Playwright's pinned browser | **once over a batch**, not per step |
 | `npm run gate:card` | needs a desktop session and a real graphics card | **never in an unattended run.** Every headless launch reaches the software renderer whatever the flags say, and the gate's own header says so |
 
 **Run the browser gates one at a time.** Several at once starve each other under the software
