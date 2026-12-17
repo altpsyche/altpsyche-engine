@@ -18,8 +18,7 @@
  * here and a runtime brand there, and the two unify as the graph's resource
  * handles become the arena's in Stage 2 (see item 16's row in
  * JOURNAL.md). The cast from an authoring handle to a
- * device resource lives in the backend (and, in Stage 2, in `FrameResources`),
- * never in `graph/`.
+ * device resource lives in the backend, never in `graph/`.
  *
  * Imports nothing, per §7 rule 1: `graph/` is types plus pure functions over
  * them, which is what makes a graph serializable, comparable and sendable to a
@@ -57,12 +56,6 @@ export type ModuleHandle = Handle<'module'>;
 
 /** One pipeline of `FrameGraph.pipelines`, by its index in that list. */
 export type PipelineHandle = Handle<'pipeline'>;
-
-/** Which transient a ref points at, as an index into the graph's own
- * `transients` list. A transient has no resident handle because it is not
- * arena-allocated: the graph declares it by descriptor and `submit/` allocates
- * it, so the id is how a ref names one of the descriptors the graph carries. */
-export type TransientId = Handle<'transient'>;
 
 /** Brand a plain index as a handle of a given kind. The one place a number
  * becomes a handle, so a producer writes `texture(1)` rather than `1 as

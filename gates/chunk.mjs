@@ -1,25 +1,12 @@
 /**
- * Item 42's bundle analysis: proof the on-demand translator is absent from the
- * first download.
+ * What a page downloads before it draws: a bundle of the door, read for which backend is
+ * in it.
  *
- * The editing path (`resource/editing.ts`) reaches the translator chunk
- * (`resource/translator.ts`) only through `await import()`. §9.1 asks that this
- * keep the translator out of a page's first download — a scene-tier consumer, whose
- * materials were translated at build time (item 41), fetches it never; the toy-tier
- * editor fetches it once, on demand. A bundle either splits it off or it does not,
- * and only a bundler can say which. So this step runs one: it bundles an entry that
- * imports the editing path exactly as an app would, with code splitting on, and
- * reads esbuild's metafile to answer two questions a page's download depends on.
- *
- *   1. Is the translator its own output chunk, reached from the entry by a
- *      `dynamic-import` edge rather than a static one? (If static, the whole thing
- *      lands in the first download.)
- *   2. Is the translator's source absent from the entry chunk itself — so the bytes
- *      a page downloads first do not carry it?
- *
- * Both must hold. It prints a one-line-per-output summary and a JSON blob the test
- * ([tests/editing-chunk.test.ts](../tests/editing-chunk.test.ts)) reads back, then
- * exits 0 on a clean split and 1 on a translator that leaked into the first chunk.
+ * The door is asynchronous so that a browser fetches the backend it draws with and never
+ * the other, and only a bundler can say whether that holds. So this step runs one, with
+ * code splitting on, and reads esbuild's metafile. It prints each output's size and a JSON
+ * line the test ([tests/download-chunks.test.ts](../tests/download-chunks.test.ts)) reads
+ * back, then exits 0 on a clean split and 1 on a backend that leaked into the first chunk.
  *
  * esbuild is a dev tool (a devDependency), never shipped, so this is a gate the way
  * `translate.mjs` is: run by the fast suite through a subprocess, not by a consumer.
@@ -51,60 +38,8 @@ const tsFromJs = {
   },
 };
 
-export async function analyseChunk() {
-  const result = await build({
-    // An app's first-download entry: it imports the editing path the way a toy-tier
-    // editor would. The translator is reached only from inside editing.ts, and only
-    // by await import(), so a clean bundler must split it out.
-    stdin: {
-      contents: `import { translateForEditing } from './resource/editing.js';
-                 globalThis.__editing = translateForEditing;`,
-      resolveDir: ROOT,
-      sourcefile: 'first-download.js',
-      loader: 'js',
-    },
-    bundle: true,
-    splitting: true,
-    format: 'esm',
-    outdir: 'out', // virtual — nothing is written
-    write: false,
-    metafile: true,
-    logLevel: 'silent',
-    plugins: [tsFromJs],
-  });
-
-  const outputs = result.metafile.outputs;
-  /** @param {string} input */
-  const isTranslator = (input) => input.replace(/\\/g, '/').endsWith('resource/translator.ts');
-
-  // The entry chunk is the one esbuild marks with our stdin sourcefile as its entryPoint.
-  const [entryFile, entryOut] = Object.entries(outputs).find(([, o]) => o.entryPoint === 'first-download.js') ?? [];
-  // entryOut is defined exactly when entryFile is — one tuple — so naming both here
-  // narrows entryOut without adding a case that can fire on its own.
-  if (!entryFile || !entryOut) throw new Error('no entry chunk in the bundle');
-
-  // The translator chunk is the output whose inputs include resource/translator.ts.
-  const translatorFile = Object.keys(outputs).find((f) => Object.keys(outputs[f].inputs).some(isTranslator));
-
-  const entryCarriesTranslator = Object.keys(entryOut.inputs).some(isTranslator);
-  const dynamicEdge = entryOut.imports.find(
-    (imp) => imp.path === translatorFile && imp.kind === 'dynamic-import',
-  );
-
-  const summary = {
-    entryChunk: entryFile,
-    translatorChunk: translatorFile ?? null,
-    // The two facts the page's first download depends on.
-    translatorIsOwnChunk: Boolean(translatorFile) && translatorFile !== entryFile,
-    reachedByDynamicImport: Boolean(dynamicEdge),
-    absentFromEntryChunk: !entryCarriesTranslator,
-  };
-
-  return summary;
-}
-
 /**
- * The second reading: what a page actually downloads.
+ * What a page actually downloads.
  *
  * The claim the door's asynchrony exists for is that a browser fetches one backend and
  * never the other, and a line count is no evidence of it — this bundles the door the way
@@ -179,25 +114,10 @@ export async function analyseDownload() {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const summary = await analyseChunk();
-  const outs = summary;
-  console.log(`entry chunk:      ${outs.entryChunk}`);
-  console.log(`translator chunk: ${outs.translatorChunk}`);
-  console.log(`  its own chunk, not the entry's:  ${outs.translatorIsOwnChunk}`);
-  console.log(`  reached by await import():        ${outs.reachedByDynamicImport}`);
-  console.log(`  absent from the first download:   ${outs.absentFromEntryChunk}`);
-  const clean = outs.translatorIsOwnChunk && outs.reachedByDynamicImport && outs.absentFromEntryChunk;
-  console.log(`\nJSON ${JSON.stringify(summary)}`);
-  if (!clean) {
-    console.error('\nthe translator leaked into the first download; the split is not clean');
-    process.exit(1);
-  }
-  console.log('\nthe translator is a separate chunk, absent from the first download');
-
   const download = await analyseDownload();
   /** @param {{ file: string, bytes: number, gzip: number | null }} one */
   const row = (one) => `  ${one.file.padEnd(34)} ${String(one.bytes).padStart(7)} B  ${String(one.gzip ?? '?').padStart(6)} B gzipped`;
-  console.log('\nwhat a page downloads, minified, splitting on:');
+  console.log('what a page downloads, minified, splitting on:');
   console.log(row(download.entry) + '   <- the first download');
   if (download.webgl2) console.log(row(download.webgl2) + '   <- WebGL 2, fetched only where it draws');
   if (download.webgpu) console.log(row(download.webgpu) + '   <- WebGPU, likewise');

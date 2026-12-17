@@ -191,8 +191,8 @@ describe('the build-time translation path bakes GLSL and ships no translator', (
     const files = [...shippedDirs.flatMap((d) => walk(path.join(root, d))), ...shippedFiles.map((f) => path.join(root, f))];
 
     // A translator would arrive as one of these: naga/tint by name, a wasm module,
-    // or the WebAssembly runtime. None ships — translation is a build step, and
-    // the editing-path on-demand chunk is item 42's, fetched by await import().
+    // or the WebAssembly runtime. None ships: translation is a step the
+    // author of a source runs.
     const forbidden = /\bnaga\b|\btint\b|\.wasm\b|WebAssembly/i;
     for (const file of files) {
       const src = readFileSync(file, 'utf8');

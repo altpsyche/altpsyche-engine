@@ -36,14 +36,15 @@ not what it may: this column said "may import" until item 7 and three of its row
 edges while two overstated them, so a reader checking a row against the tree found it false either
 way. **A type-only edge is marked**, because it disappears at run time — nothing is emitted for it —
 so it costs no download and cannot make a cycle at run time, but it is still a compile-time
-dependency and a reader tracing one needs to know it is there.
+dependency and a reader tracing one needs to know it is there. One row has changed since: `submit/`
+imported `toy/` until 2026-12-17, for a function only tests called.
 
 | folder | owns | imports, as of 2026-09-11 |
 | --- | --- | --- |
 | `graph/` | the frame graph: types, handles, and the pure functions over them (`validate`, `cost`, `refusal`, `capability`) | **nothing** |
-| `resource/` | the resident lifetime: `Arena`, and the on-demand translator chunk | `graph/` (types only) |
+| `resource/` | the resident lifetime: `Arena`, and the refill of a buffer whose contents moved | `graph/` (types only) |
 | `pipeline/` | the static lifetime: the pipeline cache, keyed on structure | `graph/` |
-| `submit/` | the transient lifetime: planning and executing one frame | `graph/`, `resource/` (types only), `toy/` |
+| `submit/` | the transient lifetime: planning and executing one frame | `graph/`, `resource/` (types only) |
 | `gpu/` | the two backends, the renderer, and backend selection | `graph/`, `pipeline/`, `resource/`, `submit/`, `toy/` |
 | `declare/` | the frame declaration reader: `declaredFrame`, which turns a WGSL source and a `DeclaredFrame` into a graph and refuses the two where they disagree | `graph/`, `toy/`, the root modules |
 | `toy/` | the toy tier: frame shortcuts, source reflection | `graph/`, the root modules |
@@ -91,8 +92,9 @@ one owner.
   instead of silently valid.
 - **Static.** Shader modules, pipelines, layouts and bind groups. The pipeline cache owns
   them, keyed on structure, so two graphs describing the same pipeline share one.
-- **Transient.** What lives for one frame: staging buffers and the frame target. `submit/`
-  pools and aliases them.
+- **Transient.** What lives for one frame: the plan `submit/` reads off a graph, the commands
+  recorded from it, and the canvas's own texture. A target a frame declares is resident, made
+  when the program is and remade on a resize, so no frame pools one or shares it with another.
 
 `resource/` never compiles a pipeline. That is why the boundary holds.
 

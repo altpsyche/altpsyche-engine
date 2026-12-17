@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 35, 36 and 39. Item 36 has landed its steps 1 to 3, and the other two are planned and not worked.** Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 35, 36 and 39. Item 36 has landed its steps 1 to 4, and the other two are planned and not worked.** Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -4964,7 +4964,7 @@ not add to this.
 
 ## Item 36 — each backend is one function, and the code the two share is written twice
 
-**Opened on 2026-12-17. Steps 1 to 3 have landed.** `program()` in `gpu/webgpu.ts` was about 900 lines and in
+**Opened on 2026-12-17. Steps 1 to 4 have landed.** `program()` in `gpu/webgpu.ts` was about 900 lines and in
 `gpu/webgl2.ts` about 1,350, each one closure. Outside them, `host/probe.ts` repeats both backends' device reports,
 and what each buffer is for is worked out once in each backend, which is how `timed` came to throw in one of them.
 `submit/frame-resources.ts`, `submit/transient-pool.ts` and `planFromDescription` are used by tests alone, while
@@ -5009,6 +5009,13 @@ mistake.
    first draw that needs it and kept. Nothing was holding it, so `tests/texture-samplers.test.ts` does.
 4. **Code only tests reach is used or deleted**, and `docs/ARCHITECTURE.md` says which. The measurement: the files
    gone, or the caller named.
+   **Landed on 2026-12-17, and all of it is deleted.** `submit/frame-resources.ts`, `submit/transient-pool.ts`,
+   `resource/editing.ts`, `resource/translator.ts` and `planFromDescription` are gone, with `Ref` and `Transient` in
+   `graph/refs.ts`, which typed a list no frame has. Following every import from the two doors reached 60 of the 64
+   files that ship, and these were the other four. It reaches all 60 that are left. `submit/` imported `toy/` for
+   `planFromDescription` alone and imports it no more. `docs/ARCHITECTURE.md` said `submit/` pools and aliases a
+   frame's targets, which it never did for a frame anyone drew, and says what happens now. The suite reads 1,468 where
+   it read 1,489, the 21 being the tests of what went.
 5. **The door is read name by name.** Names that are this repository's own build steps are deprecated through
    `deprecate.ts` before any is removed. The measurement: the count of run-time names before and after, and
    `gate:pack`.

@@ -18,13 +18,11 @@ import type {
   RenderPassSpec,
   RenderPipelineSpec,
   FrameGraph,
-  UniformSlot,
   VertexResource,
 } from '../graph/types.js';
 import { isRenderPass } from '../graph/types.js';
 import type { VertexHandle } from '../graph/handles.js';
 import { indexOf } from '../graph/handles.js';
-import { frameOf } from '../toy/frame.js';
 import { validate } from '../graph/validate.js';
 
 /** The geometry one pipeline reads and the indices that order it, looked up where
@@ -81,54 +79,4 @@ export function planFramePasses(frame: FrameGraph, geometryOf: (handle: VertexHa
       colour: pass.colour?.map(({ resource, clear, resolve }) => ({ handle: resource, clear, resolve })),
     };
   });
-}
-
-/**
- * The seam: a build-time frame filled onto the new path in one place.
- *
- * A build-time `FrameGraph` is the shape a producer hands over — it names its
- * modules rather than carrying their text, and says nothing about a device.
- * The new path of Stage 1 (RoadToPureEngine.md §15)
- * is `submit/`: a graph becomes a plan here and then commands in
- * [execute.ts](execute.ts). Between the two sits exactly one translation —
- * `frameOf`, which fills a description's documents with the text a loader fetched
- * and its generated resources with their bytes, producing the `FrameGraph` graph
- * `planFramePasses` reads. This function is that translation named as the seam, so
- * a caller holding a description reaches the new path with one call and nothing
- * above the seam has to know how a graph is shaped or how a plan is built.
- *
- * It composes the two existing pure steps rather than restating either: `frameOf`
- * owns the description-to-graph refusals (a document with no text, a repeated
- * name, a generated picture with no bytes) and `planFramePasses` owns the
- * graph-to-plan ones. Keeping it a composition is the whole point of a seam — the
- * translation lives once, and the passes are planned once, and this only says
- * where a description enters.
- *
- * `geometryOf` stays the caller's, resolved against the resident lifetime the
- * backend owns, because a plan reads which vertices a draw walks and the arena is
- * what holds them. A fullscreen frame draws its backend's own corners and never
- * asks for it, so the corpus reaches the new path through here touching no device.
- *
- * the pre-0.3.0 queue's item 15 has since removed the fused
- * `createProgram` — each lifetime now reaches its own module and no method both
- * allocates resources and compiles pipelines — but it did so without routing a
- * runtime draw through this seam: a backend receives an already-filled
- * `FrameGraph` and plans it with `planFramePasses` directly, never holding a
- * build-time frame to feed here. This composition waits for the caller that does
- * hold one, the `submit(graph)` model of items 26 to 29; see item 15's
- * JOURNAL.md row.
- */
-export function planFromDescription(
-  id: string,
-  description: FrameGraph,
-  texts: Record<string, string>,
-  geometryOf: (handle: VertexHandle) => DrawnGeometry,
-  extras: {
-    block?: UniformSlot[];
-    constants?: Record<string, number>;
-    generated?: Map<number, Uint8Array<ArrayBuffer>>;
-  } = {}
-): FramePlan {
-  const frame = frameOf(id, description, texts, extras.block, extras.constants, extras.generated);
-  return planFramePasses(frame, geometryOf);
 }
