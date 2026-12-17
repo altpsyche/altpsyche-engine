@@ -4337,8 +4337,9 @@ table, and the count is the first thing on it that is wrong.
 a field grows out of its own last state: two resources trade places every frame, so a pass reads one and writes the
 other.
 
-- **WebGL 2 ignores it and nothing says so.** `gpu/webgl2.ts` and `submit/gl2.ts` never read `swap`, and `refusal`
-  answers null. On the recording double a feedback graph sampled the same texture and drew into the same framebuffer
+- **WebGL 2 ignored it and nothing said so.** `gpu/webgl2.ts` and `submit/gl2.ts` never read `swap`, and `refusal`
+  answered null. **Item 31 step 4 closed the silent half the same day**: `refusal` and `resolve` name the pair now, so
+  what is left here is drawing it. On the recording double a feedback graph sampled the same texture and drew into the same framebuffer
   on all four frames, so its count stays at 1.
 - **`validate` accepts pairs that cannot work.** A resource paired with itself passes, and so does one resource in two
   pairs. Two halves of different sizes pass too, and are refused by the WebGPU backend alone. A swapped depth texture
@@ -4360,9 +4361,10 @@ may do its job.
    backend's own check goes. `graph/` gains one function that says which resource a handle means on a given turn,
    which `graph/attachments.ts` builds twice today and `gpu/webgpu.ts` a third time. The measurement: one node test a
    rule, and the suite's total.
-2. **WebGL 2 turns a texture pair.** A hand-written drawn graph adds 1 to a pair each frame. The measurement: the
-   fixture reading 1, 2, 3, 4 on both backends, and what WebGL 2 read before the change. The changelog says it under
-   changed behaviour, since a WebGL 2 graph that carried a swap draws a different picture after it.
+2. **WebGL 2 turns a texture pair**, at three places: the pass's targets, what it samples and what is presented. The
+   line item 31 step 4 put in `graph/refusal.ts` goes in the same commit. A hand-written drawn graph adds 1 to a pair
+   each frame. The measurement: the fixture reading 1, 2, 3, 4 on both backends, and what WebGL 2 read before item 31
+   refused it, which was the pair's first half every time. The changelog says it as a frame that was refused and draws.
 3. **`swap` takes a pair of buffers, both of them read-write.** A read-only pair is refused, since neither half could
    ever change. WebGL 2 refuses a buffer pair through the capability a written buffer already implies. A half may not
    carry first contents of its own until something needs it, because `refill` writes by index and would write the
@@ -4712,14 +4714,9 @@ none of them touches none of them, so on WebGL 2 one drawn after a frame that bl
 34 of 34 readings over 17 frames. **Only the blend was seen in a picture**: a frame with no depth attachment passes a
 depth test left on, so that half and the mask are held by `tests/webgl2-state-after-frame.test.ts` on the double.
 
-**Seen and left out**, each read off the source and not run unless it says so:
-
-- **A pair that swaps could be drawn on WebGL 2**, by turning the pass's targets, what it samples and what is presented.
-- **A depth test on the frame itself could be too**, with a depth renderbuffer on the backend's own surface.
-- **A 32-bit float texture read through a smooth sampler, or given a ladder, needs a filterable feature** on either
-  backend, and `refusal` does not name it.
-- **`rg11b10ufloat` as a target is an optional WebGPU feature**, and `refusal` counts it as core.
-- **`openRenderer` never calls `refusal` itself.**
+**The other five things seen and left out have moved.** A swap drawn on WebGL 2 is item 25 step 2. The depth test on
+the frame itself, the float formats a smooth sampler needs a feature for, `rg11b10ufloat` as a target, and `openRenderer`
+never calling `refusal` are under "Four candidates left on 2026-12-17 by item 31".
 
 ## Item 32 — a graph is never checked against what the device can hold
 
@@ -5352,6 +5349,30 @@ A throw between two of them leaves the bind groups holding a texture that was de
 starts again, and one back at the old size does not, since the size still written down matches. **What makes it
 doubtful** is that WebGPU reports a texture it cannot make after the fact rather than by throwing, so nobody has shown
 a resize that throws on a real device. A double told to throw on the second texture would say what it costs.
+
+### Four candidates left on 2026-12-17 by item 31, each an idea and none an item
+
+Each was read off the source while item 31 landed, and none has been run.
+
+**A depth test on the frame itself, drawn on WebGL 2.** A pass that names no colour draws the frame, and WebGPU lets it
+test depth. WebGL 2 refuses it by name. The backend draws into a surface of its own, so a depth renderbuffer attached to
+that surface would do it. **What makes it doubtful** is that a caller gets the same picture by drawing into a texture and
+presenting it, and the renderbuffer is memory held at the frame's size.
+
+**`refusal` names a 32-bit float texture read through a smooth sampler.** Both backends need a feature before a card
+blends between its pixels, `float32-filterable` on WebGPU and `OES_texture_float_linear` on WebGL 2, and a ladder made
+from one needs it too. **What makes it doubtful** is that it is a new member of `Capability`, and that whether a shader
+samples a texture or only loads from it is not in the graph, so a frame that binds a smooth sampler beside a float
+texture and never joins the two would be refused for nothing.
+
+**`refusal` names `rg11b10ufloat` as a target.** WebGPU draws into it only with the feature `rg11b10ufloat-renderable`,
+and `refusal` counts it as something every WebGPU device does. **What makes it doubtful** is only its shape: the name
+`float-target` is in the core list for WebGPU, so this is either a second name or that one leaving the list.
+
+**`openRenderer` calls `refusal` itself.** It picks a backend from the frame's language alone, so a frame that needs what
+that backend lacks is given a renderer and refused later, by the build. **What makes it doubtful** is that the
+capabilities are read off a live device, and that a frame WebGPU refuses and WebGL 2 could draw would then be a choice
+between the two that `resolve` makes today and this call does not.
 
 ---
 
