@@ -125,6 +125,8 @@ Both still work, and neither is removed in this release.
 
 ### Fixed
 
+- **`frameOf` keeps `requires`.** It was dropped, so a graph that named `depth-clamp` or `timestamp` was
+  not refused on a machine without it.
 - **WebGL 2 keeps a texture in the format it declares.** Every one was eight bits a channel, so a value
   outside 0 to 1 was lost between passes.
 - **WebGL 2 reads each texture through its own sampler**, where the first sampler served them all, and a

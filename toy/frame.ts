@@ -217,6 +217,7 @@ export function frameOf(
     pipelines,
     passes: description.passes,
     ...(description.translated !== undefined ? { translated: description.translated } : {}),
+    ...(description.requires !== undefined ? { requires: description.requires } : {}),
     ...(description.present !== undefined ? { present: description.present } : {}),
     ...(description.swap ? { swap: description.swap } : {}),
     ...(description.repeat ? { repeat: description.repeat } : {}),
