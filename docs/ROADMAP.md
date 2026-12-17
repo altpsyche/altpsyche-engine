@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 25 to 27 and 32 to 37, planned and not worked.** Items 28 to 31 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 25, 26 and 32 to 37, planned and not worked.** Items 27 to 31 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -19,7 +19,7 @@ since an item keeps its number and the review put defects in front of features.
    refusals. **It is tagged and on npm as of 2026-12-17**, published by hand because GitHub starts no job while the
    account has a billing lock. So it carries no provenance attestation, and neither does `0.8.0`.
 2. **Making `refusal` true**: item 31, landed and not released. The items after it add refusals to the same place.
-3. **Features**: item 27, then 25, then 26, then the decision in 37.
+3. **Features**: item 27, landed and not released. Next is item 25, then 26, then the decision in 37.
 4. **Reach**: items 32, 33 and 34. Step 1 of item 34 corrects the README and may go at any time.
 5. **Structure**: item 36, then item 35.
 
@@ -4441,7 +4441,7 @@ caller writes that today by copying the passes N times into the graph, and to ch
 
 ## Item 27 — the package writes numbers into buffers that no caller on the door can read
 
-**Opened on 2026-12-17, planned and not worked. Reviewed and corrected the same day.** A pass may name a buffer in
+**Opened and landed on 2026-12-17, all four steps.** One line of its `Done when` waits on item 25. A pass may name a buffer in
 `timed` for the two times it took, and one in `visible` for the samples its draw got through. Both are written on the
 card, and nothing on the door reads either. `Arena.read` copies a buffer back, and `gates/times.mjs` and
 `gates/surface.mjs` both reach it by casting the backend to `any`. A buffer a compute pass fills has the same gap.
@@ -4503,6 +4503,9 @@ cast each.
    and 16 words come back as written.
 4. **The reference and the guide describe it.** The measurement: `tests/api-signatures.test.ts`,
    `tests/docs-code.test.ts` and `gate:pack`.
+   **Landed on 2026-12-17.** Both tests pass and `gate:pack` is 17 of 17. The guide's block times a compute pass and
+   reads its counter. The tests only compile it, so it was also run as printed, with `pixelsOnly` added, in the pinned
+   browser: frame 1, counters 1, 1, 1, 1, and a time above 0.
 
 **That a read does not slow a frame was blocked on a card, and was read on 2026-12-17 with Siva present**, four runs of
 `gate:card` at step 2's tree, 39 PASS and 0 FAIL each. With a 16-byte read every frame and without one, frames came
@@ -4514,7 +4517,8 @@ time does not show, and a large read was not tried. The window withheld 2 or 3 f
 
 - A caller holding a `Surface`, and one holding a `FrameRenderer`, each read a buffer their graph names, on both
   backends.
-- A test over a swapped pair says which half a handle reads, once item 25 step 3 lands.
+- A test over a swapped pair says which half a handle reads, once item 25 step 3 lands. **Still open**, since `validate`
+  refuses a swap of buffers until then.
 - No gate casts to read a buffer.
 - The commit says no card has read the frame time, or quotes the reading.
 

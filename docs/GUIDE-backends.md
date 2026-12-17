@@ -187,6 +187,10 @@ owns both fixes so the bytes you get are the same shape whichever backend drew t
 stall — 5.0 ms a frame against 1.9 to 2.5 drawing alone, on one full-screen shader at 1200x750,
 measured 2026-09-11 and quoted rather than re-taken — so it is a capture and not a loop.
 
+**Both backends read a buffer back too**, through `readBuffer` on a surface or a renderer. On WebGPU
+that includes what the card wrote. On WebGL 2 no shader can write one, so it hands back what the buffer
+was filled with, or zeros, and the caller needs no second path for it.
+
 **Do not try to read the canvas instead.** Drawing the canvas into a 2D context gives you nothing on
 WebGPU: the canvas texture is configured to be copied *to* and presented, and the texture that can
 be copied *from* is the backend's own target, which is the one `read()` reads. A `drawImage` of a

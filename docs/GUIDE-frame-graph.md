@@ -346,6 +346,67 @@ vertex stage: WGSL refuses a `read_write` storage buffer there, so the vertex st
 vertex stage with no geometry names `vertex` and `vertices` on its pass and reads its record by
 `@builtin(instance_index)`.
 
+## Reading a buffer back
+
+Some of what a frame works out is numbers and not a picture. A compute pass may count something, a
+pass may name a buffer in `timed` for the times it opened and closed, and a drawn pass may name one in
+`visible` for how many samples its draw got through. All three land in a buffer on the card, and
+`readBuffer` brings one back:
+
+```ts
+import { WGSL_DOCUMENT, bufferNamed, declaredFrame, frameOf, openRenderer, uniformBlockOf } from '@altpsyche/engine';
+
+const TIMED = `
+struct Uniforms { u_time: f32, u_resolution: vec2<f32> }
+@group(0) @binding(0) var<uniform> uniforms: Uniforms;
+@group(0) @binding(1) var<storage, read_write> tally: array<u32>;
+
+@compute @workgroup_size(64)
+fn count(@builtin(global_invocation_id) at: vec3<u32>) { tally[at.x] = tally[at.x] + 1u; }
+
+@fragment
+fn shade() -> @location(0) vec4<f32> { return vec4<f32>(uniforms.u_time, 0.0, 0.0, 1.0); }
+`;
+
+const described = declaredFrame('tallied', TIMED, {
+  buffers: [
+    { name: 'tally', bytes: 256 },
+    { name: 'countTook', bytes: 16 }, // two times of 8 bytes, as the pass opens and as it closes
+  ],
+  passes: [{ pipeline: 'count', groups: [1, 1, 1], timed: 'countTook' }, { pipeline: 'shade' }],
+});
+const tallied = frameOf('tallied', described, { [WGSL_DOCUMENT]: TIMED }, uniformBlockOf(TIMED));
+
+const opened = await openRenderer(canvas, tallied);
+if ('refusal' in opened) throw new Error(opened.refusal);
+const { renderer, frame: drawn } = opened;
+
+renderer.resize(800, 600);
+renderer.draw(drawn, { u_time: 0, u_resolution: [800, 600] });
+
+const took = await renderer.readBuffer(drawn, bufferNamed(drawn, 'countTook'));
+if (took) {
+  const [opensAt, closesAt] = new BigUint64Array(took.bytes);
+  console.log(`frame ${took.frame}: ${closesAt - opensAt} ns`);
+}
+
+// The first four counters only, in bytes.
+const first = await renderer.readBuffer(drawn, bufferNamed(drawn, 'tally'), { offset: 0, length: 16 });
+if (first) console.log([...new Uint32Array(first.bytes)]); // 1, 1, 1, 1 after one frame
+```
+
+**A name becomes a handle through `bufferNamed`**, since a declaration is written in names and a graph
+holds handles. A surface has the same method without the graph: `surface.readBuffer(handle)`.
+
+**Reading draws nothing, and the answer arrives later.** The copy is taken when you ask, so it holds the
+last frame drawn by then, and `frame` says which one that was. In a loop, ask and carry on drawing;
+waiting for the answer before the next frame gives away the frames in between.
+
+**Times need a device that takes them.** Without `timestamp-query` the pass draws and its buffer is left
+alone, so both times read zero. Where the times are the point, add `requires: ['timestamp']` to the
+graph and the device is refused by name instead. `null` means the card has gone, and
+[API.md](API.md) lists what else a read may say.
+
 ## Clipping a pass to a rectangle
 
 A pass may name the rectangle it is allowed to write into, which is `RenderPassSpec.scissor` on a

@@ -128,6 +128,36 @@ the method cannot be stale. It also means **no second canvas and no second rende
 be the only way to get these pixels and is not available at all on WebGL 2, where a canvas that has
 given one context gives the same one back.
 
+**`readBuffer` gives back the bytes of a buffer the graph names**, which is how a pass's times, a
+count of samples or anything a compute pass worked out reaches the page. A renderer's takes the graph,
+since a handle belongs to one. A surface's reads the graph it is showing:
+
+```ts
+FrameRenderer.readBuffer(shader: FrameGraph, buffer: BufferHandle, range?: Range): Promise<BufferReading | null>
+Surface.readBuffer(buffer: BufferHandle, range?: Range): Promise<BufferReading | null>
+```
+
+`BufferReading` is `{ bytes, frame }`. `bytes` is an `ArrayBuffer` laid out as the shader wrote it,
+and `frame` is the number of the last frame that drew this graph before you asked, counted from 1
+over every frame the renderer has drawn. A surface whose card was lost and came back counts from 1
+again. `range` is `{ offset, length }` in bytes, both whole fours, and leaving it out reads all of it.
+`bufferNamed` finds the handle where `declaredFrame` made the graph.
+
+**Unlike `Surface.read`, it draws nothing and can be called from a running page.** Drawing a frame to
+read a time would time that frame instead. The bytes arrive some frames later, so do not wait for one
+inside your loop; `frame` says which frame they belong to.
+
+| what comes back | what it means |
+| --- | --- |
+| `null` | the card has gone, or the surface or renderer was disposed before you asked |
+| a thrown sentence | the call was wrong: the graph has not been drawn or was refused, the handle is no buffer of it, the buffer holds per-draw slices, the range does not fit, or 16 reads are waiting already |
+| zeros | the bytes are zero. A buffer nothing has written yet reads this way, and so does one a pass names in `timed` on a device that takes no times |
+
+A read already waiting when the surface is disposed, resized or given another graph still answers, for
+the graph it was asked of. **Both backends answer.** WebGL 2 has no shader that writes a buffer, so
+there it hands back what the buffer was filled with, or zeros.
+[GUIDE-frame-graph.md](GUIDE-frame-graph.md#reading-a-buffer-back) times a pass this way.
+
 **`Surface.seek(seconds)` moves the clock, and `Surface.elapsed` reads it.** The clock is the value
 `uniforms` is handed each frame; it advances only while the surface runs, and `stop()` holds it.
 One frame moves it by a quarter of a second at most, so a page left in a hidden tab, where a browser
@@ -151,7 +181,7 @@ the named backend is the only one offered to the selection, so a frame it cannot
 refused by name instead of throwing inside it later.
 
 Types: `OpenedRenderer`, `RendererOpening`, `Surface`, `SurfaceOptions`, `FrameRenderer`,
-`RendererOptions`, `SubmitOptions`, `DeviceReport`.
+`RendererOptions`, `SubmitOptions`, `DeviceReport`, `BufferReading`.
 
 ## Describing a frame
 
@@ -228,6 +258,10 @@ name.
 ```ts
 bufferNamed(frame: FrameGraph, name: string): BufferHandle
 ```
+
+`declaredFrame` takes names and hands back handles, and `readBuffer` wants a handle. Only the
+buffer's own name answers, not one of its `aliases`, and a name the graph does not hold throws with
+the ones it does. A graph built by hand may set `name` on a buffer and be asked the same way.
 
 A pair declares no format. **Both halves take the format the source declares on the half it
 stores into**, since a `texture_2d<f32>` names none. `pairs` is a list and each entry becomes
@@ -731,8 +765,9 @@ arena.free(handle); // the next allocate may reuse the slot
 console.log(arena.live(handle)); // false: the generation moved on
 ```
 
-`read` is the only way a buffer's words come back to the CPU. An arena built without a
-`readBack` says so when you call it, and never answers with empty bytes. `traffic()` reports
+`read` brings back the bytes of a resource **you** allocated, through the `readBack` you handed in. An
+arena built without one says so when you call it, and never answers with empty bytes. For a buffer a
+graph names, use `readBuffer` on the renderer or the surface. `traffic()` reports
 what was written and sent. Its `FrameTraffic` type is not exported yet, so read it inline for
 now. Types: `Handle`, `Range`.
 
