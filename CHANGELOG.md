@@ -74,6 +74,12 @@ one byte of a binding, one pixel of a texture or one colour too many is refused 
 both numbers, where the driver used to answer. Leave `limits` out and nothing changes. The type is
 `DeviceCeilings`.
 
+### Added: a draw covers a part of its geometry
+
+`draws: [{ instances: 1, range: { first: 36, count: 36 } }]` draws from one index on, or from one vertex
+where the geometry has no indices. Both backends play it, and a range past the end is refused with both
+numbers.
+
 ### Added: a pipeline says which face it culls
 
 `cullMode` and `frontFace` on a render pipeline, or on a pass you hand `declaredFrame`, in WebGPU's own

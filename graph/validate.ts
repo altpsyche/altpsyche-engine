@@ -18,7 +18,7 @@
  * make (a texture the source never samples, a binding no resource backs) stay in
  * the build, because a graph carries no source to check them against.
  */
-import type { BufferResource, FrameGraph, PassRepeat, ResourceSpec, TextureResource } from './types.js';
+import type { BufferResource, DrawSpec, FrameGraph, PassRepeat, RenderPipelineSpec, ResourceSpec, TextureResource } from './types.js';
 import { isRenderPass, perDrawBinding, resourceOf, drawsCorners, drawsIndirectly, groupsIndirectly } from './types.js';
 import type { BufferHandle, ModuleHandle, PipelineHandle, ResourceHandle, TextureHandle } from './handles.js';
 import { indexOf } from './handles.js';
@@ -299,6 +299,7 @@ export function validate(graph: FrameGraph): void {
       if (!namesGeometry && !drawsCorners(draw) && !drawsIndirectly(draw)) {
         throw new Error(`the pass on pipeline ${pipeline} draws its pipeline's geometry and that pipeline reads none`);
       }
+      ranged(graph, pipeline, spec, draw);
     }
   }
 
@@ -390,6 +391,29 @@ export function validate(graph: FrameGraph): void {
   pairs(graph);
   repeats(graph);
   attachments(graph);
+}
+
+/**
+ * A range a draw names is inside the geometry it is drawn from (item 33 step 3).
+ *
+ * Past the end, WebGPU refuses the frame naming neither the pass nor the geometry, and
+ * WebGL 2 draws nothing and raises an error a caller has to go and ask for. A range on a form that has no geometry is
+ * refused as well, since neither backend would look at it and the whole would be drawn.
+ */
+function ranged(graph: FrameGraph, pipeline: number, spec: RenderPipelineSpec, draw: DrawSpec): void {
+  if (!('range' in draw) || draw.range === undefined) return;
+  const { first, count } = draw.range;
+  const said = `the pass on pipeline ${pipeline} draws ${count} from ${first}`;
+  const geometry = spec.geometry === undefined ? undefined : resourceOf(graph, spec.geometry);
+  if (drawsCorners(draw) || drawsIndirectly(draw) || geometry?.kind !== 'vertices') {
+    throw new Error(`${said} of geometry, and that draw takes its count from somewhere else`);
+  }
+  if (!Number.isInteger(first) || first < 0 || !Number.isInteger(count) || count < 1) {
+    throw new Error(`${said}, where a whole number from 1 is wanted, counted from 0`);
+  }
+  const ordered = geometry.indices === undefined ? undefined : resourceOf(graph, geometry.indices);
+  const [holds, what] = ordered?.kind === 'indices' ? [ordered.count, 'indices'] : [geometry.count, 'vertices'];
+  if (first + count > holds) throw new Error(`${said}, and its geometry holds ${holds} ${what}`);
 }
 
 /**

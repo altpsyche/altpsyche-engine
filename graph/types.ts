@@ -503,10 +503,17 @@ export type PipelineSpec = RenderPipelineSpec | ComputePipelineSpec;
  * (`BindingSpec.perDraw`). Absent for a pass whose draws read the same records,
  * and meaningless where the pipeline binds no per-draw slice. The offset is a
  * whole number of 256-byte alignments, which `validate` refuses by name where it
- * is not, because the card takes a dynamic offset only at that alignment. */
+ * is not, because the card takes a dynamic offset only at that alignment.
+ *
+ * `range` draws part of the geometry: `count` of what it is drawn by, from `first` on,
+ * which is indices where the geometry carries them and vertices where it does not. So
+ * several objects kept in one pair of buffers are drawn one at a time, each through a
+ * pipeline of its own where they want different ones. Absent, the whole of it is drawn.
+ * It belongs to the instances form alone, since the corners form says its own count and
+ * an indirect draw reads both numbers out of its buffer. */
 export type DrawSpec =
   | { vertices: number; instances?: number; perDraw?: number }
-  | { instances: number; perDraw?: number }
+  | { instances: number; perDraw?: number; range?: { first: number; count: number } }
   | { indirect: BufferHandle; perDraw?: number };
 
 /**

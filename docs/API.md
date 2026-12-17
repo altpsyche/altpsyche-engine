@@ -395,6 +395,10 @@ by its pipeline.** The type allows every pairing and only two of them draw:
 | names no `geometry` | `{ vertices }` | the backend's own corners, that many of them |
 | either | `{ indirect }` | the counts come out of a buffer an earlier pass wrote |
 
+`{ instances, range: { first, count } }` draws a part of that geometry, counted in indices where
+it has them and in vertices where it does not. One past its end is refused with both numbers, and so
+is a `range` on either of the other two forms.
+
 The two pairings left are refused by name, before any backend is built. `{ vertices }` on a
 pipeline that reads geometry never binds the vertex buffer — the card refuses that after the
 fact with a message naming neither the draw nor the pipeline. `{ instances }` on a pipeline

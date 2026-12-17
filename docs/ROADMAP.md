@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 33 to 36 and 39. Item 33 is at its step 3, and the rest are planned and not worked.** Items 25 to 32, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 34 to 36 and 39, planned and not worked.** Items 25 to 33, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -21,7 +21,7 @@ since an item keeps its number and the review put defects in front of features.
 2. **Making `refusal` true**: item 31, landed and not released. The items after it add refusals to the same place.
    Item 39 belongs here, and no step of it is taken until Siva says go.
 3. **Features**: items 27, 25 and 26, landed and not released. Item 37 is closed, and what it asked about is not built.
-4. **Reach**: items 33 and 34, with item 33 next. Item 32 landed and is not released. Step 1 of item 34 corrects the README and may go at any time.
+4. **Reach**: item 34, which is next. Items 32 and 33 landed and are not released. Step 1 of item 34 corrects the README and may go at any time.
 5. **Structure**: item 36, then item 35.
 
 Nothing is tagged until Siva says so.
@@ -4850,9 +4850,9 @@ by the driver and not by name.
 
 - A graph one past each limit in step 2 is refused in a sentence that names it.
 
-## Item 33 — drawing state both backends have and no graph can ask for
+## Item 33 — drawing state both backends have and no graph can ask for — **closed 2026-12-17**
 
-**Opened on 2026-12-17. Steps 1 and 2 have landed.** In the order a reader meets them: a pipeline cannot cull a face. A
+**Opened and landed on 2026-12-17, all three steps.** In the order a reader meets them: a pipeline cannot cull a face. A
 draw is always the whole of its geometry, with no first index and no count. A uniform block written with `vec3f`,
 `vec4f` or `mat4x4f` is refused, though WGSL defines each as another name for `vec3<f32>`, `vec4<f32>` and
 `mat4x4<f32>`.
@@ -4878,10 +4878,21 @@ WGSL.
    not move**: it counts what is asked for, and a culled face is asked for and thrown away by the card.
 3. **A draw names a range of its geometry.** The range is checked against the geometry by `validate`. The measurement:
    a fixture drawing two halves of one geometry in two colours, the same on both backends.
+   **Landed on 2026-12-17.** `{ instances, range: { first, count } }`. 13 node tests, and the suite reads 1,475 where it
+   read 1,462. Four frames draw three triangles of three colours out of one buffer, by vertices, by short indices and by
+   long ones. With the field declared and not read, all 6 readings that name a range were wrong. `node gates/agree.mjs`
+   is 74 of 74, from 66, on the software renderer and on `nvidia / blackwell`. `declaredFrame` does not take one: a
+   declared pass makes one draw, of geometry the package generates whole. **`cost` counts it as the one draw it is.**
+   The fixture also found a defect of its own, which is a candidate below.
 
 ### Done when
 
 - Each is in the guide, has a fixture both backends draw, and is priced by `cost` where it changes what is drawn.
+
+**Verified on 2026-12-17.** All three are in [GUIDE-frame-graph.md](GUIDE-frame-graph.md). The 11 frames of steps 2 and
+3 read right on both backends, 22 of 22, and step 2's are fed through a block of short names. `cost` moves for none of
+them, since none changes a number it counts: passes, draws, binds and bytes. `gate:browser` is 5 of 5 and `gate:card`
+passes over the tree that closed this.
 
 **Seen and left out**: a second vertex buffer, attributes that advance once an instance, depth bias, a blend constant
 and a viewport a graph can set, a canvas with alpha, and textures that are not 2D. Each is a real gap, and each waits
@@ -5546,6 +5557,14 @@ write too many bytes a pixel across them, 32 on the specification's own default.
 the first and, by the specification's table, past the second. **What makes it doubtful** is that the table is not
 `BYTES_PER_PIXEL`: a target in `rgba8unorm` counts as 8 there and not 4, and each is aligned, so it is a second table of
 formats to keep right. No graph here has gone past it.
+
+### One candidate left on 2026-12-17 by item 33, a defect and measured
+
+**An odd count of short indices stops the frame on WebGPU.** Nine `uint16` indices are 18 bytes, and `writeBuffer` takes
+a multiple of 4. The pinned browser throws "Number of bytes to write must be a multiple of 4" while the program is
+built, naming neither the geometry nor the frame, and WebGL 2 draws the same one. So a single triangle with short
+indices cannot be drawn. **What would settle it** is the bytes padded on their way to the card, with the count left as it
+is, and a frame of nine in `fixtures/agreement.ts`. Whether a vertex buffer of an odd stride does the same was not asked.
 
 ### Four candidates left on 2026-12-17 by item 31, three of them ideas and one since landed
 

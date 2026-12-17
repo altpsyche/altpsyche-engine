@@ -66,8 +66,8 @@ export const COMPARED: Record<string, readonly string[]> = {
   setBindGroup: ['index', 'group', 'dynamicOffsets'],
   setVertexBuffer: ['slot', 'buffer'],
   setIndexBuffer: ['buffer', 'format'],
-  draw: ['count', 'instances'],
-  drawIndexed: ['count', 'instances'],
+  draw: ['count', 'instances', 'first'],
+  drawIndexed: ['count', 'instances', 'first'],
   drawIndirect: ['buffer', 'offset'],
   drawIndexedIndirect: ['buffer', 'offset'],
   dispatchWorkgroupsIndirect: ['buffer', 'offset'],
@@ -354,13 +354,13 @@ export function wrapDevice(device: GPUDevice, trace: TraceEntry[], lifetimes?: L
       record({ call: 'setIndexBuffer', buffer: flat(buffer), format });
       pass.setIndexBuffer(unwrap(buffer) as GPUBuffer, format);
     },
-    draw(count: number, instances?: number) {
-      record({ call: 'draw', count, instances });
-      pass.draw(count, instances);
+    draw(count: number, instances?: number, first?: number) {
+      record({ call: 'draw', count, instances, first });
+      pass.draw(count, instances, first);
     },
-    drawIndexed(count: number, instances?: number) {
-      record({ call: 'drawIndexed', count, instances });
-      pass.drawIndexed(count, instances);
+    drawIndexed(count: number, instances?: number, first?: number) {
+      record({ call: 'drawIndexed', count, instances, first });
+      pass.drawIndexed(count, instances, first);
     },
     // The buffer is the whole of what a trace can say about an indirect draw. The
     // counts are in it rather than in the call, and nothing on this side of the
@@ -435,13 +435,13 @@ export function wrapDevice(device: GPUDevice, trace: TraceEntry[], lifetimes?: L
       record({ call: 'setIndexBuffer', buffer: flat(buffer), format });
       encoder.setIndexBuffer(unwrap(buffer) as GPUBuffer, format);
     },
-    draw(count: number, instances?: number) {
-      record({ call: 'draw', count, instances });
-      encoder.draw(count, instances);
+    draw(count: number, instances?: number, first?: number) {
+      record({ call: 'draw', count, instances, first });
+      encoder.draw(count, instances, first);
     },
-    drawIndexed(count: number, instances?: number) {
-      record({ call: 'drawIndexed', count, instances });
-      encoder.drawIndexed(count, instances);
+    drawIndexed(count: number, instances?: number, first?: number) {
+      record({ call: 'drawIndexed', count, instances, first });
+      encoder.drawIndexed(count, instances, first);
     },
     drawIndirect(buffer: unknown, offset: number) {
       record({ call: 'drawIndirect', buffer: flat(buffer), offset });

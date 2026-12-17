@@ -196,6 +196,18 @@ describe('the draw itself', () => {
     expect(gpu.calls('draw')).toHaveLength(0);
   });
 
+  it('starts where a draw names a range, and leaves the call alone where it names none (item 33)', () => {
+    const { gpu, backend } = backendOver();
+    const draws = [{ instances: 3 }, { instances: 2, range: { first: 6, count: 12 } }];
+    const frame = gridFrame({ passes: [{ pipeline: pipelineHandle(0), draws }] });
+    backend.program(frame).draw();
+    expect(gpu.calls('drawIndexed')).toMatchObject([{ count: 24, instances: 3, first: undefined }, { count: 12, instances: 2, first: 6 }]);
+
+    const plain = { ...frame, resources: [frame.resources[0]!, geometry({ indices: undefined }), frame.resources[2]!] };
+    backend.program({ ...plain, passes: [{ pipeline: pipelineHandle(0), draws: [{ instances: 1, range: { first: 3, count: 6 } }] }] }).draw();
+    expect(gpu.calls('draw')).toMatchObject([{ count: 6, instances: 1, first: 3 }]);
+  });
+
   it('walks the vertices in the order they were written where the geometry names no indices', () => {
     const { gpu, backend } = backendOver();
     const frame = gridFrame();

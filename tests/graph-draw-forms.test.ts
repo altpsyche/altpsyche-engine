@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validate } from '../graph/validate';
-import { buffer, pipelineHandle, uniform, vertices } from '../graph/handles';
+import { buffer, indices, pipelineHandle, uniform, vertices } from '../graph/handles';
 import type { DrawSpec, FrameGraph, RenderPipelineSpec, VertexResource } from '@altpsyche/engine';
 
 /**
@@ -92,6 +92,43 @@ describe('a pipeline that reads no geometry is drawn by its own corners', () => 
 
   it('takes a corners draw, which is the form that needs no buffer', () => {
     expect(() => validate(frameOf(false, [{ vertices: 3 }]))).not.toThrow();
+  });
+});
+
+describe('a draw names a part of its geometry (item 33)', () => {
+  const range = (first: number, count: number): DrawSpec => ({ instances: 1, range: { first, count } });
+  const ordered = (draws: DrawSpec[]): FrameGraph => {
+    const frame = frameOf(true, draws);
+    const resources = frame.resources.map((one) => (one.kind === 'vertices' ? { ...one, indices: indices(frame.resources.length) } : one));
+    return { ...frame, resources: [...resources, { kind: 'indices', format: 'uint16', count: 6, data: new Uint8Array(12) }] } as FrameGraph;
+  };
+
+  it('takes one that ends where the geometry does, counted in vertices or in indices', () => {
+    expect(() => validate(frameOf(true, [range(0, 3), range(2, 1)]))).not.toThrow();
+    expect(() => validate(ordered([range(0, 6), range(3, 3)]))).not.toThrow();
+  });
+
+  it('refuses one that goes past the end, with both numbers', () => {
+    expect(() => validate(frameOf(true, [range(1, 3)]))).toThrow('draws 3 from 1, and its geometry holds 3 vertices');
+    expect(() => validate(ordered([range(0, 6), range(4, 3)]))).toThrow('draws 3 from 4, and its geometry holds 6 indices');
+  });
+
+  it.each([[-1, 3], [0.5, 1], [0, 0], [0, 1.5], [Number.NaN, 1]])('refuses one from %s for %s', (first, count) => {
+    expect(() => validate(frameOf(true, [range(first, count)]))).toThrow('where a whole number from 1 is wanted');
+  });
+
+  it('refuses one on a draw that takes its count from somewhere else', () => {
+    const corners = { vertices: 3, range: { first: 0, count: 3 } } as DrawSpec;
+    expect(() => validate(frameOf(false, [corners]))).toThrow('that draw takes its count from somewhere else');
+    const frame = frameOf(true, []);
+    const counted = { indirect: buffer(frame.resources.length), range: { first: 0, count: 3 } } as DrawSpec;
+    expect(() =>
+      validate({
+        ...frame,
+        resources: [...frame.resources, { kind: 'buffer', bytes: 20, access: 'read-write' }],
+        passes: [{ pipeline: pipelineHandle(0), draws: [counted] }],
+      } as FrameGraph)
+    ).toThrow('that draw takes its count from somewhere else');
   });
 });
 

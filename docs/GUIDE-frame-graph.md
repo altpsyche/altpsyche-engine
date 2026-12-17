@@ -111,6 +111,12 @@ the other way and the frame is refused by name before any backend is built: `{ v
 this pipeline would never bind the buffer, and `{ instances }` on a fullscreen one has no count
 of vertices from anywhere. [API.md](API.md) has the table.
 
+**A draw may cover a part of that geometry.** `{ instances: 1, range: { first: 36, count: 36 } }`
+draws the second cube of a buffer that holds several, counted in indices where the geometry has
+them. So many shapes share one pair of buffers, and two passes may draw parts of one shape through
+different pipelines. `declaredFrame` draws the whole of what a pass names, so write the graph by
+hand for this.
+
 **Resources are addressed by handle, not by name.** `uniform(0)`, `vertices(1)` and
 `texture(2)` mint kind-branded integers, the index of that resource in the list above. A
 handle carries its kind, so passing a texture where a buffer belongs is a compile error
@@ -161,6 +167,9 @@ const frame = frameOf(
 `documentNames(description)` tells you which texts are still missing, and
 `generatedResources(description)` which resources still need bytes from the build. The split
 is deliberate. The build writes down an address; the runtime fills in whatever came back.
+
+`uniformBlockOf` reads a type by either of its WGSL names, so a struct written with `vec3f` and
+`mat4x4f` lays out as one written with `vec3<f32>` and `mat4x4<f32>`.
 
 ## Asking before drawing
 

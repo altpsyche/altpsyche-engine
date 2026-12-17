@@ -410,8 +410,10 @@ export function issueDraws(
       into.setVertexBuffer(0, geometry.vertexBuffer);
       if (geometry.index) {
         into.setIndexBuffer(geometry.index.buffer, geometry.index.format);
-        into.drawIndexed(geometry.index.count, draw.instances);
-      } else into.draw(geometry.vertexCount, draw.instances);
+        if (draw.range) into.drawIndexed(draw.range.count, draw.instances, draw.range.first);
+        else into.drawIndexed(geometry.index.count, draw.instances);
+      } else if (draw.range) into.draw(draw.range.count, draw.instances, draw.range.first);
+      else into.draw(geometry.vertexCount, draw.instances);
     }
   });
 }

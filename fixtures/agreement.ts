@@ -13,9 +13,10 @@
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { buffer, pipelineHandle, sampler, texture, uniform, vertices } from '../graph/handles.js';
+import { buffer, indices as indexHandle, pipelineHandle, sampler, texture, uniform, vertices } from '../graph/handles.js';
 import type {
   BindingSpec,
+  DrawSpec,
   FrameGraph,
   PassSpec,
   RenderPipelineSpec,
@@ -217,6 +218,65 @@ const stacked = (format: GPUTextureFormat): Agreement => {
     expect: [0, 255, 0],
   };
 };
+
+/**
+ * Three triangles in one buffer, each covering the frame in a colour of its own, drawn a
+ * range at a time into a target that adds (item 33 step 3). With indices they are put in
+ * the other order, so a range counted in vertices where it should be in indices shows.
+ */
+const ranged = (name: string, id: string, indices: 'uint16' | 'uint32' | undefined, draws: DrawSpec[], expect: Pixel): Agreement => {
+  const STRIDE = 16;
+  const data = new Uint8Array(9 * STRIDE);
+  const view = new DataView(data.buffer);
+  for (let vertex = 0; vertex < 9; vertex++) {
+    const corner = vertex % 3;
+    view.setFloat32(vertex * STRIDE, corner === 1 ? 3 : -1, true);
+    view.setFloat32(vertex * STRIDE + 4, corner === 2 ? 3 : -1, true);
+    view.setFloat32(vertex * STRIDE + 8, 0.5, true);
+    data[vertex * STRIDE + 12 + Math.floor(vertex / 3)] = 64;
+  }
+  const order = [6, 7, 8, 3, 4, 5, 0, 1, 2, 0, 1, 2];
+  const bytes = indices === 'uint16' ? new Uint16Array(order).buffer : new Uint32Array(order).buffer;
+  return {
+    name,
+    frame: frame(`agree-range-${id}`, {
+      resources: [
+        {
+          kind: 'vertices',
+          stride: STRIDE,
+          attributes: [
+            { location: 0, offset: 0, format: 'float32x3' },
+            { location: 1, offset: 12, format: 'unorm8x4' },
+          ],
+          topology: 'triangle-list',
+          count: 9,
+          ...(indices ? { indices: indexHandle(2) } : {}),
+          data,
+        },
+        target('rgba8unorm'),
+        ...(indices ? [{ kind: 'indices', format: indices, count: order.length, data: new Uint8Array(bytes) } as const] : []),
+      ],
+      pipelines: [
+        pipeline('corners', 'place', 'shade', {
+          geometry: vertices(0),
+          targets: [{ format: 'rgba8unorm', blend: { color: ONTO, alpha: ONTO } }],
+        }),
+      ],
+      passes: [{ pipeline: at(0), draws, colour: [{ resource: texture(1), clear: [0, 0, 0, 1] }] }],
+      present: texture(1),
+    }),
+    feeds: [{}],
+    expect,
+  };
+};
+const half = (first: number, count: number, instances = 1): DrawSpec => ({ instances, range: { first, count } });
+
+const ranges = (): Agreement[] => [
+  ranged('a draw that names no range draws all of its geometry', 'all', undefined, [{ instances: 1 }], [64, 64, 64]),
+  ranged('two draws of one geometry each draw their own range', 'vertices', undefined, [half(0, 3), half(6, 3, 2)], [64, 0, 128]),
+  ranged('a range counts short indices where the geometry has them', 'uint16', 'uint16', [half(0, 3), half(3, 3, 2)], [0, 128, 64]),
+  ranged('a range counts long indices where the geometry has them', 'uint32', 'uint32', [half(0, 3), half(3, 3, 2)], [0, 128, 64]),
+];
 
 /** A frame whose one pass multiplies what it draws into its target and tests depth. */
 const mixing = (): FrameGraph => {
@@ -591,4 +651,5 @@ export const AGREEMENTS: Agreement[] = [
   ...repeated(),
   ...fedRepeats(),
   ...culled(),
+  ...ranges(),
 ];

@@ -1419,6 +1419,9 @@ export function createWebGL2Backend(
         scissor: ScissorRect | null;
         vertices: number[];
         instances: (number | undefined)[];
+        // The part of the geometry each draw covers, aligned the same way and undefined
+        // where it covers all of it (item 33).
+        ranges: ({ first: number; count: number } | undefined)[];
         // The colours this pass writes, in the fragment stage's output order:
         // empty for a pass drawing the canvas, one for a single attachment, several
         // for multiple render targets (item 47). `clear` is what each is emptied
@@ -1780,6 +1783,7 @@ export function createWebGL2Backend(
           // instance a plain `drawArrays`.
           vertices: pass.draws.map((draw) => (draw as { vertices?: number }).vertices ?? 0),
           instances: pass.draws.map((draw) => (draw as { instances?: number }).instances),
+          ranges: pass.draws.map((draw) => ('range' in draw ? draw.range : undefined)),
           targets,
           ownFbos,
           sampled,
@@ -2066,6 +2070,7 @@ export function createWebGL2Backend(
               attribute: plan.attribute,
               vertices: plan.vertices,
               instances: plan.instances,
+              ranges: plan.ranges,
               width: passWidth,
               height: passHeight,
               // The rectangle the pass may write into, handed over in the top-left

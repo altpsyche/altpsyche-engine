@@ -63,7 +63,8 @@ export interface GL2Geometry {
  * `geometry` is present where the pass draws the shader's own vertex geometry
  * (item 77) rather than the fullscreen quad: the buffers and layout are the
  * geometry's and `vertices` is spent on the count of draws alone, each drawn from
- * the geometry's own vertex or index count. */
+ * the geometry's own vertex or index count, or from the part of it `ranges` names for
+ * that draw, which is aligned to `vertices` as `instances` is. */
 export interface GL2FrameExecution {
   gl: WebGL2RenderingContext;
   program: WebGLProgram;
@@ -71,6 +72,7 @@ export interface GL2FrameExecution {
   attribute: number;
   vertices: readonly number[];
   instances?: readonly (number | undefined)[];
+  ranges?: readonly ({ first: number; count: number } | undefined)[];
   width: number;
   height: number;
   perDraw?: GL2PerDraw;
@@ -113,7 +115,7 @@ export interface GL2FrameExecution {
  * vertex attribute state as it found it and the next pass cannot read this one's
  * layout (item 84). */
 export function drawGL2Frame(exec: GL2FrameExecution): void {
-  const { gl, program, quad, attribute, vertices, instances, width, height, perDraw, geometry } = exec;
+  const { gl, program, quad, attribute, vertices, instances, ranges, width, height, perDraw, geometry } = exec;
   gl.useProgram(program);
   if (geometry) {
     // The geometry's own vertex buffer, stepped through by the layout the
@@ -180,11 +182,14 @@ export function drawGL2Frame(exec: GL2FrameExecution): void {
       // `drawElementsInstanced`/`drawArraysInstanced` (item 28). The mode is the
       // one the geometry's declared topology maps to (item 83), so a strip draws
       // as a strip rather than as a triangle list of the same vertices.
+      const { first, count: many } = ranges?.[at] ?? { first: 0, count: geometry.index?.count ?? geometry.vertexCount };
       if (geometry.index) {
-        if (copies === undefined) gl.drawElements(geometry.mode, geometry.index.count, geometry.index.type, 0);
-        else gl.drawElementsInstanced(geometry.mode, geometry.index.count, geometry.index.type, 0, copies);
-      } else if (copies === undefined) gl.drawArrays(geometry.mode, 0, geometry.vertexCount);
-      else gl.drawArraysInstanced(geometry.mode, 0, geometry.vertexCount, copies);
+        // This call counts where to start in bytes, where WebGPU's counts in indices.
+        const from = first * (geometry.index.type === gl.UNSIGNED_INT ? 4 : 2);
+        if (copies === undefined) gl.drawElements(geometry.mode, many, geometry.index.type, from);
+        else gl.drawElementsInstanced(geometry.mode, many, geometry.index.type, from, copies);
+      } else if (copies === undefined) gl.drawArrays(geometry.mode, first, many);
+      else gl.drawArraysInstanced(geometry.mode, first, many, copies);
       return;
     }
     // The fullscreen corners are the backend's own quad, a triangle list by
