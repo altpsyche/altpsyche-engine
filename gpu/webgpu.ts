@@ -56,6 +56,8 @@ import { runFrame, issueDraws } from '../submit/execute.js';
 import type { ResolvedGeometry, ResolvedRun } from '../submit/execute.js';
 import { frameStores, mergeGroups } from '../graph/attachments.js';
 import { bytesPerPixel } from '../graph/cost.js';
+import { blockWords, writeUniform } from '../graph/uniforms.js';
+import { reflect } from '../toy/reflect.js';
 import { PIPELINE_CACHE_LIMIT, PipelineCache, pipelineStructureOf } from '../pipeline/cache.js';
 
 /** What the pipeline cache holds for one structure: the compiled pipeline and the
@@ -559,7 +561,8 @@ export function createWebGPUBackend(
         throw cause;
       }
       const {
-        values,
+        words,
+        typeOf,
         bufferHandle,
         buffers,
         bufferHandles,
@@ -599,7 +602,10 @@ export function createWebGPUBackend(
         const block = uniformResourceOf(frame)?.block ?? [];
         const end = block.reduce((most, slot) => Math.max(most, slot.offset + slot.size), 0);
         const bytes = Math.ceil(end / BLOCK_ALIGNMENT) * BLOCK_ALIGNMENT;
-        const values = new Float32Array(bytes / 4);
+        const words = blockWords(bytes);
+        // What the source declares each uniform as, since a block's positions say where a
+        // value goes and not what kind of number it is.
+        const typeOf = new Map(reflect(frame).map(({ name, type }) => [name, type]));
         // The uniform block's handle is kept, not just the resolved buffer, so
         // `setUniforms` can queue its write against the arena and the draw can
         // play it back in order rather than the write landing whenever the page
@@ -1288,7 +1294,8 @@ export function createWebGPUBackend(
         resolveTurns();
 
         return {
-          values,
+          words,
+          typeOf,
           buffer,
           bufferHandle,
           buffers,
@@ -1395,15 +1402,14 @@ export function createWebGPUBackend(
           for (const [name, value] of Object.entries(feed)) {
             const start = at.get(name);
             if (start === undefined) continue;
-            if (Array.isArray(value)) value.forEach((component, index) => (values[start + index] = component));
-            else values[start] = value;
+            writeUniform(words, start, typeOf.get(name) ?? 'float', value);
           }
           // Queued rather than written here, so the draw plays it back against the
           // frame it feeds — the write lands before the pass that reads it because
           // the draw flushes before it records, not because the page happened to
           // call this before drawing.
-          arena.upload(bufferHandle, values.byteLength, (target) =>
-            device.queue.writeBuffer(target as GPUBuffer, 0, values)
+          arena.upload(bufferHandle, words.floats.byteLength, (target) =>
+            device.queue.writeBuffer(target as GPUBuffer, 0, words.floats)
           );
         },
 

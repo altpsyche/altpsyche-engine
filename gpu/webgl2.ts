@@ -29,7 +29,6 @@ import type {
 } from '../graph/types.js';
 import {
   STENCIL_STATES,
-  componentsOf,
   drawsCorners,
   drawsIndirectly,
   isRenderPass,
@@ -60,7 +59,7 @@ import { FRAME_CLEAR } from '../graph/attachments.js';
 import { readsOf, sizeAt, followsFrame } from '../graph/refs.js';
 import { WEBGL2_DEPTHS, WEBGL2_TEXTURES, webgl2Attribute } from '../graph/webgl2-formats.js';
 import { validate } from '../graph/validate.js';
-import { reflect } from '../toy/reflect.js';
+import { blockWords, writeUniform } from '../graph/uniforms.js';
 
 /** A single triangle covering the frame. Two triangles would draw the diagonal
  * twice, and there is no geometry here beyond filling the screen. */
@@ -208,7 +207,7 @@ function resolveBlocks(
   program: WebGLProgram,
   tagged: readonly TaggedBlock[],
   translated: boolean
-): { layout: Map<string, number> | null; size: number } {
+): { layout: Map<string, Placed> | null; size: number } {
   const blocks = gl.getProgramParameter(program, gl.ACTIVE_UNIFORM_BLOCKS) as number;
   if (blocks === 0) return { layout: null, size: 0 };
   const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) as number;
@@ -243,10 +242,11 @@ function resolveBlocks(
     }
   }
   if (sharedBlock >= 0) gl.uniformBlockBinding(program, sharedBlock, SHARED_POINT);
-  let layout: Map<string, number> | null = null;
+  let layout: Map<string, Placed> | null = null;
   let size = 0;
   if (sharedBlock >= 0) {
-    layout = new Map<string, number>();
+    layout = new Map();
+    const types = gl.getActiveUniforms(program, indices, gl.UNIFORM_TYPE) as number[];
     for (let i = 0; i < count; i++) {
       // A member not in the shared block, or one the driver did not place (-1), is
       // not a value `setUniforms` writes into the shared buffer.
@@ -260,12 +260,90 @@ function resolveBlocks(
         // `u_light` (item 31 step 4). **To reverse**, drop it again. **What would change
         // the answer**: a translator that numbers its names, whose frames would say so.
         const member = (names[i] as string).replace(/^.*\./, '');
-        layout.set(translated ? member.replace(/_$/, '') : member, offset / 4);
+        layout.set(translated ? member.replace(/_$/, '') : member, { at: offset / 4, type: typeName(gl, types[i]) });
       }
     }
     size = gl.getActiveUniformBlockParameter(program, sharedBlock, gl.UNIFORM_BLOCK_DATA_SIZE) as number;
   }
   return { layout, size };
+}
+
+/** Where one member of the shared block sits, in words, and what the shader declared it
+ * as. The type is the linked program's answer, because a value's own shape cannot say:
+ * 3 is 3 whether the shader wants a float or an integer. */
+interface Placed {
+  at: number;
+  type: string;
+}
+
+/** A uniform outside every block, which a GLSL source may declare and WGSL cannot. */
+interface Loose {
+  location: WebGLUniformLocation;
+  type: string;
+}
+
+/** A uniform's type in the words `reflect` answers in, off the number the context gives. */
+function typeName(gl: WebGL2RenderingContext, type: number | undefined): string {
+  switch (type) {
+    case gl.FLOAT_VEC2: return 'vec2';
+    case gl.FLOAT_VEC3: return 'vec3';
+    case gl.FLOAT_VEC4: return 'vec4';
+    case gl.INT: return 'int';
+    case gl.INT_VEC2: return 'ivec2';
+    case gl.INT_VEC3: return 'ivec3';
+    case gl.INT_VEC4: return 'ivec4';
+    case gl.UNSIGNED_INT: return 'uint';
+    case gl.UNSIGNED_INT_VEC2: return 'uvec2';
+    case gl.UNSIGNED_INT_VEC3: return 'uvec3';
+    case gl.UNSIGNED_INT_VEC4: return 'uvec4';
+    case gl.BOOL: return 'bool';
+    case gl.FLOAT_MAT2: return 'mat2';
+    case gl.FLOAT_MAT3: return 'mat3';
+    case gl.FLOAT_MAT4: return 'mat4';
+    default: return 'float';
+  }
+}
+
+/** Every loose uniform a linked program kept, by name. An array is under the name its
+ * source gives it, without the `[0]` the context adds. */
+function looseUniforms(gl: WebGL2RenderingContext, program: WebGLProgram): Map<string, Loose> {
+  const found = new Map<string, Loose>();
+  const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) as number;
+  for (let i = 0; i < count; i++) {
+    const uniform = gl.getActiveUniform(program, i);
+    // A block's member has no location, so this is also what leaves those out.
+    const location = uniform && gl.getUniformLocation(program, uniform.name);
+    if (location) found.set(uniform.name.replace(/\[0\]$/, ''), { location, type: typeName(gl, uniform.type) });
+  }
+  return found;
+}
+
+/** Hands one loose uniform its value through the call its type has. The context refuses
+ * any other call and leaves the uniform at what it was. */
+function setLoose(gl: WebGL2RenderingContext, { location, type }: Loose, value: UniformValue): void {
+  if (!Array.isArray(value)) {
+    if (type === 'int' || type === 'bool') gl.uniform1i(location, value);
+    else if (type === 'uint') gl.uniform1ui(location, value);
+    else gl.uniform1f(location, value);
+    return;
+  }
+  switch (type) {
+    case 'vec2': return gl.uniform2fv(location, value);
+    case 'vec3': return gl.uniform3fv(location, value);
+    case 'vec4': return gl.uniform4fv(location, value);
+    case 'int': return gl.uniform1iv(location, value);
+    case 'ivec2': return gl.uniform2iv(location, value);
+    case 'ivec3': return gl.uniform3iv(location, value);
+    case 'ivec4': return gl.uniform4iv(location, value);
+    case 'uint': return gl.uniform1uiv(location, value);
+    case 'uvec2': return gl.uniform2uiv(location, value);
+    case 'uvec3': return gl.uniform3uiv(location, value);
+    case 'uvec4': return gl.uniform4uiv(location, value);
+    case 'mat2': return gl.uniformMatrix2fv(location, false, value);
+    case 'mat3': return gl.uniformMatrix3fv(location, false, value);
+    case 'mat4': return gl.uniformMatrix4fv(location, false, value);
+    default: return gl.uniform1fv(location, value);
+  }
 }
 
 /** The read-only storage buffers a render pipeline binds (item 92): each binding
@@ -868,8 +946,9 @@ export function createWebGL2Backend(
       // passes feed is resident.
       const programCache = new PipelineCache<{
         program: WebGLProgram;
-        layout: Map<string, number> | null;
+        layout: Map<string, Placed> | null;
         size: number;
+        loose: Map<string, Loose>;
         attribute: number;
       }>();
 
@@ -929,6 +1008,7 @@ export function createWebGL2Backend(
               program: linked,
               layout: resolved.layout,
               size: resolved.size,
+              loose: looseUniforms(gl, linked),
               attribute: gl.getAttribLocation(linked, 'position'),
             };
           })
@@ -1326,6 +1406,7 @@ export function createWebGL2Backend(
       }
       interface PassPlan {
         program: WebGLProgram;
+        loose: Map<string, Loose>;
         attribute: number;
         /** The rectangle this pass may write into, from the top-left of its
          * attachment, or null where it may write the whole of it (item 16). */
@@ -1440,7 +1521,7 @@ export function createWebGL2Backend(
       }
 
       const plans: PassPlan[] = [];
-      let blockLayoutMap: Map<string, number> | null = null;
+      let blockLayoutMap: Map<string, Placed> | null = null;
       let blockSize = 0;
       // The most colour attachments this device draws to at once — the smaller of
       // the two ceilings that bound it, since drawing to N attachments needs both N
@@ -1674,6 +1755,7 @@ export function createWebGL2Backend(
             : [];
         plans.push({
           program: compiled.program,
+          loose: compiled.loose,
           attribute: compiled.attribute,
           // The corner count of each draw the pass carries, one draw apiece (item
           // 26), and the instance count aligned to it (item 28): a draw covering
@@ -1703,44 +1785,14 @@ export function createWebGL2Backend(
         });
       }
 
-      // What the source declared each uniform as, by name. WebGL 2 takes a scalar
-      // `int` through `gl.uniform1i` and a block's `int` member as raw signed
-      // words, not through the float door either takes a `float` through: feeding
-      // an `int` uniform with `gl.uniform1f` is `GL_INVALID_OPERATION`, so the
-      // uniform keeps its default of 0 and the shader animates off a number nobody
-      // delivered (item 61). The value's JavaScript shape cannot say this — 3 is 3
-      // whether the source wants a float or an int — so the declared type is read
-      // from the source by `reflect` (item 69).
-      const declaredType = new Map(reflect(frame).map((uniform) => [uniform.name, uniform.type]));
-      const isInt = (name: string) => declaredType.get(name) === 'int';
-
       // The resident lifetime: one uniform buffer the passes write their values
       // into, allocated through the backend's buffer arena and freed on dispose.
       // The scratch it is filled from is this program's too, and the layout is the
       // first block a pipeline reported, shared because every pipeline of a frame
       // reads the frame's one block.
-      const bytes = blockLayoutMap ? new Float32Array(blockSize / 4) : null;
-      // The same block seen as signed 32-bit words, for a member declared `int`.
-      // std140 lays an int in the four bytes a float takes, but writing 3 as a
-      // float leaves a bit pattern the driver reads back as ~4e-45 rather than 3,
-      // so an int member is written through this view of the same buffer instead.
-      const words = bytes ? new Int32Array(bytes.buffer) : null;
+      const words = blockLayoutMap ? blockWords(blockSize) : null;
       const uboHandle = blockLayoutMap ? own(arena, () => gl.createBuffer() as WebGLBuffer) : null;
       const ubo = uboHandle === null ? null : arena.resolve(uboHandle);
-
-      // Loose uniform locations, one map per linked program, for a frame whose
-      // program reports no block. Only a single-pass fullscreen frame reaches here,
-      // and its one program is the only key.
-      const looseLocations = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
-      const locationOf = (program: WebGLProgram, name: string) => {
-        let held = looseLocations.get(program);
-        if (!held) {
-          held = new Map();
-          looseLocations.set(program, held);
-        }
-        if (!held.has(name)) held.set(name, gl.getUniformLocation(program, name));
-        return held.get(name) ?? null;
-      };
 
       return {
         refill(next: FrameGraph) {
@@ -1757,20 +1809,17 @@ export function createWebGL2Backend(
         },
 
         setUniforms(values: Record<string, UniformValue>) {
-          if (blockLayoutMap && bytes && words && ubo) {
+          if (blockLayoutMap && words && ubo) {
             for (const [name, value] of Object.entries(values)) {
-              const at = blockLayoutMap.get(name);
-              if (at === undefined) continue;
-              if (Array.isArray(value)) value.forEach((v, i) => (bytes[at + i] = v));
-              else if (isInt(name)) words[at] = value;
-              else bytes[at] = value;
+              const placed = blockLayoutMap.get(name);
+              if (placed) writeUniform(words, placed.at, placed.type, value);
             }
             gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
-            gl.bufferData(gl.UNIFORM_BUFFER, bytes, gl.DYNAMIC_DRAW);
+            gl.bufferData(gl.UNIFORM_BUFFER, words.floats, gl.DYNAMIC_DRAW);
             // Respecified every frame rather than queued, so it is counted here
             // where it lands rather than through `upload`/`flush`: this backend's
             // uniform block is uploaded, not written once (item 22).
-            arena.sent(bytes.byteLength);
+            arena.sent(words.floats.byteLength);
             // Bound to point 0, which every pipeline's block was bound to at build.
             gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, ubo);
             return;
@@ -1778,16 +1827,8 @@ export function createWebGL2Backend(
           for (const plan of plans) {
             gl.useProgram(plan.program);
             for (const [name, value] of Object.entries(values)) {
-              const location = locationOf(plan.program, name);
-              if (!location) continue;
-              if (!Array.isArray(value)) {
-                if (isInt(name)) gl.uniform1i(location, value);
-                else gl.uniform1f(location, value);
-                continue;
-              }
-              if (componentsOf('vec2') === value.length) gl.uniform2fv(location, value);
-              else if (componentsOf('vec3') === value.length) gl.uniform3fv(location, value);
-              else gl.uniform4fv(location, value);
+              const loose = plan.loose.get(name);
+              if (loose) setLoose(gl, loose, value);
             }
           }
         },

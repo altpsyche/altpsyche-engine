@@ -1079,6 +1079,9 @@ export interface Backend {
      * @returns how many buffers were written.
      */
     refill(next: FrameGraph): number;
+    /** Feeds uniforms by name. A value is written as the type the shader declares, so a
+     * whole number reaches an integer as one, and a matrix is its columns in order with
+     * no padding: nine numbers for a three by three. */
     setUniforms(values: Record<string, UniformValue>): void;
     /** Draws the frame, and where `into` is given lands the finished picture in
      * that caller-supplied texture as well — an XR layer's target, or a texture a
@@ -1109,11 +1112,14 @@ export interface Backend {
   dispose(): void;
 }
 
-/** How many floats a uniform of this type occupies, which is what a caller needs
+/** How many numbers a uniform of this type is fed as, which is what a caller needs
  * to know to hand one over and all it needs to know. */
 export function componentsOf(type: string): number {
-  if (type === 'vec2') return 2;
-  if (type === 'vec3') return 3;
-  if (type === 'vec4') return 4;
+  if (/^[iu]?vec2$/.test(type)) return 2;
+  if (/^[iu]?vec3$/.test(type)) return 3;
+  if (/^[iu]?vec4$/.test(type)) return 4;
+  if (type === 'mat2') return 4;
+  if (type === 'mat3') return 9;
+  if (type === 'mat4') return 16;
   return 1;
 }

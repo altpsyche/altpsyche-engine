@@ -40,6 +40,20 @@ const CONSTANTS = {
   TRIANGLES: 0x0004,
   TRIANGLE_STRIP: 0x0005,
   FLOAT: 0x1406,
+  FLOAT_VEC2: 0x8b50,
+  FLOAT_VEC3: 0x8b51,
+  FLOAT_VEC4: 0x8b52,
+  INT_VEC2: 0x8b53,
+  INT_VEC3: 0x8b54,
+  INT_VEC4: 0x8b55,
+  BOOL: 0x8b56,
+  FLOAT_MAT2: 0x8b5a,
+  FLOAT_MAT3: 0x8b5b,
+  FLOAT_MAT4: 0x8b5c,
+  UNSIGNED_INT_VEC2: 0x8dc6,
+  UNSIGNED_INT_VEC3: 0x8dc7,
+  UNSIGNED_INT_VEC4: 0x8dc8,
+  UNIFORM_TYPE: 0x8a37,
   BYTE: 0x1400,
   SHORT: 0x1402,
   INT: 0x1404,
@@ -333,6 +347,31 @@ export function createFakeGL({ context = true } = {}): FakeGL {
     return (state.block ?? []).map((member) => ({ ...member, block: 0 }));
   };
 
+  const TYPES: Record<string, number> = {
+    float: CONSTANTS.FLOAT,
+    vec2: CONSTANTS.FLOAT_VEC2,
+    vec3: CONSTANTS.FLOAT_VEC3,
+    vec4: CONSTANTS.FLOAT_VEC4,
+    int: CONSTANTS.INT,
+    ivec2: CONSTANTS.INT_VEC2,
+    uint: CONSTANTS.UNSIGNED_INT,
+    uvec3: CONSTANTS.UNSIGNED_INT_VEC3,
+    mat3: CONSTANTS.FLOAT_MAT3,
+    mat4: CONSTANTS.FLOAT_MAT4,
+  };
+  const written = () => calls.filter(({ call }) => call === 'shaderSource').map(({ source }) => source as string);
+  /** What a driver says a uniform was declared as, read off the sources it was handed. A
+   * block set by a test may name a member no source declares, which is a float. */
+  const typeOf = (name: string): number => {
+    const member = name.replace(/^.*\./, '');
+    const declared = written().flatMap((source) => [...source.matchAll(new RegExp(`(\\w+)\\s+${member}\\s*;`, 'g'))]).at(-1);
+    return TYPES[declared?.[1] ?? 'float'] ?? CONSTANTS.FLOAT;
+  };
+  /** The uniforms outside any block, which a program reports when no block is set. */
+  const looseMembers = (): string[] => [
+    ...new Set(written().flatMap((source) => [...source.matchAll(/\buniform\s+\w+\s+(\w+)\s*;/g)].map(([, name]) => name!))),
+  ];
+
   const gl = {
     ...CONSTANTS,
     ...pnames,
@@ -417,18 +456,20 @@ export function createFakeGL({ context = true } = {}): FakeGL {
       // Every member across every block a program reports, in block order, which is
       // one uniform apiece the way a driver counts them.
       if (state.blocks) return state.blocks.reduce((total, block) => total + block.members.length, 0);
-      return state.block?.length ?? 0;
+      return state.block?.length ?? looseMembers().length;
     },
 
     getActiveUniform: (_program: unknown, at: number) => {
       const slot = flatMembers()[at];
-      return slot ? { name: slot.name } : null;
+      const name = slot?.name ?? looseMembers()[at];
+      return name === undefined ? null : { name, type: typeOf(name) };
     },
     getUniformIndices: (_program: unknown, names: string[]) => names.map((_name, at) => at),
     getActiveUniforms: (_program: unknown, indices: number[], pname?: number) => {
       const members = flatMembers();
       // The block each member sits in, for a backend telling a per-draw block from
       // the shared one (item 27); otherwise the byte offset each member sits at.
+      if (pname === CONSTANTS.UNIFORM_TYPE) return indices.map((at) => typeOf(members[at]?.name ?? ''));
       if (pname === CONSTANTS.UNIFORM_BLOCK_INDEX) return indices.map((at) => members[at]?.block ?? -1);
       return indices.map((at) => members[at]?.offset ?? -1);
     },
@@ -436,9 +477,16 @@ export function createFakeGL({ context = true } = {}): FakeGL {
       state.blocks ? (state.blocks[block]?.bytes ?? 0) : state.blockBytes,
 
     getAttribLocation: () => 0,
-    getUniformLocation: (_program: unknown, name: string) => (state.missing.includes(name) ? null : { name }),
+    // A block's member has none, on a driver and here.
+    getUniformLocation: (_program: unknown, name: string) =>
+      state.missing.includes(name) || flatMembers().some((member) => member.name === name) ? null : { name },
     uniform1f: (location: { name: string }, value: number) => record('uniform1f', { name: location.name, value }),
     uniform1i: (location: { name: string }, value: number) => record('uniform1i', { name: location.name, value }),
+    uniform1ui: (location: { name: string }, value: number) => record('uniform1ui', { name: location.name, value }),
+    uniform2iv: (location: { name: string }, value: number[]) => record('uniform2iv', { name: location.name, value: [...value] }),
+    uniform3uiv: (location: { name: string }, value: number[]) => record('uniform3uiv', { name: location.name, value: [...value] }),
+    uniformMatrix3fv: (location: { name: string }, transpose: boolean, value: number[]) =>
+      record('uniformMatrix3fv', { name: location.name, transpose, value: [...value] }),
     uniform2fv: (location: { name: string }, value: number[]) =>
       record('uniform2fv', { name: location.name, value: [...value] }),
     uniform3fv: (location: { name: string }, value: number[]) =>

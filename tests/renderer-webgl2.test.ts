@@ -594,20 +594,32 @@ describe('where the values go', () => {
 
   it('goes through loose uniforms where the program reports no block', () => {
     const { gl, backend } = backendOver();
-    backend.program(graph()).setUniforms({ u_time: 3, u_resolution: [7, 9] });
+    const fragment = 'uniform float u_time;\nuniform vec2 u_resolution;\nvoid main(){}';
+    backend.program(graph({ fragment })).setUniforms({ u_time: 3, u_resolution: [7, 9] });
 
     expect(gl.of('uniform1f').at(-1)).toMatchObject({ name: 'u_time', value: 3 });
     expect(gl.of('uniform2fv').at(-1)).toMatchObject({ name: 'u_resolution', value: [7, 9] });
     expect(gl.of('bindBufferBase')).toHaveLength(0);
   });
 
-  it('picks the loose call by how many components the value has', () => {
+  it('picks the loose call by the type the program reports', () => {
     const { gl, backend } = backendOver();
-    backend.program(graph()).setUniforms({ a: [1, 2], b: [1, 2, 3], c: [1, 2, 3, 4] });
+    const fragment = [
+      ...['vec2 a', 'vec3 b', 'vec4 c', 'uint d', 'ivec2 e', 'uvec3 f', 'mat3 g'].map((each) => `uniform ${each};`),
+      'void main(){}',
+    ].join('\n');
+    const turn = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    backend
+      .program(graph({ fragment }))
+      .setUniforms({ a: [1, 2], b: [1, 2, 3], c: [1, 2, 3, 4], d: 5, e: [-1, 2], f: [1, 2, 3], g: turn });
 
-    expect(gl.of('uniform2fv')).toHaveLength(1);
-    expect(gl.of('uniform3fv')).toHaveLength(1);
-    expect(gl.of('uniform4fv')).toHaveLength(1);
+    expect(gl.of('uniform2fv').at(-1)).toMatchObject({ name: 'a', value: [1, 2] });
+    expect(gl.of('uniform3fv').at(-1)).toMatchObject({ name: 'b', value: [1, 2, 3] });
+    expect(gl.of('uniform4fv').at(-1)).toMatchObject({ name: 'c', value: [1, 2, 3, 4] });
+    expect(gl.of('uniform1ui').at(-1)).toMatchObject({ name: 'd', value: 5 });
+    expect(gl.of('uniform2iv').at(-1)).toMatchObject({ name: 'e', value: [-1, 2] });
+    expect(gl.of('uniform3uiv').at(-1)).toMatchObject({ name: 'f', value: [1, 2, 3] });
+    expect(gl.of('uniformMatrix3fv').at(-1)).toMatchObject({ name: 'g', transpose: false, value: turn });
   });
 
   it('feeds a loose uniform declared int through uniform1i, not uniform1f', () => {
