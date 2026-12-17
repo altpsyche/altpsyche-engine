@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 35, 36 and 39. Item 36 has landed its step 1, and the other two are planned and not worked.** Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 35, 36 and 39. Item 36 has landed its step 1 and half of its step 2, and the other two are planned and not worked.** Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -4964,7 +4964,7 @@ not add to this.
 
 ## Item 36 — each backend is one function, and the code the two share is written twice
 
-**Opened on 2026-12-17, and step 1 has landed.** `program()` in `gpu/webgpu.ts` is about 900 lines and in
+**Opened on 2026-12-17. Step 1 and the WebGPU half of step 2 have landed.** `program()` in `gpu/webgpu.ts` is about 900 lines and in
 `gpu/webgl2.ts` about 1,350, each one closure. Outside them, `host/probe.ts` repeats both backends' device reports,
 and what each buffer is for is worked out once in each backend, which is how `timed` came to throw in one of them.
 `submit/frame-resources.ts`, `submit/transient-pool.ts` and `planFromDescription` are used by tests alone, while
@@ -4988,6 +4988,12 @@ mistake.
 2. **`program()` is split by what it does**: resources, pipelines, passes and drawing, in each backend. One commit a
    backend. The measurement: the recording contract unchanged, call for call, and the longest function before and
    after.
+   **The WebGPU half landed on 2026-12-17.** `gpu/webgpu.ts` keeps the backend, and `webgpu-program.ts`,
+   `webgpu-resources.ts`, `webgpu-pipelines.ts`, `webgpu-passes.ts` and `webgpu-ladder.ts` hold what a program is. The
+   longest function was `createWebGPUBackend` at 1,233 lines, with `program` inside it at 910. It is 258 now, and the
+   next is `buildPipelines` at 251, which moved whole. The 4,244 calls recorded on the double are the same before and
+   after, and `node gates/trace-contract.mjs` is 21 of 21. The rule that keeps WebGPU out of the first download read
+   one file and reads all six.
 3. **A sampler's location is asked for once, when the program is built.** The measurement: `getUniformLocation` calls on
    the recording double over ten frames, before and after, with nothing else in the recording changed.
 4. **Code only tests reach is used or deleted**, and `docs/ARCHITECTURE.md` says which. The measurement: the files

@@ -59,6 +59,11 @@ const SHIPPING = [
   'gpu/webgl2.ts',
   'gpu/webgpu.ts',
   'gpu/webgpu-device.ts',
+  'gpu/webgpu-ladder.ts',
+  'gpu/webgpu-passes.ts',
+  'gpu/webgpu-pipelines.ts',
+  'gpu/webgpu-program.ts',
+  'gpu/webgpu-resources.ts',
   'gpu/report.ts',
   'host/open.ts',
   'host/probe.ts',
@@ -84,7 +89,9 @@ const SHIPPING = [
   'shader-geometry.ts',
 ].map((p) => resolve(ROOT, p));
 
-const WEBGPU_BACKEND = resolve(ROOT, 'gpu/webgpu.ts');
+/** The WebGPU backend and the files it is split into. `gpu/webgpu-device.ts` is not one: a
+ * caller asks for a card before there is a backend to load. */
+const WEBGPU_BACKEND = SHIPPING.filter((file) => /^gpu\/webgpu(?!-device)/.test(relative(ROOT, file)));
 
 interface Edge {
   spec: string;
@@ -232,10 +239,11 @@ describe('the WebGPU backend is loaded on demand, not on every page', () => {
 
     const { files } = walk(eagerRoots, false);
 
+    expect(WEBGPU_BACKEND.length).toBeGreaterThan(1);
     expect(
-      files.has(WEBGPU_BACKEND),
-      'gpu/webgpu.ts is reachable through a static import, so it lands in the eager chunk a card-less browser downloads. It must be reached only through `await import()`.'
-    ).toBe(false);
+      WEBGPU_BACKEND.filter((file) => files.has(file)).map(rel),
+      'these are reachable through a static import, so they land in the eager chunk a card-less browser downloads. They must be reached only through `await import()` of gpu/webgpu.ts.'
+    ).toEqual([]);
   });
 });
 

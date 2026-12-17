@@ -24,8 +24,8 @@ does not.
 
 The two backends load by **dynamic import**, which is why `createFrameRenderer` and
 `createSurface` are asynchronous. A browser with no WebGPU never downloads the WebGPU backend.
-That is worth an await: `gpu/webgpu.ts` is over 1,600 lines such a browser could never
-execute.
+That is worth an await: it is over 2,000 lines such a browser could never execute, in
+`gpu/webgpu.ts` and the files beside it that only that one reaches.
 
 ## The layers
 
