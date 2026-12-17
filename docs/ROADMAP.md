@@ -11,12 +11,13 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 25 to 27 and 31 to 37, planned and not worked, and the tag of `0.9.0`.** Items 28 to 30 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 25 to 27 and 31 to 37, planned and not worked.** Items 28 to 30 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
-1. **Defects**: landed, as items 28, 29, 30 and 38. They ship as `0.9.0`, a minor because item 30 adds an option and two
-   refusals. **It is prepared and not tagged**, and when it is tagged is Siva's call.
+1. **Defects**: landed, as items 28, 29, 30 and 38. They shipped as `0.9.0`, a minor because item 30 adds an option and two
+   refusals. **It is tagged and on npm as of 2026-12-17**, published by hand because GitHub starts no job while the
+   account has a billing lock. So it carries no provenance attestation, and neither does `0.8.0`.
 2. **Making `refusal` true**: item 31. The items after it add refusals to the same place.
 3. **Features**: item 27, then 25, then 26, then the decision in 37.
 4. **Reach**: items 32, 33 and 34. Step 1 of item 34 corrects the README and may go at any time.
