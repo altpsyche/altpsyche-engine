@@ -11,18 +11,19 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: nothing but the release.** Items 35, 36, 39 and 40 landed all their steps the same day. Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: nothing.** `0.10.0` carries every item that landed after `0.9.0`, and is tagged
+that day for Siva to publish by hand. Items 35, 36, 39 and 40 landed all their steps the same day. Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
 1. **Defects**: landed, as items 28, 29, 30 and 38. They shipped as `0.9.0`, a minor because item 30 adds an option and two
    refusals. **It is tagged and on npm as of 2026-12-17**, published by hand because GitHub starts no job while the
    account has a billing lock. So it carries no provenance attestation, and neither does `0.8.0`.
-2. **Making `refusal` true**: item 31, landed and not released. The items after it add refusals to the same place.
+2. **Making `refusal` true**: item 31, in `0.10.0`. The items after it add refusals to the same place.
    Item 39 belongs here and landed after it.
-3. **Features**: items 27, 25 and 26, landed and not released. Item 37 is closed, and what it asked about is not built.
-4. **Reach**: items 32, 33 and 34, landed and not released.
-5. **Structure**: items 36 and 35, landed and not released.
+3. **Features**: items 27, 25 and 26, in `0.10.0`. Item 37 is closed, and what it asked about is not built.
+4. **Reach**: items 32, 33 and 34, in `0.10.0`.
+5. **Structure**: items 36 and 35, in `0.10.0`. Item 40 is in it as well, four defects that had to go before the tag.
 
 Nothing is tagged until Siva says so.
 
@@ -62,16 +63,15 @@ it" is thrown out and replaced by a reason that stands on the package's own meri
 
 **Where the package stands, as the baseline any item below is measured against.** The renderer is
 built to the whole WebGPU core specification, every capability has a fixture the gates draw, and the
-gates are green: 4 of 4 browser gates, **21 of 21 on the recording contract**, **36 of 36 corpus
-draws** with 0 failed and 7 WebGL 2 skips, **27 of 27 surface checks**, **17 of 17 consumer checks
-under `gate:pack`**, and **1,136 node tests over 92 files**, **all re-taken on 2026-12-17 at `0.9.0`,
-with items 25 to 27 and 31 to 37 open.** Against `0.8.0`'s 1,060 over 88, the node tests grew by
-seventy-six and four files and the surface checks by five, all of them items 28, 29, 30 and 38. The
-door carries **73 run-time names** as counted on 2026-09-14, and no release since has added one.
-**The card read the `0.9.0` tree on 2026-12-17**: 38 PASS and 0 FAIL on `nvidia / blackwell`, eleven
-presets compared with nine at 0 of 1,440,000 channels differing, `core-texture` at 51 and
-`core-target` at 1, both at worst 1, the widened list empty. `0.8.0` reads the same two counts on
-that card, so this release did not move them.
+gates are green: 5 of 5 browser gates, **21 of 21 on the recording contract**, **36 of 36 corpus
+draws** with 0 failed and 7 WebGL 2 skips, **88 of 88 agreement readings over 44 frames**, **46 of 46
+surface checks**, **17 of 17 consumer checks under `gate:pack`**, and **1,546 node tests over 111
+files**, **all re-taken on 2026-12-17 at `0.10.0`, with no item open.** `0.9.0` read 27 surface checks
+and 1,136 node tests over 92 files, and had no agreement gate. The door carries **74 run-time names**,
+one more than `0.9.0`, which is `bufferNamed`.
+**The card read this source on 2026-12-17**, one commit before the version was bumped: 40 PASS and 0
+FAIL on `nvidia / blackwell` and 88 of 88 agreement readings, with `core-texture` at 51 of 1,440,000
+channels and `core-target` at 1, both at worst 1, as `0.8.0` and `0.9.0` read on that card.
 
 **Three of those numbers moved since 2026-09-12 and not one of them is an improvement.** The line
 above read 19 on the recording contract, 33 corpus draws and 989 node tests over 84 files. The

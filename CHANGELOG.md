@@ -9,12 +9,13 @@ carries fixes. A caret range on a `0.x` version tracks the last number alone, so
 `^0.3.0` will not pick up a later `0.4.0`: a consumer moves to a feature release by
 asking for it.
 
-## Unreleased
+## 0.10.0 (2026-12-17)
 
-**A feature release when it goes: a buffer the card wrote can be read back, two buffers or two textures
+**A feature release: a buffer the card wrote can be read back, two buffers or two textures
 trade places on every backend that can hold them, a run of passes can go round several times in a frame,
 and the two backends draw the same picture in places they did not.** The door gains `bufferNamed` and the
-types `BufferReading`, `PassRepeat`, `DeviceLimits` and `DeviceCeilings`, and no name moves, so no import line changes.
+types `BufferReading`, `PassRepeat`, `DeviceLimits` and `DeviceCeilings`, and no name moves, so no import line changes. A
+caret on `^0.9.x` will not pick this up, since a `0.x` caret tracks the last number alone.
 
 ### What you may have to change
 
