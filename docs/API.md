@@ -13,11 +13,11 @@ come with them.** Every signature below is printed from the compiler's own readi
 source, and a gate fails if one drifts from it. What is written here is what you will get.
 
 **There is a second import path and it adds nothing.** `@altpsyche/engine/maths` carries
-three of the sixty-nine — `vec3`, `mat3` and `mat4`, with the types `Vec3`, `Mat3` and `Mat4`
+three of the 74 — `vec3`, `mat3` and `mat4`, with the types `Vec3`, `Mat3` and `Mat4`
 — and all three stay on the main path as well, so an import line you have already written
 stays correct. What the second path is for is the closure behind it: reaching `mat4` through
-the package name means loading the renderer with it, which is twenty-seven files where the
-maths path is one. A bundler shakes the difference back off and the two come out within two
+the package name means loading the renderer with it, which is 42 files where the
+maths path is one. A bundler shakes the difference back off and the two come out within 40
 gzipped bytes of each other, so this matters only where there is no bundler — a page on an
 import map, a CDN, Deno, plain node. Everyone else should keep using the one path.
 

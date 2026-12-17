@@ -33,5 +33,10 @@ describe('a page downloads the backend it draws with and no other', () => {
     // cannot quietly become nothing.
     expect(download.webgpu.gzip).toBeGreaterThan(1000);
     expect(download.webgl2.gzip).toBeGreaterThan(1000);
+    // A page that draws pays for the first download and one backend, never both.
+    const { first, webgl2, webgpu } = download.pays;
+    expect(webgl2.gzip - first.gzip).toBeGreaterThanOrEqual(download.webgl2.gzip);
+    expect(webgpu.gzip - first.gzip).toBeGreaterThanOrEqual(download.webgpu.gzip);
+    expect(webgl2.gzip - first.gzip).toBeLessThan(download.webgl2.gzip + download.webgpu.gzip);
   });
 });

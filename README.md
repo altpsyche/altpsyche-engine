@@ -89,18 +89,16 @@ bundles the entry point and fails if either backend turns up in the first downlo
 
 ## What a page downloads
 
-From the chunk gate, `gates/chunk.mjs`, minified with splitting on, measured on the commit
-you are reading:
+From the chunk gate, `gates/chunk.mjs`, which bundles a page that makes a surface and a WGSL frame,
+minified with splitting on. Read on 2026-12-17:
 
-| chunk | raw | gzipped | downloaded |
-| --- | --- | --- | --- |
-| the entry point and your own calls | 3.7 kB | **1.8 kB** | always |
-| the WebGL 2 backend | 21.6 kB | **7.1 kB** | where it draws |
-| the WebGPU backend | 25.4 kB | **8.9 kB** | where it draws |
-| four shared chunks | 15.0 kB | 5.9 kB | as a graph needs them |
+| a page | raw | gzipped |
+| --- | --- | --- |
+| before it draws | 37.8 kB | **13.4 kB** |
+| once it draws on WebGL 2 | 68.2 kB | **24.6 kB** |
+| once it draws on WebGPU | 62.4 kB | **23.2 kB** |
 
-A browser with no WebGPU downloads the first row, the second, and whichever shared chunks
-its graph reaches. That is about 15 kB gzipped at most, and never the WebGPU backend. No
+Each row is everything fetched by then, and no page fetches both backends. No
 page downloads a WGSL translator either, because there is none in the package. **A WGSL source
 draws on WebGPU alone** until you translate it to GLSL ES 3.00, which `npx @altpsyche/engine translate`
 does in your build with a [naga](https://github.com/gfx-rs/wgpu) you install, and put the result on
@@ -146,8 +144,8 @@ JavaScript cannot be replaced. Every signature is in [docs/API.md](docs/API.md).
 
 Those three names have a second import path, `@altpsyche/engine/maths`, and they stay on the
 main one as well — so this is a shortcut and never a move. It is worth using only if you have
-no bundler: reaching `mat4` through the package name loads the renderer with it, twenty-seven
-files against one, and a bundler shakes that difference down to two gzipped bytes. With a
+no bundler: reaching `mat4` through the package name loads the renderer with it, 42
+files against one, and a bundler shakes that difference down to 40 gzipped bytes. With a
 bundler, keep the one import.
 
 ## Ask before you draw

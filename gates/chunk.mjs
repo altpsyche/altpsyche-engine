@@ -95,7 +95,31 @@ export async function analyseDownload() {
   /** @param {string | undefined} file */
   const separate = (file) => Boolean(file) && file !== entryFile;
 
+  /**
+   * Every output a browser fetches with one, which is it and all it imports statically.
+   * @param {string | undefined} file
+   * @returns {string[]}
+   */
+  const fetchedWith = (file, seen = new Set()) => {
+    if (!file || seen.has(file)) return [];
+    seen.add(file);
+    const beside = outputs[file].imports.filter((imp) => imp.kind === 'import-statement');
+    return [file, ...beside.flatMap((imp) => fetchedWith(imp.path, seen))];
+  };
+  /** What a set of outputs comes to over the wire. @param {string[]} files */
+  const totalOf = (files) => {
+    const sizes = [...new Set(files)].map(sizeOf);
+    return { files: sizes.length, bytes: sizes.reduce((sum, one) => sum + one.bytes, 0), gzip: sizes.reduce((sum, one) => sum + (one.gzip ?? 0), 0) };
+  };
+  const first = fetchedWith(entryFile);
+
   return {
+    /** What a page pays: before it draws, and once it draws on each backend. */
+    pays: {
+      first: totalOf(first),
+      webgl2: totalOf([...first, ...fetchedWith(webgl2)]),
+      webgpu: totalOf([...first, ...fetchedWith(webgpu)]),
+    },
     entry: sizeOf(entryFile),
     webgpu: webgpu ? sizeOf(webgpu) : null,
     webgl2: webgl2 ? sizeOf(webgl2) : null,
@@ -104,8 +128,12 @@ export async function analyseDownload() {
       .map(sizeOf),
     // The facts, as opposed to the figures.
     backendsAreOwnChunks: separate(webgpu) && separate(webgl2) && webgpu !== webgl2,
-    backendsAbsentFromEntry: !Object.keys(entryOut.inputs).some((input) =>
-      /gpu\/(webgpu|webgl2)\.ts$/.test(input.replace(/\\/g, '/')),
+    // Asked of every file a backend is split into and of every output that comes with the
+    // entry, since a shared chunk the entry imports is downloaded as surely as the entry.
+    // `gpu/webgpu-device.ts` is not one of them: a caller asks for a card before there is
+    // a backend to load.
+    backendsAbsentFromEntry: !first.some((file) =>
+      Object.keys(outputs[file].inputs).some((input) => /gpu\/(webgpu(?!-device)|webgl2)/.test(input.replace(/\\/g, '/'))),
     ),
     reachedByDynamicImport: [webgpu, webgl2].every((file) =>
       entryOut.imports.some((imp) => imp.path === file && imp.kind === 'dynamic-import'),
@@ -118,10 +146,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   /** @param {{ file: string, bytes: number, gzip: number | null }} one */
   const row = (one) => `  ${one.file.padEnd(34)} ${String(one.bytes).padStart(7)} B  ${String(one.gzip ?? '?').padStart(6)} B gzipped`;
   console.log('what a page downloads, minified, splitting on:');
-  console.log(row(download.entry) + '   <- the first download');
+  console.log(row(download.entry) + '   <- the entry');
   if (download.webgl2) console.log(row(download.webgl2) + '   <- WebGL 2, fetched only where it draws');
   if (download.webgpu) console.log(row(download.webgpu) + '   <- WebGPU, likewise');
   for (const one of download.others) console.log(row(one));
+  /** @param {string} what @param {{ files: number, bytes: number, gzip: number }} sum */
+  const pays = (what, sum) => console.log(`  ${what.padEnd(34)} ${String(sum.bytes).padStart(7)} B  ${String(sum.gzip).padStart(6)} B gzipped   in ${sum.files} files`);
+  pays('before it draws', download.pays.first);
+  pays('drawing on WebGL 2', download.pays.webgl2);
+  pays('drawing on WebGPU', download.pays.webgpu);
   console.log(`  each backend its own chunk: ${download.backendsAreOwnChunks}`);
   console.log(`  absent from the first download: ${download.backendsAbsentFromEntry}`);
   console.log(`  reached by await import(): ${download.reachedByDynamicImport}`);
