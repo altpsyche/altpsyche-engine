@@ -117,11 +117,12 @@ describe('the pipeline it builds', () => {
     ] as unknown as GPUCompilationMessage[];
 
     const backend = createWebGPUBackend(gpu.canvas, gpu.device, refused);
-    backend!.program(graph());
+    const frame = graph();
+    backend!.program(frame);
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(refused).toHaveBeenCalledWith('line 3:7: unresolved identifier');
+    expect(refused).toHaveBeenCalledWith('line 3:7: unresolved identifier', frame);
   });
 
   it('says nothing where the module only warns', async () => {

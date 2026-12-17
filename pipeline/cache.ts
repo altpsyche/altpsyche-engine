@@ -396,6 +396,24 @@ function keyableResources(frame: FrameGraph): unknown[] {
   });
 }
 
+/** Each frame's key, held against the frame object. */
+const heldKeys = new WeakMap<FrameGraph, string>();
+
+/**
+ * `frameKey`, built once per frame object. A live loop redraws one unchanged frame
+ * every tick, and a frame is a fresh object per edit whose fields never change after
+ * it is made, so its identity is enough to hold the string by. It is here rather than
+ * in the renderer because a surface asks the same question of the same frames, which
+ * of them are one program, and two holders would build every key twice.
+ */
+export function heldFrameKey(frame: FrameGraph): string {
+  const held = heldKeys.get(frame);
+  if (held !== undefined) return held;
+  const built = frameKey(frame);
+  heldKeys.set(frame, built);
+  return built;
+}
+
 export function frameKey(frame: FrameGraph): string {
   const pipelines = frame.pipelines.map((spec) => structureKey(pipelineStructureOf(frame, spec)));
   // One canonical serialisation over an array, rather than joined field strings,

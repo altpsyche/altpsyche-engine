@@ -184,7 +184,7 @@ async function mapForReading(buffer: GPUBuffer, presented: boolean): Promise<voi
 export function createWebGPUBackend(
   canvas: HTMLCanvasElement | OffscreenCanvas,
   device: GPUDevice,
-  onRefused?: (message: string) => void
+  onRefused?: (message: string, frame: FrameGraph) => void
 ): Backend | null {
   const context = canvas.getContext('webgpu') as GPUCanvasContext | null;
   if (!context) return null;
@@ -460,6 +460,14 @@ export function createWebGPUBackend(
     program(frame: FrameGraph) {
       if (frame.authored !== 'wgsl') throw new Error(`WebGPU was handed a ${frame.authored} frame to draw`);
 
+      // What the card finds invalid in the build and the first draw, told to the caller
+      // (item 29). The canvas's area is read at each because a canvas that is not laid
+      // out yet measures nothing, and every texture following it is then refused for a
+      // size that is the page's and not the frame's.
+      const watch = watchRefusals(device, frame, onRefused);
+      const hasArea = () => width > 0 && height > 0;
+      let judged = false;
+
       // The static lifetime of §5, owned by the pipeline cache rather than compiled
       // inline the way the fused `createProgram` did: a pipeline depends on nothing
       // but its own structure, and two pipelines keyed alike return one handle. The
@@ -467,7 +475,7 @@ export function createWebGPUBackend(
       // structure keys to is compiled once across every program that carries it and
       // this program compiles none the cache already holds; the bound on that cache
       // is what keeps the sharing from growing card memory without end.
-      const compiled = compileModules(device, frame, onRefused);
+      // It is compiled inside `buildResources`, so the watch over the build covers it.
 
       // Which turn the next frame runs on, and the render bundles recorded per
       // turn. Both are decided as the frame is drawn rather than when its
@@ -526,7 +534,7 @@ export function createWebGPUBackend(
       // without remaking the card resources under it.
       let made_once: ReturnType<typeof buildResources>;
       try {
-        made_once = buildResources();
+        made_once = hasArea() ? watch.during(buildResources) : buildResources();
       } catch (cause) {
         release();
         throw cause;
@@ -553,6 +561,7 @@ export function createWebGPUBackend(
       } = made_once;
 
       function buildResources() {
+        const compiled = compileModules(device, frame, watch.compiling, onRefused);
         const USES = {
           storage: GPUTextureUsage.STORAGE_BINDING,
           sample: GPUTextureUsage.TEXTURE_BINDING,
@@ -1265,6 +1274,54 @@ export function createWebGPUBackend(
         };
       }
 
+      /** Draws one frame: the resources a resize remade, then every pass on one encoder. */
+      const record = (into?: GPUTexture) => {
+        const texture = surface();
+        // A texture that follows the frame is rebuilt at the new size and what
+        // was in it is gone, and every group holding a view of one is rebuilt
+        // with it, because a view outlives nothing. The bundles hold views the
+        // resize threw away, so they are recorded again, and the resolved runs
+        // point at the textures the resize replaced, so they are resolved again.
+        //
+        // The runs re-resolve on a size change so a rebuilt frame-sized texture's
+        // new views reach them; a compute group count no longer follows the frame
+        // (item 72 moved that to the producer), so a frame with no frame-sized
+        // texture re-resolves to the same runs — harmless, and `made` still tracks
+        // the size the runs were resolved at whether or not a texture was rebuilt.
+        if (made.width !== width || made.height !== height) {
+          if (declared.some((one) => spansFrame(one.resource))) {
+            build(spansFrame);
+            wire();
+            recordBundles();
+          } else {
+            made.width = width;
+            made.height = height;
+          }
+          resolveTurns();
+        }
+        const current = resolved[turn] as { runs: ResolvedRun[]; picture: GPUTexture | undefined };
+        if (partner.size > 0) turn = turn === 0 ? 1 : 0;
+        // The executor takes it from here: the passes this program already
+        // resolved to their resources become one encoder, submitted once. Flushing
+        // the queued uploads, opening the encoder, recording every pass and copying
+        // the finished picture all live in `submit/` now, and it reads the objects
+        // themselves rather than looking a name up per frame — item 16. The one
+        // place a frame meets the canvas stays here as `composite`, so nothing in
+        // `submit/` names a DOM object.
+        runFrame({
+          device,
+          flush: () => arena.flush(),
+          runs: current.runs,
+          target: texture,
+          viewOf,
+          picture: current.picture,
+          width,
+          height,
+          composite,
+          into,
+        });
+      };
+
       // Held in a variable rather than returned as a literal because it carries
       // one method beyond the drawable shape `Backend.program` declares —
       // `bufferHandle`, the item-89 readback bridge the timing and surface gates
@@ -1296,50 +1353,9 @@ export function createWebGPUBackend(
         },
 
         draw(into?: GPUTexture) {
-          const texture = surface();
-          // A texture that follows the frame is rebuilt at the new size and what
-          // was in it is gone, and every group holding a view of one is rebuilt
-          // with it, because a view outlives nothing. The bundles hold views the
-          // resize threw away, so they are recorded again, and the resolved runs
-          // point at the textures the resize replaced, so they are resolved again.
-          //
-          // The runs re-resolve on a size change so a rebuilt frame-sized texture's
-          // new views reach them; a compute group count no longer follows the frame
-          // (item 72 moved that to the producer), so a frame with no frame-sized
-          // texture re-resolves to the same runs — harmless, and `made` still tracks
-          // the size the runs were resolved at whether or not a texture was rebuilt.
-          if (made.width !== width || made.height !== height) {
-            if (declared.some((one) => spansFrame(one.resource))) {
-              build(spansFrame);
-              wire();
-              recordBundles();
-            } else {
-              made.width = width;
-              made.height = height;
-            }
-            resolveTurns();
-          }
-          const current = resolved[turn] as { runs: ResolvedRun[]; picture: GPUTexture | undefined };
-          if (partner.size > 0) turn = turn === 0 ? 1 : 0;
-          // The executor takes it from here: the passes this program already
-          // resolved to their resources become one encoder, submitted once. Flushing
-          // the queued uploads, opening the encoder, recording every pass and copying
-          // the finished picture all live in `submit/` now, and it reads the objects
-          // themselves rather than looking a name up per frame — item 16. The one
-          // place a frame meets the canvas stays here as `composite`, so nothing in
-          // `submit/` names a DOM object.
-          runFrame({
-            device,
-            flush: () => arena.flush(),
-            runs: current.runs,
-            target: texture,
-            viewOf,
-            picture: current.picture,
-            width,
-            height,
-            composite,
-            into,
-          });
+          if (judged || !hasArea()) return record(into);
+          judged = true;
+          watch.during(() => record(into));
         },
 
         // The arena handle a buffer resource was allocated under, so a caller
@@ -1424,6 +1440,63 @@ export function createWebGPUBackend(
   return backend;
 }
 
+/**
+ * Watches the calls one program's build and first draw make, and tells the caller in a
+ * sentence what the card found invalid in them (item 29).
+ *
+ * WebGPU takes an invalid call and reports it through the device afterwards, so without
+ * a scope a layout that disagrees with its shader is a line in the console over a blank
+ * canvas. Each `during` opens and closes one scope around calls made in one go. A scope
+ * left open between the build and the draw would take the errors of whatever else the
+ * page asked the device for in between.
+ *
+ * **One sentence per program, and the first cause.** A pipeline refused in the build
+ * makes the draw invalid as well, and a module that did not compile makes both, so the
+ * reports are heard in order and the later ones dropped. The compiler's message is
+ * awaited for that reason: it carries a line and a column, and the scope's does not.
+ *
+ * **To reverse**: call the build and the draw directly. **What would change the
+ * answer**: a device that reported validation without a promise, where every draw could
+ * be watched and not the first alone.
+ */
+function watchRefusals(
+  device: GPUDevice,
+  frame: FrameGraph,
+  onRefused?: (message: string, frame: FrameGraph) => void
+): { compiling: Promise<boolean>[]; during: <R>(run: () => R) => R } {
+  /** Whether each module was refused in the compiler's own words. */
+  const compiling: Promise<boolean>[] = [];
+  let told = false;
+  let heard: Promise<void> = Promise.resolve();
+
+  const hear = async (popped: Promise<GPUError | null>) => {
+    const error = await popped;
+    if (!error || told) return;
+    if ((await Promise.all(compiling)).includes(true)) return;
+    told = true;
+    onRefused?.(`the graphics card refused the frame "${frame.id}": ${error.message}`, frame);
+  };
+
+  const during = <R>(run: () => R): R => {
+    if (!onRefused) return run();
+    device.pushErrorScope('validation');
+    let stood = false;
+    try {
+      const made = run();
+      stood = true;
+      return made;
+    } finally {
+      // A device lost before it answers refuses the pop, and `device.lost` is where a
+      // caller hears of that.
+      const popped = device.popErrorScope().catch(() => null);
+      // Calls that threw have told the caller already.
+      if (stood) heard = heard.then(() => hear(popped));
+    }
+  };
+
+  return { compiling, during };
+}
+
 /** Every document of the frame is compiled, and each is asked about itself rather
  * than the pipeline being asked: a pipeline made from a module that did not
  * compile is invalid, and every later call on it reports the invalidity instead
@@ -1433,7 +1506,8 @@ export function createWebGPUBackend(
 function compileModules(
   device: GPUDevice,
   frame: FrameGraph,
-  onRefused?: (message: string) => void
+  compiling: Promise<boolean>[],
+  onRefused?: (message: string, frame: FrameGraph) => void
 ): Map<string, GPUShaderModule> {
   // A map keyed by the document's text, so a pipeline resolves a stage to the
   // module compiled for that text (item 99): a render pipeline carries its two
@@ -1467,10 +1541,13 @@ function compileModules(
   for (const document of documents) {
     const built = device.createShaderModule({ label: document.name, code: document.text });
     compiled.set(document.text, built);
-    void built.getCompilationInfo().then((info) => {
-      const said = refusal(info);
-      if (said) onRefused?.(many ? `${document.name}: ${said}` : said);
-    });
+    compiling.push(
+      built.getCompilationInfo().then((info) => {
+        const said = refusal(info);
+        if (said) onRefused?.(many ? `${document.name}: ${said}` : said, frame);
+        return said !== null;
+      })
+    );
   }
   return compiled;
 }

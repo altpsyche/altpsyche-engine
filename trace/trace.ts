@@ -91,6 +91,8 @@ export const COMPARED: Record<string, readonly string[]> = {
   'buffer.destroy': ['label'],
   'texture.destroy': ['label'],
   submit: ['count'],
+  pushErrorScope: ['filter'],
+  popErrorScope: [],
 };
 
 /**
@@ -604,6 +606,18 @@ export function wrapDevice(device: GPUDevice, trace: TraceEntry[], lifetimes?: L
 
     get features() {
       return device.features;
+    },
+
+    // Where a refusal goes, recorded because a scope on every frame is a promise on
+    // every frame: a trace is what says the backend opened one and not sixty.
+    pushErrorScope(filter: GPUErrorFilter) {
+      record({ call: 'pushErrorScope', filter });
+      device.pushErrorScope(filter);
+    },
+
+    popErrorScope() {
+      record({ call: 'popErrorScope' });
+      return device.popErrorScope();
     },
 
     createShaderModule(descriptor: GPUShaderModuleDescriptor) {

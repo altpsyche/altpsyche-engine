@@ -16,7 +16,7 @@
  * the values the others did: they were written separately and drifted.
  */
 import type { BackendName, DeviceReport, FrameGraph, UniformValue } from '../graph/types.js';
-import { frameKey } from '../pipeline/cache.js';
+import { heldFrameKey } from '../pipeline/cache.js';
 
 /** How many compiled programs one renderer keeps warm at once. A program owns
  * a set of card resources, so a renderer that never lets one go grows its card
@@ -102,12 +102,20 @@ export interface RendererOptions {
    * where the backend is chosen, so it gets nothing rather than WebGL 2 without
    * being told. */
   device?: GPUDevice;
-  /** Told when a module that was accepted turns out not to compile. WebGPU
-   * answers that question after the fact, through the module rather than by
-   * throwing where it was made, so the call that built the program cannot
-   * return it and a caller that only checks the return value learns nothing. A
-   * WebGL 2 program reports its log from the call itself and never uses this. */
-  onRefused?: (message: string) => void;
+  /** Told when a frame that was accepted turns out to be one the card will not draw:
+   * a module that did not compile, in the compiler's own words, or a call the card
+   * found invalid while the program was built or first drawn, such as a pipeline whose
+   * layout disagrees with its shader. WebGPU answers both after the fact rather than by
+   * throwing, so the call that built the program cannot return it and a caller that
+   * only checks the return value learns nothing. A WebGL 2 program reports its log
+   * from the call itself and never uses this.
+   *
+   * `frame` is the one refused, since by the time this is called the caller may have
+   * drawn another. A draw after a program's first is not watched, because watching one
+   * costs a promise every frame, and neither is a canvas with no area. What is reported
+   * here does not also reach the device's `uncapturederror`; with no handler given,
+   * nothing is watched and it goes there as before. */
+  onRefused?: (message: string, frame: FrameGraph) => void;
 }
 
 /**
@@ -225,21 +233,10 @@ export async function createFrameRenderer(
   // sixty programs, and the key was 31,335 characters over 7,696 bytes of
   // geometry.
   //
-  // Held against the frame object so the live loop, which redraws one unchanged
-  // frame every tick, builds this string once rather than every frame: a frame is a
-  // fresh object per edit and its fields never change after it is made, so its
-  // identity is enough to key the string by.
-  const keys = new WeakMap<FrameGraph, string>();
-  const key = (shader: FrameGraph) => {
-    const held = keys.get(shader);
-    if (held !== undefined) return held;
-    const built = frameKey(shader);
-    keys.set(shader, built);
-    return built;
-  };
-
+  // Held against the frame object by `heldFrameKey`, so the live loop, which redraws
+  // one unchanged frame every tick, builds this string once rather than every frame.
   const programFor = (shader: FrameGraph) => {
-    const k = key(shader);
+    const k = heldFrameKey(shader);
     const cached = programs.get(k);
     if (cached) {
       programs.delete(k);

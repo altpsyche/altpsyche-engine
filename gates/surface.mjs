@@ -94,6 +94,27 @@ const WGSL_BROKEN = wgslFrame(
   WGSL_BLOCK
 );
 
+/** The same module under a layout naming a binding the shader never declares, so the
+ * module compiles and the pipeline is what the card refuses. A frame is data, so the
+ * mistake is made on the data the way a hand-written graph makes it.
+ * @param {string} id */
+const misbound = (id) => {
+  const frame = wgslFrame(id, WGSL_CODE, WGSL_BLOCK);
+  return {
+    ...frame,
+    pipelines: frame.pipelines.map((spec) => ({
+      ...spec,
+      bindings: spec.bindings.map((at) => ({ ...at, binding: at.binding + 3 })),
+    })),
+  };
+};
+
+const WGSL_RED = wgslFrame(
+  'surface-probe-wgsl-red',
+  WGSL_CODE.replace('vec4f(uv, abs(sin(frame.u_time)), 1.0)', 'vec4f(1.0, uv.x * 0.0, 0.0, 1.0)'),
+  WGSL_BLOCK
+);
+
 // The one fixture whose picture is made out of its own last frame, derived rather
 // than written here. Pausing it is the only way to ask whether state survives a
 // surface stopping, and a description written in this file would be a probe
@@ -367,7 +388,7 @@ await gpuPage.goto(`http://127.0.0.1:${PORT}/`);
 await gpuPage.addScriptTag({ path: bundle });
 
 const gpuResults = await gpuPage.evaluate(
-  async ({ graph, broken, state, perdraw }) => {
+  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw }) => {
     /** @param {number} ms */
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const canvas = document.createElement('canvas');
@@ -449,6 +470,41 @@ const gpuResults = await gpuPage.evaluate(
       name: 'a WGSL module that will not compile is refused in the compiler’s own words',
       ok: said.length > 0 && said[0].includes('notAFunction') && frames > afterBroken,
       detail: `${frames - afterBroken} frames after, said: ${(said[0] ?? 'nothing').split('\n')[0].slice(0, 80)}`,
+    });
+
+    // A layout that disagrees with its shader. The module compiles, so nothing but the
+    // device's own validation says so, and before item 29 that was a console line over a
+    // blank canvas. Frames being asked for is not the picture coming back, since a
+    // refused frame leaves the last picture in the backend's texture: what says it came
+    // back is that the picture moves again, and only the good graph reads the clock.
+    said.length = 0;
+    surface.setGraph(graph);
+    await sleep(200);
+    surface.setGraph(misbound);
+    await sleep(500);
+    const still = target ? await readTexture(target) : null;
+    await sleep(200);
+    const later = target ? await readTexture(target) : null;
+    const movedOn = !!still && !!later && later.some((v, i) => v !== still[i]);
+    checks.push({
+      name: 'a layout that disagrees with its shader is refused in a sentence and the last graph comes back',
+      ok: said.length === 1 && said[0].includes('"surface-probe-misbound"') && movedOn,
+      detail: `${said.length} said, ${movedOn ? 'the picture moves again' : 'the picture is frozen'}: ${(said[0] ?? 'nothing').replace(/\s+/g, ' ')}`,
+    });
+
+    // The refusal arriving after the caller has moved on, which is an editor typing
+    // faster than the card answers.
+    said.length = 0;
+    surface.setGraph(misboundAgain);
+    surface.setGraph(red);
+    await sleep(500);
+    const kept = target ? await readTexture(target) : null;
+    const centreAt = (Math.floor(canvas.height / 2) * canvas.width + Math.floor(canvas.width / 2)) * 4;
+    const shows = kept ? [...kept.slice(centreAt, centreAt + 3)].join(',') : 'nothing';
+    checks.push({
+      name: 'a refusal that arrives after another swap leaves the newer graph showing',
+      ok: said.length === 1 && said[0].includes('"surface-probe-misbound-again"') && shows === '255,0,0',
+      detail: `centre ${shows}, ${said.length} said`,
     });
 
     // The same resize the other backend is held to, and the one this backend has
@@ -656,6 +712,9 @@ const gpuResults = await gpuPage.evaluate(
   {
     graph: WGSL,
     broken: WGSL_BROKEN,
+    misbound: misbound('surface-probe-misbound'),
+    misboundAgain: misbound('surface-probe-misbound-again'),
+    red: WGSL_RED,
     state: STATE,
     perdraw: { description: perdrawDescription, texts: perdrawTexts, block: perdraw.block, uniforms: perdraw.entry.uniforms, bytes: perdrawBytes },
   }

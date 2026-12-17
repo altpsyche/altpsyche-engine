@@ -90,6 +90,16 @@ destroys it, and if you do want the context gone that is one line on an object y
 reason that tearing a surface down and building another rebuilds the backend, recompiles every
 program and drops the frame loop. It is no longer a workaround for a destroyed context.
 
+**`RendererOptions.onRefused(message, frame)` is where a WebGPU refusal that arrives late is
+heard.** WebGPU takes an invalid call and reports it afterwards, so a frame can be accepted and then
+refused: a module that does not compile, in the compiler's words with a line and column, or anything
+the card finds invalid while the program is built or first drawn, such as a pipeline whose layout
+disagrees with its shader. `frame` is the one refused, which may no longer be the one you are drawing.
+Later draws are not watched, since watching one costs a promise every frame, and an error heard here
+does not also reach the device's `uncapturederror`. A surface whose showing graph is refused goes back
+to the last one that was not, and leaves the picture alone where you have already moved on. WebGL 2
+answers from the call itself and never uses this.
+
 **`Surface.read(): Promise<Uint8Array | null>` gives back the pixels the surface is showing** —
 RGBA, top row first, the same bytes and the same order `FrameRenderer.frame` hands back, because
 that is what it calls. It draws one frame at the clock's current value and reads that one, so what

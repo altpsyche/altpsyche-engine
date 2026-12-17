@@ -11,11 +11,11 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 25 to 27 and 29 to 37, planned and not worked.** Item 28 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 25 to 27 and 30 to 37, planned and not worked.** Items 28 and 29 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
-1. **Defects**: items 29 and 30, with 28 landed. Each draws something wrong or fails without saying so. They change no name on the
+1. **Defects**: item 30, with 28 and 29 landed. Each draws something wrong or fails without saying so. They change no name on the
    door, so they could ship as a fix release, which is Siva's call.
 2. **Making `refusal` true**: item 31. The items after it add refusals to the same place.
 3. **Features**: item 27, then 25, then 26, then the decision in 37.
@@ -4533,7 +4533,7 @@ behind `createFrameRenderer`.
 
 ## Item 29 — a build that fails leaks, and a frame the card refuses tells nobody
 
-**Opened on 2026-12-17, planned and not worked.**
+**Opened and landed on 2026-12-17, both steps.**
 
 - **A refused build keeps what it had made.** WebGL 2 makes its textures before it compiles. With a compile error set,
   the double recorded one texture made and none deleted. WebGPU is built in the same order, read off the source. An
@@ -4557,6 +4557,14 @@ caller gets none.
    names the frame. Later draws are left out, since a scope every frame costs a promise every frame. The measurement:
    a node test on the double, which has to learn to raise one, and a browser fixture with a wrong layout whose
    sentence is quoted.
+   **Landed on 2026-12-17.** The browser's sentence for a binding moved from 0 to 3 opens `the graphics card refused
+   the frame "surface-probe-misbound": Binding doesn't exist in [BindGroupLayoutInternal "pipeline0-bindings"]`.
+   `onRefused` is handed the frame as a second argument, because `host/surface.ts` could not tell whose refusal it
+   had: one arriving after a second swap put the surface back on the refused graph. It goes back only where the
+   refused graph is the one showing, and never to one that was refused.
+   **Left open**: a refused program stays in the renderer's cache, so handing the same frame in again draws nothing and
+   says nothing. It was so for a module that did not compile before this item, read on the double: two draws of two
+   equal frames, one refusal heard.
 
 ### Done when
 

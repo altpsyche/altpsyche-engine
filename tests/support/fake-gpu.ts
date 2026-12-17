@@ -17,6 +17,14 @@ import { Lifetimes, wrapDevice, type TraceEntry } from '@altpsyche/engine';
 
 export type { TraceEntry };
 
+/** The calls a test may have the device find invalid. */
+export type RaisingCall =
+  | 'createTexture'
+  | 'createBindGroup'
+  | 'createRenderPipeline'
+  | 'createComputePipeline'
+  | 'submit';
+
 export interface FakeGPU {
   device: GPUDevice;
   canvas: HTMLCanvasElement;
@@ -39,6 +47,13 @@ export interface FakeGPU {
   mapRefusal: Error | null;
   /** What the next shader module reports about itself. Empty means it compiled. */
   compilation: GPUCompilationMessage[];
+  /** The calls this device finds invalid, each with the message it would give. A
+   * device takes such a call and reports it afterwards rather than throwing, so the
+   * call still returns. `submit` is the queue's; the rest are the device's. */
+  invalid: Map<RaisingCall, string>;
+  /** What reached no error scope, which on a browser is a line in the console and an
+   * `uncapturederror` event. */
+  uncaptured: string[];
   /** The ceilings this device reports. A test varies them to stand for another
    * machine, since a report is the device's answer rather than this file's. */
   limits: Record<string, number>;
@@ -149,6 +164,8 @@ export function createFakeGPU({
     mapped: new Uint8Array(0),
     mapRefusal: null as Error | null,
     compilation: [] as GPUCompilationMessage[],
+    invalid: new Map<RaisingCall, string>(),
+    uncaptured: [] as string[],
     // The specification's floors rather than any machine's, so a test reading one
     // is reading the least a device may report.
     limits: {
@@ -162,6 +179,17 @@ export function createFakeGPU({
     },
     features: new Set(['timestamp-query', 'depth-clip-control']),
   } as unknown as FakeGPU;
+
+  // An error goes to the innermost scope, which keeps the first it is given and
+  // answers with that one, and with none open it reaches the page.
+  const scopes: { error: { message: string } | null }[] = [];
+  const raise = (call: RaisingCall) => {
+    const message = state.invalid.get(call);
+    if (message === undefined) return;
+    const scope = scopes.at(-1);
+    if (scope) scope.error ??= { message };
+    else state.uncaptured.push(message);
+  };
 
   // The answers a device would give, and nothing else. Every one of these is
   // reached through the recorder, so a call that is not written down here is a
@@ -187,6 +215,16 @@ export function createFakeGPU({
       return state.features;
     },
 
+    pushErrorScope() {
+      scopes.push({ error: null });
+    },
+
+    async popErrorScope() {
+      const scope = scopes.pop();
+      if (!scope) throw new Error('there is no error scope to pop');
+      return scope.error;
+    },
+
     createShaderModule() {
       return { getCompilationInfo: async () => ({ messages: state.compilation }) };
     },
@@ -200,10 +238,12 @@ export function createFakeGPU({
     },
 
     createRenderPipeline() {
+      raise('createRenderPipeline');
       return { getBindGroupLayout: (index: number) => ({ label: `layout${index}` }) };
     },
 
     createComputePipeline() {
+      raise('createComputePipeline');
       return {};
     },
 
@@ -237,10 +277,12 @@ export function createFakeGPU({
     },
 
     createBindGroup() {
+      raise('createBindGroup');
       return {};
     },
 
     createTexture(descriptor: GPUTextureDescriptor) {
+      raise('createTexture');
       const size = descriptor.size as number[];
       return {
         width: size[0],
@@ -308,7 +350,9 @@ export function createFakeGPU({
     queue: {
       writeBuffer() {},
       writeTexture() {},
-      submit() {},
+      submit() {
+        raise('submit');
+      },
     },
   };
 

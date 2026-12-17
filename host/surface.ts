@@ -10,7 +10,8 @@
  * only file in this stack that imports it.
  */
 import type { BackendName, FrameGraph, UniformValue } from '../graph/types.js';
-import { createFrameRenderer, submit, type FrameRenderer, type RendererOptions } from '../gpu/renderer.js';
+import { heldFrameKey } from '../pipeline/cache.js';
+import { createFrameRenderer, PROGRAM_CACHE_LIMIT, submit, type FrameRenderer, type RendererOptions } from '../gpu/renderer.js';
 
 export interface SurfaceOptions extends RendererOptions {
   /** Read once per frame rather than passed once, because the values a page
@@ -119,7 +120,8 @@ export interface Surface {
    * A source that will not compile leaves the last one that did still drawing
    * and its message is returned, because a reader editing a shader wants the
    * error and the picture rather than a blank rectangle. Null means the swap
-   * took.
+   * took. On WebGPU a refusal can still follow a null, since the card answers later:
+   * it arrives on `onRefused`, and the surface goes back to the last graph not refused.
    */
   setGraph(next: FrameGraph): string | null;
   /** The pixels this surface is showing, RGBA with the top row first. Draws one
@@ -185,22 +187,61 @@ export async function createSurface(
   options: SurfaceOptions
 ): Promise<Surface | null> {
   let current = graph;
-  // What was drawing before the last swap, kept because a refusal can arrive
-  // after the swap has been accepted. One backend answers whether a source
+  // What was drawing before each swap, oldest first, kept because a refusal can
+  // arrive after the swap has been accepted. One backend answers whether a source
   // compiles from the call that compiles it and the other answers a moment
   // later, so the only way to leave a reader the picture they had is to be able
   // to go back to it. It cannot be the graph that was last drawn without
   // throwing: a WebGPU draw of a module that did not compile throws nothing, so
   // that reading would call the refused one good and keep drawing it.
-  let before = graph;
+  //
+  // **It is a list and not the one graph before, since a refusal can arrive after a
+  // second swap** (item 29). With one held, B refused after C was taken put C back to
+  // B, the refused one. Graphs are one entry where they are one program, so a figure
+  // handed over as a fresh graph every tick does not push out what came before it. The
+  // list is as long as a renderer keeps programs, past which going back recompiles.
+  // **To reverse**: hold one graph. **What would change the answer**: a backend that
+  // reports a frame it accepted, when the last accepted one is all there is to keep.
+  const earlier: FrameGraph[] = [];
+  const forget = (key: string) => {
+    for (let at = earlier.length - 1; at >= 0; at--) {
+      if (heldFrameKey(earlier[at] as FrameGraph) === key) earlier.splice(at, 1);
+    }
+  };
+  const take = (next: FrameGraph) => {
+    const leaving = heldFrameKey(current);
+    if (heldFrameKey(next) !== leaving) {
+      forget(leaving);
+      earlier.push(current);
+      if (earlier.length > PROGRAM_CACHE_LIMIT) earlier.shift();
+    }
+    current = next;
+  };
 
   // A refusal is not a surface that failed. The context is fine and the picture
   // is still there, so it goes to the caller's refusal handler where there is
   // one: a caller that treats it as a failure takes its own canvas off the page,
   // and a canvas that leaves takes the graphics context with it.
-  const onRefusedLate = (message: string) => {
-    current = before;
-    (options.onRefused ?? options.onError)?.(message);
+  //
+  // The picture only goes back where the refused program is the one showing. A caller
+  // that has since moved on keeps what they moved to, and the refused graph leaves the
+  // list so a later refusal cannot land on it. A paused surface redraws, because the
+  // refused draw left its canvas blank and no tick is coming to fill it.
+  const onRefusedLate = (message: string, refused: FrameGraph) => {
+    const key = heldFrameKey(refused);
+    forget(key);
+    if (heldFrameKey(current) === key) {
+      const back = earlier.pop();
+      if (back) {
+        current = back;
+        if (!running) drawOne();
+      }
+    }
+    if (options.onRefused) options.onRefused(message, refused);
+    else if (options.onError) options.onError(message);
+    // This handler is always there, so the browser never sees the error go unheard and
+    // writes nothing of its own.
+    else console.error(message);
   };
 
   let renderer: FrameRenderer | null = await createFrameRenderer(canvas, { ...options, onRefused: onRefusedLate });
@@ -337,21 +378,21 @@ export async function createSurface(
     stop,
     setGraph(next) {
       if (next === current) return null;
-      const previous = current;
-      current = next;
-      before = previous;
-      if (!renderer || lost) return null;
+      if (!renderer || lost) {
+        take(next);
+        return null;
+      }
       // Compiling happens on the first draw rather than here, so the new source
       // is drawn straight away: it is the only way to find out whether it
       // compiled, and a paused surface would otherwise keep the old picture with
       // no error to show for it.
       try {
         submit(renderer, next, options.uniforms(elapsed));
-        return null;
       } catch (e) {
-        current = previous;
         return String((e as Error).message ?? e);
       }
+      take(next);
+      return null;
     },
     async read() {
       // Read off the `let` at call time rather than closed over, which is the
