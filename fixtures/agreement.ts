@@ -572,8 +572,9 @@ const rewritten = (): Agreement[] => {
     ranged('', 'moved', 'uint16', [{ instances: 2 }, half(0, 3)], [255, 128, 192]),
   ] as [Agreement, ...Agreement[]];
   // More of it and less of it, each with a draw of all there is. The second list is ordered
-  // by indices, so two buffers change length at once.
-  const held = (indices: 'uint32' | undefined, draws: DrawSpec[], each: [number, Pixel][]): Omit<Agreement, 'name'> => {
+  // by indices, so two buffers change length at once. An odd count of short ones is no whole
+  // number of words, which is all WebGPU writes to a buffer.
+  const held = (indices: 'uint16' | undefined, draws: DrawSpec[], each: [number, Pixel][]): Omit<Agreement, 'name'> => {
     const frames = each.map(([triangles, expect]) => ranged('', 'held', indices, draws, expect, triangles).frame);
     return { frame: frames[0]!, later: frames.slice(1), feeds: frames.map(() => ({})), expect: each.map(([, expect]) => expect) };
   };
@@ -584,7 +585,7 @@ const rewritten = (): Agreement[] => {
     },
     {
       name: 'ordered geometry handed more and less of itself draws all it has',
-      ...held('uint32', [{ instances: 1 }, half(0, 3)], [[2, [128, 128, 0]], [3, [128, 64, 128]], [1, [192, 0, 0]], [2, [128, 128, 0]]]),
+      ...held('uint16', [{ instances: 1 }, half(0, 3)], [[2, [128, 128, 0]], [3, [128, 64, 128]], [1, [192, 0, 0]], [2, [128, 128, 0]]]),
     },
     {
       name: 'draws handed other counts and ranges draw those',

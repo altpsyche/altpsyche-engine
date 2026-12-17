@@ -246,7 +246,7 @@ export function frameBuffers(held: Holdings, frame: FrameGraph): FrameBuffers & 
         const data = 'data' in resource ? resource.data : undefined;
         const usage = into.usages.get(index);
         if (!data || usage === undefined) continue;
-        const size = resource.kind === 'buffer' ? resource.bytes : data.byteLength;
+        const size = resource.kind === 'buffer' ? resource.bytes : wordsFor(data.byteLength);
         if (data.byteLength === slot.bytes && size === buffers.get(index)!.size) continue;
         place(held, into, index, size, usage);
         slot.bytes = data.byteLength;
@@ -269,9 +269,21 @@ function place(held: Holdings, { buffers, usages }: Placing, index: number, size
   usages.set(index, usage);
 }
 
+/** The same bytes with zeros to the end of the last word. WebGPU writes a buffer in whole
+ * words, and an odd count of short indices is half a word over (item 40). Nothing reads the
+ * zeros, since a draw counts indices and not bytes. */
+function inWords(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  const length = wordsFor(bytes.byteLength);
+  if (length === bytes.byteLength) return bytes;
+  const whole = new Uint8Array(length);
+  whole.set(bytes);
+  return whole;
+}
+const wordsFor = (bytes: number) => Math.ceil(bytes / 4) * 4;
+
 /** Writes a buffer's first contents, and keeps it as one a later frame may write again. */
 function fill({ device, arena }: Holdings, { buffers, refillable }: Placing, index: number, data: Uint8Array<ArrayBuffer>): void {
-  const write = (bytes: Uint8Array<ArrayBuffer>) => device.queue.writeBuffer(buffers.get(index)!, 0, bytes);
+  const write = (bytes: Uint8Array<ArrayBuffer>) => device.queue.writeBuffer(buffers.get(index)!, 0, inWords(bytes));
   write(data);
   arena.wrote(data.byteLength);
   refillable.set(index, { bytes: data.byteLength, last: data, write });
@@ -287,7 +299,7 @@ function geometryBuffers(held: Holdings, frame: FrameGraph, into: Placing): void
       throw new Error(`the frame for "${frame.id}" draws resource ${index} and carries no bytes for it`);
     }
     const usage = (resource.kind === 'vertices' ? GPUBufferUsage.VERTEX : GPUBufferUsage.INDEX) | GPUBufferUsage.COPY_DST;
-    place(held, into, index, resource.data.byteLength, usage);
+    place(held, into, index, wordsFor(resource.data.byteLength), usage);
     fill(held, into, index, resource.data);
   }
 }
