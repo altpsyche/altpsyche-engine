@@ -1,0 +1,111 @@
+// Draw one small frame on both backends and hold each to the colour it has to be.
+//
+//   node gates/agree.mjs
+//
+// `refusal` answering null means both backends draw the frame, and that is worth
+// something only where they draw the same one. Each frame in `fixtures/agreement.ts` is
+// one the two once drew differently. The middle pixel is compared with a written value
+// rather than with the other backend, so two that are wrong together still fail.
+//
+// What it cannot see: this is the software renderer, whose drivers accept things a real
+// one refuses, and one pixel of a flat picture says nothing about its edges.
+import http from 'node:http';
+import { rmSync } from 'node:fs';
+import { chromium } from 'playwright';
+import { CHROME, bundleForPage, loadFromRoot } from './lib.mjs';
+
+const PORT = Number(process.env.PORT ?? 3167);
+
+/** How far a byte may sit from the value written. Halves round either way. */
+const TOLERANCE = 1;
+
+const { AGREEMENTS, SIDE } = await loadFromRoot('fixtures/agreement.ts');
+
+const { bundle, staging } = bundleForPage({
+  'gpu/webgpu': ['createWebGPUBackend'],
+  'gpu/webgl2': ['createWebGL2Backend'],
+  'gpu/webgpu-device': ['requestWebGPUDevice'],
+  'toy/frame': ['glslFrameOf'],
+});
+
+const browser = await chromium.launch({
+  executablePath: CHROME,
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-unsafe-webgpu'],
+});
+// Served rather than written in, since a written page is not a secure origin and gets no
+// adapter.
+const host = http.createServer((_request, response) => {
+  response.writeHead(200, { 'Content-Type': 'text/html' });
+  response.end('<!doctype html><html><body></body></html>');
+});
+await new Promise((ready) => host.listen(PORT, '127.0.0.1', () => ready(undefined)));
+const page = await browser.newPage();
+await page.goto(`http://127.0.0.1:${PORT}/`);
+await page.addScriptTag({ path: bundle });
+
+let failures = 0;
+for (const { name, frame, feeds, expect } of AGREEMENTS) {
+  // Bytes do not cross into a page, so each resource's contents go as an array.
+  const contents = frame.resources.map((resource) => ('data' in resource && resource.data ? [...resource.data] : null));
+  const read = await page.evaluate(
+    async ({ frame, contents, feeds, side }) => {
+      frame.resources.forEach((/** @type {any} */ resource, /** @type {number} */ index) => {
+        if (contents[index]) resource.data = new Uint8Array(contents[index]);
+      });
+      const canvasOf = () => Object.assign(document.createElement('canvas'), { width: side, height: side });
+      const middle = async (/** @type {any} */ backend, /** @type {any} */ graph) => {
+        backend.resize(side, side);
+        const program = backend.program(graph);
+        for (const feed of feeds) {
+          program.setUniforms(feed);
+          program.draw();
+        }
+        const px = await backend.readPixels();
+        const at = (side * (side / 2) + side / 2) * 4;
+        return [px[at], px[at + 1], px[at + 2]];
+      };
+
+      const device = await window.requestWebGPUDevice();
+      if (!device) return { webgpu: { error: 'no WebGPU adapter' }, webgl2: { error: 'not asked' } };
+      /** @type {string[]} */
+      const refused = [];
+      device.addEventListener('uncapturederror', (event) => refused.push(String(/** @type {any} */ (event).error.message)));
+      const told = (/** @type {unknown} */ cause) => ({ error: String(/** @type {any} */ (cause).message ?? cause).slice(0, 240) });
+
+      /** @type {any} */
+      let webgpu;
+      try {
+        const options = { pixelsOnly: true, onRefused: (/** @type {string} */ said) => refused.push(said) };
+        webgpu = { pixel: await middle(window.createWebGPUBackend(canvasOf(), device, options), frame) };
+      } catch (cause) {
+        webgpu = told(cause);
+      }
+      if (refused.length) webgpu = { error: refused[0]?.slice(0, 240) };
+
+      /** @type {any} */
+      let webgl2;
+      try {
+        const canvas = canvasOf();
+        const pixel = await middle(window.createWebGL2Backend(canvas, { pixelsOnly: true }), window.glslFrameOf(frame));
+        const raised = canvas.getContext('webgl2')?.getError();
+        webgl2 = raised ? { error: `the context raised 0x${raised.toString(16)} over a pixel of ${pixel}` } : { pixel };
+      } catch (cause) {
+        webgl2 = told(cause);
+      }
+      return { webgpu, webgl2 };
+    },
+    { frame: /** @type {any} */ (frame), contents, feeds, side: SIDE }
+  );
+
+  for (const [backend, got] of Object.entries(read)) {
+    const right = got.pixel?.every((/** @type {number} */ byte, /** @type {number} */ i) => Math.abs(byte - expect[i]) <= TOLERANCE);
+    if (!right) failures++;
+    console.log(`${right ? 'PASS' : 'FAIL'} ${name} ${backend}  ${got.error ?? `${got.pixel} for ${expect}`}`);
+  }
+}
+
+await browser.close();
+host.close();
+rmSync(staging, { recursive: true, force: true });
+console.log(`\n${AGREEMENTS.length * 2 - failures} of ${AGREEMENTS.length * 2} readings right over ${AGREEMENTS.length} frames`);
+process.exitCode = failures === 0 ? 0 : 1;

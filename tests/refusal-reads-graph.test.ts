@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { refusal, webgl2Capabilities, webgpuCapabilities } from '@altpsyche/engine';
-import type { BufferHandle, Capability, DeviceCapabilities, FrameGraph, PipelineHandle } from '@altpsyche/engine';
+import type { BufferHandle, Capability, DeviceCapabilities, FrameGraph, PipelineHandle, TextureHandle } from '@altpsyche/engine';
+import { webgl2Attribute } from '../graph/webgl2-formats';
 import { CAPABILITY_FIXTURES } from '../fixtures/capability-fixtures';
 import { corpusFrame } from './support/fixture';
 
@@ -24,6 +25,7 @@ const EVERY: readonly Capability[] = [
   'occlusion',
   'msaa',
   'float-blend',
+  'float-target',
   'depth-clamp',
   'bgra-storage',
   'dual-source-blend',
@@ -98,6 +100,11 @@ const CASES: [Capability, string, Omit<Read, 'id'>][] = [
     },
   ],
   ['msaa', 'a pipeline drawing four samples', { pipelines: [render({ samples: 4 })] }],
+  [
+    'float-target',
+    'a pass drawing into a 16-bit float texture',
+    { resources: [{ kind: 'texture', size: { scale: 1 }, format: 'rgba16float', use: ['attachment'] }] },
+  ],
   [
     'float-blend',
     'a blend into a 32-bit float target',
@@ -183,5 +190,92 @@ describe('the corpus, with nothing declared', () => {
 
   it('refuses none of it on a WebGPU device with no optional feature', () => {
     expect(answered(webgpuCapabilities([]), 'webgpu')).toEqual({});
+  });
+});
+
+/** What no WebGL 2 device has a place for, named off the graph. WebGPU is asked the same
+ * question each time, so a refusal here is the backend's. */
+describe('refusal names what WebGL 2 has no place for', () => {
+  const webgl2: DeviceCapabilities = { backend: 'webgl2', capabilities: new Set(EVERY) };
+  const held = (format: GPUTextureFormat, more: object = {}) => ({
+    kind: 'texture' as const,
+    size: { scale: 1 } as const,
+    format,
+    use: ['attachment' as const],
+    ...more,
+  });
+  const draws = [{ vertices: 3 }];
+  const colour = (index: number) => ({ resource: index as TextureHandle });
+
+  const ASKS: [string, Omit<Read, 'id'>][] = [
+    ['a texture in rgba8uint (resource 0)', { resources: [held('rgba8uint')] }],
+    ['a texture in bc1-rgba-unorm (resource 0)', { resources: [held('bc1-rgba-unorm', { use: ['sample'] })] }],
+    [
+      'contents for a texture in bgra8unorm (resource 0)',
+      { resources: [held('bgra8unorm', { use: ['sample'], size: { width: 1, height: 1 }, source: 'a' })] },
+    ],
+    [
+      'to read a depth texture (resource 0 on pipeline 0)',
+      {
+        resources: [held('depth32float')],
+        pipelines: [render({ bindings: [{ group: 0, binding: 0, resource: 0, visibility: ['fragment'] }] })],
+      },
+    ],
+    [
+      'a depth test on a pass that draws the frame itself (pipeline 0)',
+      {
+        resources: [held('depth24plus')],
+        pipelines: [render()],
+        passes: [{ pipeline: PIPELINE, draws, depth: { resource: 0 as TextureHandle, clear: 1 } }],
+      },
+    ],
+    [
+      'several samples a pixel in several colours (pipeline 0)',
+      {
+        resources: [held('rgba8unorm', { samples: 4 }), held('rgba8unorm', { samples: 4 })],
+        pipelines: [render({ samples: 4 })],
+        passes: [{ pipeline: PIPELINE, draws, colour: [colour(0), colour(1)] }],
+      },
+    ],
+    [
+      'a vertex attribute in unorm8x4-bgra (resource 0)',
+      {
+        resources: [
+          {
+            kind: 'vertices',
+            stride: 4,
+            attributes: [{ location: 0, offset: 0, format: 'unorm8x4-bgra' }],
+            topology: 'triangle-list',
+            count: 3,
+          },
+        ],
+      },
+    ],
+  ];
+
+  it.each(ASKS)('%s', (words, graph) => {
+    expect(refusal({ id: 'g', ...graph }, webgl2)).toBe(`the graph "g" needs ${words}; webgl2 does not have it`);
+    expect(refusal({ id: 'g', ...graph }, all)).toBeNull();
+  });
+
+  it('is silent for every depth format, and for a bgra8unorm texture that a pass fills', () => {
+    for (const format of ['depth16unorm', 'depth24plus', 'depth32float', 'depth24plus-stencil8', 'depth32float-stencil8', 'stencil8', 'bgra8unorm'] as const) {
+      expect(refusal({ id: 'g', resources: [held(format)] }, webgl2)).toBeNull();
+    }
+  });
+});
+
+describe('the vertex formats WebGL 2 reads', () => {
+  it.each([
+    ['float32x3', 3, 'FLOAT', false, false],
+    ['float32', 1, 'FLOAT', false, false],
+    ['float16x2', 2, 'HALF_FLOAT', false, false],
+    ['unorm8x4', 4, 'UNSIGNED_BYTE', true, false],
+    ['snorm16x2', 2, 'SHORT', true, false],
+    ['uint8', 1, 'UNSIGNED_BYTE', false, true],
+    ['sint32x4', 4, 'INT', false, true],
+    ['unorm10-10-10-2', 4, 'UNSIGNED_INT_2_10_10_10_REV', true, false],
+  ] as const)('%s', (format, components, type, normalized, whole) => {
+    expect(webgl2Attribute(format)).toEqual({ components, type, normalized, whole });
   });
 });

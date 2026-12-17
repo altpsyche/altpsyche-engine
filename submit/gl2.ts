@@ -29,8 +29,8 @@ export interface GL2PerDraw {
 
 /** The shader's own geometry a pass draws, resolved to the buffers and layout the
  * draw walks (item 77): the vertex buffer the backend uploaded, how the card steps
- * through it (`stride`, and each attribute's location, float component count and
- * byte offset), how many vertices it holds, and the index buffer that orders them
+ * through it (`stride`, and each attribute's location, byte offset and the
+ * arguments its format comes to), how many vertices it holds, and the index buffer that orders them
  * where the primitive carries one. A pass carrying this reads it rather than the
  * fullscreen quad, and draws `drawElements` where an index buffer is present and
  * `drawArrays` where it is not. `mode` is the GL draw mode the geometry's declared
@@ -40,7 +40,7 @@ export interface GL2PerDraw {
 export interface GL2Geometry {
   buffer: WebGLBuffer;
   stride: number;
-  attributes: readonly { location: number; components: number; offset: number }[];
+  attributes: readonly { location: number; offset: number; components: number; type: number; normalized: boolean; whole: boolean }[];
   vertexCount: number;
   mode: number;
   index?: { buffer: WebGLBuffer; type: number; count: number };
@@ -122,7 +122,10 @@ export function drawGL2Frame(exec: GL2FrameExecution): void {
     gl.bindBuffer(gl.ARRAY_BUFFER, geometry.buffer);
     for (const attr of geometry.attributes) {
       gl.enableVertexAttribArray(attr.location);
-      gl.vertexAttribPointer(attr.location, attr.components, gl.FLOAT, false, geometry.stride, attr.offset);
+      // An attribute the shader declares as an integer has a call of its own. Sent
+      // through the other one it arrives as a float and the shader reads garbage.
+      if (attr.whole) gl.vertexAttribIPointer(attr.location, attr.components, attr.type, geometry.stride, attr.offset);
+      else gl.vertexAttribPointer(attr.location, attr.components, attr.type, attr.normalized, geometry.stride, attr.offset);
     }
     if (geometry.index) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, geometry.index.buffer);
   } else {

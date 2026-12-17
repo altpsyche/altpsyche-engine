@@ -38,6 +38,7 @@ const SHIPPING = [
   'graph/refusal.ts',
   'graph/attachments.ts',
   'graph/blend.ts',
+  'graph/webgl2-formats.ts',
   'declare/declared.ts',
   'declare/declared-frame.ts',
   'declare/count.ts',

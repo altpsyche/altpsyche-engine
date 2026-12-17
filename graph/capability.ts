@@ -44,6 +44,11 @@
  * who has to remember to declare a capability is one who will forget, and what comes
  * back then is a wrong picture rather than a refusal.
  *
+ * **`float-target`** is a pass drawing into a texture of 16 or 32 bit floats (item 31).
+ * WebGPU has it in core and WebGL 2 behind `EXT_color_buffer_float`. It arrived when the
+ * WebGL 2 backend stopped making every colour texture eight bits a channel, and it is
+ * read off a texture used as an attachment.
+ *
  * **There is no name here for a per-face stencil, and item 2's third step is why.**
  * The counting modes `count` and `nonzero` give the two faces of a triangle opposite
  * operations, which is the one thing the mask modes could not express, so the
@@ -100,6 +105,7 @@ export type Capability =
   | 'occlusion'
   | 'msaa'
   | 'float-blend'
+  | 'float-target'
   | 'depth-clamp'
   | 'bgra-storage'
   | 'dual-source-blend'

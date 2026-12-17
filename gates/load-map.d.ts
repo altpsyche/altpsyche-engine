@@ -17,6 +17,7 @@ export type ModuleOf<M extends string> =
   M extends 'wgsl-layout.ts' ? typeof import('../wgsl-layout.js') :
   M extends 'tests/support/fixture.ts' ? typeof import('../tests/support/fixture.js') :
   M extends 'fixtures/capability-fixtures.ts' ? typeof import('../fixtures/capability-fixtures.js') :
+  M extends 'fixtures/agreement.ts' ? typeof import('../fixtures/agreement.js') :
   M extends 'graph/cost.ts' ? typeof import('../graph/cost.js') :
   M extends 'graph/handles.ts' ? typeof import('../graph/handles.js') :
   M extends 'gpu/webgpu.ts' ? typeof import('../gpu/webgpu.js') :

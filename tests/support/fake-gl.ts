@@ -40,6 +40,29 @@ const CONSTANTS = {
   TRIANGLES: 0x0004,
   TRIANGLE_STRIP: 0x0005,
   FLOAT: 0x1406,
+  BYTE: 0x1400,
+  SHORT: 0x1402,
+  INT: 0x1404,
+  HALF_FLOAT: 0x140b,
+  UNSIGNED_INT_2_10_10_10_REV: 0x8368,
+  UNSIGNED_INT_10F_11F_11F_REV: 0x8c3b,
+  RED: 0x1903,
+  RG: 0x8227,
+  RGB: 0x1907,
+  R8: 0x8229,
+  RG8: 0x822b,
+  SRGB8_ALPHA8: 0x8c43,
+  RGB10_A2: 0x8059,
+  R11F_G11F_B10F: 0x8c3a,
+  R16F: 0x822d,
+  RG16F: 0x822f,
+  RGBA16F: 0x881a,
+  R32F: 0x822e,
+  RG32F: 0x8230,
+  RGBA32F: 0x8814,
+  DEPTH_COMPONENT16: 0x81a5,
+  DEPTH_COMPONENT32F: 0x8cac,
+  DEPTH32F_STENCIL8: 0x8cad,
   // The index widths a drawn primitive is ordered by (item 77): `quad-grid` writes
   // uint16, so `drawElements` reads its indices as `UNSIGNED_SHORT`.
   UNSIGNED_SHORT: 0x1403,
@@ -423,6 +446,8 @@ export function createFakeGL({ context = true } = {}): FakeGL {
     disableVertexAttribArray: (index: number) => record('disableVertexAttribArray', { index }),
     vertexAttribPointer: (index: number, size: number, type: number, normalized: boolean, stride: number, offset: number) =>
       record('vertexAttribPointer', { index, size, type, normalized, stride, offset }),
+    vertexAttribIPointer: (index: number, size: number, type: number, stride: number, offset: number) =>
+      record('vertexAttribIPointer', { index, size, type, stride, offset }),
     viewport: (x: number, y: number, width: number, height: number) => record('viewport', { x, y, width, height }),
     // The rectangle a pass clips itself to, in the bottom-left origin the card
     // counts in — `submit/gl2.ts` owns the flip from the top-left origin a pass

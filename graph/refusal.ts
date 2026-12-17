@@ -25,6 +25,8 @@
 import type { BackendName, FrameGraph, PassSpec, PipelineSpec, ResourceSpec } from './types.js';
 import { drawsIndirectly, groupsIndirectly, isRenderPass } from './types.js';
 import type { Capability } from './capability.js';
+import { indexOf } from './handles.js';
+import { WEBGL2_DEPTHS, WEBGL2_TEXTURES, webgl2Attribute } from './webgl2-formats.js';
 
 /** What a device is, for the one question this answers: which backend it is and
  * which capabilities it has. A plain record rather than a `Backend`, because a
@@ -39,6 +41,18 @@ export interface DeviceCapabilities {
  * behind `float32-blendable` and WebGL 2 behind `EXT_float_blend`. A 16-bit float
  * blends everywhere it can be drawn into. */
 const BLENDS_BY_FEATURE: ReadonlySet<GPUTextureFormat> = new Set(['r32float', 'rg32float', 'rgba32float']);
+
+/** The colour formats a pass draws into only where WebGL 2 has `EXT_color_buffer_float`.
+ * WebGPU draws into all of them but the last without asking. */
+const FLOAT_TARGETS: ReadonlySet<GPUTextureFormat> = new Set([
+  'r16float',
+  'rg16float',
+  'rgba16float',
+  'r32float',
+  'rg32float',
+  'rgba32float',
+  'rg11b10ufloat',
+]);
 
 /**
  * The capabilities a graph shows it needs, read from the data rather than from the
@@ -77,6 +91,7 @@ function impliedCapabilities(
       if (resource.format === 'bgra8unorm') implied.push('bgra-storage');
     }
     if (resource.samples !== undefined) implied.push('msaa');
+    if (resource.use.includes('attachment') && FLOAT_TARGETS.has(resource.format)) implied.push('float-target');
   }
   for (const pass of passes) {
     if (isRenderPass(pass)) {
@@ -126,6 +141,60 @@ function namesDualSource(blend: GPUBlendState): boolean {
   return factors.some((factor) => factor !== undefined && factor.startsWith('src1'));
 }
 
+/**
+ * What a graph asks for that WebGL 2 has no place for, each as the words that finish
+ * "the graph needs" (item 31 step 3).
+ *
+ * These are not capabilities, because no device of that backend has them and a caller
+ * has no feature to look for. What a caller can change is the graph, so each names the
+ * resource or the pipeline that asks. Four of the five used to come back as a throw out
+ * of the build, after `refusal` had answered null; a texture in a format the backend had
+ * no row for was made as `RGBA8` and drawn wrong.
+ *
+ * **To reverse one**, build it in `gpu/webgl2.ts` and drop its line. The depth test on
+ * the frame itself is the likeliest: the frame is drawn into a framebuffer of the
+ * backend's own, which could carry a depth renderbuffer.
+ */
+function withheldByWebGL2(
+  resources: readonly ResourceSpec[],
+  pipelines: readonly PipelineSpec[],
+  passes: readonly PassSpec[]
+): string[] {
+  const asks: string[] = [];
+  for (const [index, resource] of resources.entries()) {
+    if (resource.kind === 'vertices') {
+      for (const { format } of resource.attributes) {
+        if (!webgl2Attribute(format)) asks.push(`a vertex attribute in ${format} (resource ${index})`);
+      }
+    }
+    if (resource.kind !== 'texture') continue;
+    const named = `${resource.format} (resource ${index})`;
+    if (!WEBGL2_TEXTURES[resource.format] && !WEBGL2_DEPTHS[resource.format]) asks.push(`a texture in ${named}`);
+    if (resource.format.startsWith('bgra8') && (resource.data || resource.source)) {
+      asks.push(`contents for a texture in ${named}`);
+    }
+  }
+  for (const [index, spec] of pipelines.entries()) {
+    for (const binding of spec.bindings) {
+      const resource = resources[indexOf(binding.resource)];
+      if (resource?.kind === 'texture' && WEBGL2_DEPTHS[resource.format]) {
+        asks.push(`to read a depth texture (resource ${indexOf(binding.resource)} on pipeline ${index})`);
+      }
+    }
+  }
+  for (const pass of passes) {
+    if (!isRenderPass(pass)) continue;
+    const pipeline = indexOf(pass.pipeline);
+    if (pass.depth && !pass.colour) asks.push(`a depth test on a pass that draws the frame itself (pipeline ${pipeline})`);
+    const sampled = (pass.colour ?? []).some((one) => {
+      const resource = resources[indexOf(one.resource)];
+      return resource?.kind === 'texture' && resource.samples !== undefined;
+    });
+    if (sampled && pass.colour!.length > 1) asks.push(`several samples a pixel in several colours (pipeline ${pipeline})`);
+  }
+  return [...new Set(asks)];
+}
+
 /** Join capability names the way a sentence reads them: one alone, two with
  * `and`, three or more with commas and a final `and`. The names are the graph's
  * own vocabulary, so a reader searches the message for the one it declared. */
@@ -160,6 +229,9 @@ function lacks(backend: BackendName, count: number): string {
  * here rather than at a backend throw whether or not `requires` names the need. A
  * capability named both ways is missing once, not twice. A list left out of the graph
  * is read as empty.
+ *
+ * A graph that needs no capability the device lacks may still ask WebGL 2 for something
+ * no such device has, such as a format it has no place for. That is named the same way.
  */
 export function refusal(
   graph: Pick<FrameGraph, 'id' | 'requires'> & {
@@ -170,9 +242,13 @@ export function refusal(
   device: DeviceCapabilities
 ): string | null {
   const declared = graph.requires ?? [];
-  const implied = impliedCapabilities(graph.resources ?? [], graph.pipelines ?? [], graph.passes ?? []);
+  const { resources = [], pipelines = [], passes = [] } = graph;
+  const implied = impliedCapabilities(resources, pipelines, passes);
   const required = [...new Set<Capability>([...declared, ...implied])];
-  const missing = required.filter((capability) => !device.capabilities.has(capability));
+  const missing: string[] = required.filter((capability) => !device.capabilities.has(capability));
+  // A texture this backend reads as storage is already named by the capability, so what
+  // it withholds is asked only of a graph that has everything else.
+  if (missing.length === 0 && device.backend === 'webgl2') missing.push(...withheldByWebGL2(resources, pipelines, passes));
   if (missing.length === 0) return null;
   return `the graph "${graph.id}" needs ${andList(missing)}; ${lacks(device.backend, missing.length)}`;
 }

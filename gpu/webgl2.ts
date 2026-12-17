@@ -56,6 +56,7 @@ import type { GL2Geometry, GL2PerDraw } from '../submit/gl2.js';
 import { drawGL2Frame } from '../submit/gl2.js';
 import { PipelineCache, pipelineStructureOf } from '../pipeline/cache.js';
 import { sizeAt, followsFrame } from '../graph/refs.js';
+import { WEBGL2_DEPTHS, webgl2Attribute } from '../graph/webgl2-formats.js';
 import { validate } from '../graph/validate.js';
 import { reflect } from '../toy/reflect.js';
 
@@ -315,17 +316,17 @@ export function createWebGL2Backend(
   arena.wrote(FULLSCREEN_TRIANGLE.byteLength);
 
   // A depth or a stencil is kept in a renderbuffer rather than a sampled texture,
-  // since nothing here reads one between its pixels (item 48). Each depth/stencil
-  // format the corpus keeps names the renderbuffer's own storage, the framebuffer
-  // point it attaches at, and which halves it holds: a colour format answers null
-  // and is a sampled texture as before. `depth24plus-stencil8` is the one format
-  // holding both, kept for the shape rather than for a preset that names it.
-  const depthStencilOf = (format: string) => {
-    if (format === 'depth24plus') return { internal: gl.DEPTH_COMPONENT24, point: gl.DEPTH_ATTACHMENT, depth: true, stencil: false };
-    if (format === 'stencil8') return { internal: gl.STENCIL_INDEX8, point: gl.STENCIL_ATTACHMENT, depth: false, stencil: true };
-    if (format === 'depth24plus-stencil8')
-      return { internal: gl.DEPTH24_STENCIL8, point: gl.DEPTH_STENCIL_ATTACHMENT, depth: true, stencil: true };
-    return null;
+  // since nothing here reads one between its pixels (item 48). The rows are
+  // `graph/webgl2-formats.ts`'s, which `refusal` reads too, and a colour format has none.
+  const depthStencilOf = (format: GPUTextureFormat) => {
+    const row = WEBGL2_DEPTHS[format];
+    if (!row) return null;
+    return {
+      internal: gl[row.internal],
+      point: gl[row.point],
+      depth: format.startsWith('depth'),
+      stencil: format.includes('stencil'),
+    };
   };
 
   // The comparison a depth test runs, by the name §8's `compare` gives it: a
@@ -1099,11 +1100,6 @@ export function createWebGL2Backend(
       // one primitive upload it once. A geometry the frame does not declare, or one
       // whose index buffer it names but does not carry, is refused by name.
       const geometryPlans = new Map<number, GL2Geometry>();
-      // How many float components one vertex attribute carries, read off the
-      // format the generator wrote the bytes under. WebGL 2 reads them as floats,
-      // which is every attribute the `quad-grid` primitive carries; a byte or
-      // integer attribute is a later primitive's and wants a row here first.
-      const componentsOfFormat = (format: string) => Number(/x(\d)/.exec(format)?.[1] ?? '1');
       /**
        * Every buffer whose contents came from a resource's `data`, by the
        * resource's index and with the length it was built for, so a program can be
@@ -1163,11 +1159,11 @@ export function createWebGL2Backend(
         const plan: GL2Geometry = {
           buffer: vertexBuffer,
           stride: vertices.stride,
-          attributes: vertices.attributes.map((attribute) => ({
-            location: attribute.location,
-            components: componentsOfFormat(attribute.format),
-            offset: attribute.offset,
-          })),
+          attributes: vertices.attributes.map(({ location, offset, format }) => {
+            const read = webgl2Attribute(format);
+            if (!read) throw new Error(`the geometry ${key} on "${frame.id}" has an attribute in ${format}, which this backend has no read for`);
+            return { location, offset, ...read, type: gl[read.type] };
+          }),
           vertexCount: vertices.count,
           index,
           mode: modeOfTopology(gl, vertices.topology, frame.id, key),
@@ -1465,11 +1461,9 @@ export function createWebGL2Backend(
         // taken; `docs/ROADMAP.md` carries it.
         let depthPlan: PassPlan['depth'] = null;
         if (isRenderPass(pass) && pass.depth) {
-          const record = depthTargets.get(indexOf(pass.depth.resource));
-          if (!record) {
-            const { format } = resourceOf(frame, pass.depth.resource) as TextureResource;
-            throw new Error(`the frame for "${frame.id}" keeps depth as ${format}, which this backend does not`);
-          }
+          // `validate` holds the attachment to a depth or stencil format, and every one of
+          // those has a row in the table the records are built from.
+          const record = depthTargets.get(indexOf(pass.depth.resource)) as DepthRecord;
           if (targets.length === 0) {
             throw new Error(`the frame for "${frame.id}" tests depth while drawing the frame directly, and this backend attaches no depth buffer to the target it presents from`);
           }

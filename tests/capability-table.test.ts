@@ -28,6 +28,7 @@ const EVERY: Record<Capability, true> = {
   occlusion: true,
   msaa: true,
   'float-blend': true,
+  'float-target': true,
   'depth-clamp': true,
   'bgra-storage': true,
   'dual-source-blend': true,

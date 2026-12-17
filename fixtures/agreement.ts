@@ -1,0 +1,243 @@
+/**
+ * Small frames both backends are held to one answer over (item 31 step 4).
+ *
+ * The corpus says a preset lit its buffer and `gates/card.mjs` says two backends drew
+ * one picture. Neither has a frame for what this list holds: each of these is here
+ * because the two backends once drew it differently while `refusal` said nothing. A
+ * frame is sixteen pixels a side and each case names the colour its middle pixel has to
+ * be, so two backends that are wrong together still fail.
+ *
+ * The GLSL is naga's translation of the WGSL beside it, baked by `npm run translate`
+ * and carried by the frame the way a published one carries it, so WebGL 2 draws what
+ * `glslFrameOf` gives a consumer.
+ */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { buffer, pipelineHandle, sampler, texture, uniform, vertices } from '../graph/handles.js';
+import type {
+  BindingSpec,
+  FrameGraph,
+  RenderPipelineSpec,
+  ResourceSpec,
+  TextureResource,
+  UniformValue,
+  WgslFrameGraph,
+} from '../graph/types.js';
+import { uniformBlockOf } from '../wgsl-layout.js';
+
+const SOURCES = path.join(import.meta.dirname, 'source');
+const baked = JSON.parse(readFileSync(path.join(SOURCES, 'glsl', 'agreement.generated.json'), 'utf-8')) as {
+  sources: Record<string, Record<string, string>>;
+};
+const wgslOf = (file: string) => readFileSync(path.join(SOURCES, 'agreement', `${file}.wgsl`), 'utf-8');
+
+/** The side of every frame here, in pixels. */
+export const SIDE = 16;
+
+export interface Agreement {
+  name: string;
+  frame: FrameGraph;
+  /** What each draw in turn is fed. The picture read is the last one's. */
+  feeds: Record<string, UniformValue>[];
+  /** The middle pixel, as bytes. */
+  expect: [number, number, number];
+}
+
+const pipeline = (file: string, vertex: string, fragment: string, over: Partial<RenderPipelineSpec> = {}): RenderPipelineSpec => {
+  const wgsl = wgslOf(file);
+  return {
+    kind: 'render',
+    source: {
+      wgsl: { vertex: wgsl, fragment: wgsl },
+      glsl: { vertex: baked.sources[file]![vertex]!, fragment: baked.sources[file]![fragment]! },
+    },
+    vertex: { document: file, entry: vertex },
+    fragment: { document: file, entry: fragment },
+    bindings: [],
+    ...over,
+  };
+};
+
+const frame = (id: string, parts: Pick<WgslFrameGraph, 'resources' | 'pipelines' | 'passes'> & { present?: FrameGraph['present'] }): FrameGraph => ({
+  id,
+  authored: 'wgsl',
+  translated: true,
+  modules: [],
+  ...parts,
+});
+
+const COVER = [{ vertices: 3 }];
+const at = (index: number) => pipelineHandle(index);
+const target = (format: GPUTextureFormat, over: Partial<TextureResource> = {}): TextureResource => ({
+  kind: 'texture',
+  size: { scale: 1 },
+  format,
+  use: ['attachment', 'sample'],
+  ...over,
+});
+/** A row of two pixels with contents of its own. */
+const pair = (...bytes: number[]): TextureResource => ({
+  kind: 'texture',
+  size: { width: 2, height: 1 },
+  format: 'rgba8unorm',
+  use: ['sample'],
+  data: new Uint8Array(bytes),
+});
+const binds = (binding: number, resource: BindingSpec['resource']): BindingSpec => ({
+  group: 0,
+  binding,
+  resource,
+  visibility: ['fragment'],
+});
+
+/** One pass writing `format`, and a second that reads what it left. */
+const through = (format: GPUTextureFormat): Agreement => ({
+  name: `${format} keeps what is written to it`,
+  frame: frame(`agree-${format}`, {
+    resources: [target(format)],
+    pipelines: [
+      pipeline('float-target', 'cover', 'write', { targets: [{ format }] }),
+      pipeline('float-target', 'cover', 'read', { bindings: [{ ...binds(0, texture(0)), reads: 'sample' }] }),
+    ],
+    passes: [
+      { pipeline: at(0), draws: COVER, colour: [{ resource: texture(0), clear: [0, 0, 0, 0] }] },
+      { pipeline: at(1), draws: COVER },
+    ],
+  }),
+  feeds: [{}],
+  expect: [128, 128, 64],
+});
+
+/** One draw fed from the block `fed.wgsl` declares. */
+const fed = (name: string, entry: string, feed: Record<string, UniformValue>, expect: Agreement['expect']): Agreement => ({
+  name,
+  frame: frame(`agree-${entry}`, {
+    resources: [{ kind: 'uniform', block: uniformBlockOf(wgslOf('fed')) }],
+    pipelines: [pipeline('fed', 'cover', entry, { bindings: [binds(0, uniform(0))] })],
+    passes: [{ pipeline: at(0), draws: COVER }],
+  }),
+  feeds: [feed],
+  expect,
+});
+
+/** Two triangles that cover the frame, the near one green and the far one red, drawn far
+ * one last, so only a depth test that works leaves green. */
+const stacked = (format: GPUTextureFormat): Agreement => {
+  const corners = [
+    [-1, -1],
+    [3, -1],
+    [-1, 3],
+  ];
+  const STRIDE = 16;
+  const data = new Uint8Array(6 * STRIDE);
+  const view = new DataView(data.buffer);
+  [0.25, 0.75].forEach((depth, which) =>
+    corners.forEach(([x, y], corner) => {
+      const base = (which * 3 + corner) * STRIDE;
+      view.setFloat32(base, x!, true);
+      view.setFloat32(base + 4, y!, true);
+      view.setFloat32(base + 8, depth, true);
+      data.set(which === 0 ? [0, 255, 0, 255] : [255, 0, 0, 255], base + 12);
+    })
+  );
+  const resources: ResourceSpec[] = [
+    {
+      kind: 'vertices',
+      stride: STRIDE,
+      attributes: [
+        { location: 0, offset: 0, format: 'float32x3' },
+        { location: 1, offset: 12, format: 'unorm8x4' },
+      ],
+      topology: 'triangle-list',
+      count: 6,
+      data,
+    },
+    target('rgba8unorm'),
+    { kind: 'texture', size: { scale: 1 }, format, use: ['attachment'] },
+  ];
+  return {
+    name: `${format} tests depth, over bytes read as a colour`,
+    frame: frame(`agree-${format}`, {
+      resources,
+      pipelines: [
+        pipeline('corners', 'place', 'shade', {
+          geometry: vertices(0),
+          targets: [{ format: 'rgba8unorm' }],
+          depth: { format, compare: 'less', write: true },
+        }),
+      ],
+      passes: [
+        {
+          pipeline: at(0),
+          draws: [{ instances: 1 }],
+          colour: [{ resource: texture(1), clear: [0, 0, 1, 1] }],
+          depth: { resource: texture(2), clear: 1 },
+        },
+      ],
+      present: texture(1),
+    }),
+    feeds: [{}],
+    expect: [0, 255, 0],
+  };
+};
+
+export const AGREEMENTS: Agreement[] = [
+  through('rgba16float'),
+  through('rgba32float'),
+  {
+    name: 'an sRGB picture is shown as it was stored',
+    frame: frame('agree-srgb', {
+      resources: [target('rgba8unorm-srgb')],
+      pipelines: [pipeline('flat', 'cover', 'shade', { targets: [{ format: 'rgba8unorm-srgb' }] })],
+      passes: [{ pipeline: at(0), draws: COVER, colour: [{ resource: texture(0), clear: [0, 0, 0, 1] }] }],
+      present: texture(0),
+    }),
+    feeds: [{}],
+    expect: [188, 137, 0],
+  },
+  {
+    // Neither texture binding says `reads`, so how it is read comes off the texture.
+    name: 'two textures are read, each through its own sampler',
+    frame: frame('agree-reads', {
+      resources: [
+        pair(0, 0, 0, 255, 255, 0, 0, 255),
+        pair(0, 255, 64, 255, 0, 0, 0, 255),
+        { kind: 'sampler', filter: 'linear', wrap: 'clamp' },
+        { kind: 'sampler', filter: 'nearest', wrap: 'clamp' },
+      ],
+      pipelines: [
+        pipeline('two-reads', 'cover', 'shade', {
+          bindings: [binds(0, texture(0)), binds(1, texture(1)), binds(2, sampler(2)), binds(3, sampler(3))],
+        }),
+      ],
+      passes: [{ pipeline: at(0), draws: COVER }],
+    }),
+    feeds: [{}],
+    expect: [128, 255, 64],
+  },
+  {
+    name: 'a pass that draws the frame directly starts it empty',
+    frame: frame('agree-clear', {
+      resources: [{ kind: 'uniform', block: uniformBlockOf(wgslOf('held-back')) }],
+      pipelines: [pipeline('held-back', 'cover', 'shade', { bindings: [binds(0, uniform(0))] })],
+      passes: [{ pipeline: at(0), draws: COVER }],
+    }),
+    feeds: [{ u_on: 1 }, { u_on: 0 }],
+    expect: [0, 0, 0],
+  },
+  {
+    name: 'a timed pass draws where nothing can time it',
+    frame: frame('agree-timed', {
+      resources: [{ kind: 'buffer', bytes: 16, access: 'read' }],
+      pipelines: [pipeline('flat', 'cover', 'shade')],
+      passes: [{ pipeline: at(0), draws: COVER, timed: buffer(0) }],
+    }),
+    feeds: [{}],
+    expect: [128, 64, 0],
+  },
+  fed('two uniforms whose names differ by a number', 'names', { u_light: 0.25, u_light_2: 1 }, [64, 255, 0]),
+  fed('whole numbers reach the shader as whole numbers', 'whole', { u_count: -3, u_mask: 5, u_cell: [2, 4] }, [51, 128, 204]),
+  fed('nine numbers fill a three by three matrix', 'turned', { u_turn: [0, 0, 0, 0.25, 0.5, 0.75, 0, 0, 0] }, [64, 128, 191]),
+  stacked('depth16unorm'),
+  stacked('depth32float'),
+];

@@ -104,7 +104,7 @@ One rule holds the design together: **no backend grows a method the other has to
 from.** If WebGL 2 cannot do a thing, a graph that needs it is refused by name before a driver
 is reached. Nothing is accepted and then failed halfway through a frame.
 
-The thirteen capabilities:
+The fourteen capabilities:
 
 | capability | WebGPU | WebGL 2 | why |
 | --- | --- | --- | --- |
@@ -115,8 +115,9 @@ The thirteen capabilities:
 | `indirect` | core | **no** | draw counts read out of a buffer |
 | `timestamp` | optional | **no** | |
 | `occlusion` | core | **no** | |
-| `msaa` | optional | **yes** | multisample renderbuffer, resolved with a blit; the depth beside it keeps the same count |
-| `float-blend` | optional | via `EXT_float_blend` | |
+| `msaa` | core | **yes** | multisample renderbuffer, resolved with a blit; the depth beside it keeps the same count |
+| `float-blend` | optional | via `EXT_float_blend` | a blend into a 32-bit float target |
+| `float-target` | core | via `EXT_color_buffer_float` | a pass drawing into 16 or 32-bit floats |
 | `depth-clamp` | optional | **no** | |
 | `bgra-storage` | optional | **no** | |
 | `dual-source-blend` | optional | **no** | the `src1` factors blend against a second fragment output, which ES 3.00 has none of |
@@ -134,6 +135,18 @@ WebGPU guarantees, and a device reporting fewer refuses it by name before a fram
 A pass whose attachments disagree on the count is refused by `validate()` on either backend, which
 is a rule about the description rather than a device answer: a framebuffer whose attachments
 disagree is incomplete everywhere.
+
+**Some things WebGL 2 has no place for on any device**, and `refusal` names those too, with the
+resource or the pipeline that asks:
+
+- A texture in an integer or signed normalised format, or in a compressed one. Every depth and
+  stencil format draws, and so do the float ones and the unsigned normalised ones of 8 and 10 bits.
+- Contents for a `bgra8unorm` texture, whose bytes it would read in the other order.
+- A shader reading a depth texture.
+- A depth test on a pass that draws the frame itself. Give the pass a `colour` texture and
+  `present` it.
+- Several samples a pixel in a pass that writes several colours.
+- A vertex attribute in `unorm8x4-bgra`. Every other vertex format is read.
 
 **An ordinary blend is on neither row and needs no capability.** A pipeline whose `targets` name
 a blend draws it on both backends — WebGL 2 applies it through `blendFuncSeparate`,

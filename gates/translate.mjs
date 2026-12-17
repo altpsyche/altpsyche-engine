@@ -358,10 +358,38 @@ export async function translateCorpus() {
   return artifact;
 }
 
+/** Where the sources `gates/agree.mjs` draws live, and where their bake goes. */
+const AGREEMENT = join(SOURCE, 'agreement');
+const AGREEMENT_ARTIFACT = join(BAKED, 'agreement.generated.json');
+
+/** Bakes the small frames the two backends are held to one answer over (item 31 step
+ * 4), keyed by file and then by entry. Every stage of them is one WebGL 2 can run, so a
+ * stage that will not translate is a broken source and stops the build. */
+export function translateAgreement() {
+  const out = mkdtempSync(join(tmpdir(), 'translate-'));
+  /** @type {Record<string, Record<string, string>>} */
+  const sources = {};
+  for (const file of readdirSync(AGREEMENT).filter((f) => f.endsWith('.wgsl')).sort()) {
+    /** @type {Record<string, string>} */
+    const entries = {};
+    for (const { stage, name } of entryPoints(readFileSync(join(AGREEMENT, file), 'utf8'))) {
+      const written = join(out, `${name}.${EXT[stage]}`);
+      const result = naga(WEBGL2_PROFILE, name, join(AGREEMENT, file), written);
+      if (!result.ok) throw new Error(`agreement/${file} ${stage}:${name} will not translate: ${result.message}`);
+      entries[name] = readFileSync(written, 'utf8');
+    }
+    sources[file.replace(/\.wgsl$/, '')] = entries;
+  }
+  const artifact = { generatedBy: 'gates/translate.mjs', translator: TRANSLATOR, profile: WEBGL2_PROFILE, sources };
+  writeFileSync(AGREEMENT_ARTIFACT, JSON.stringify(artifact, null, 2) + '\n');
+  console.log(`${Object.keys(sources).length} agreement sources written to fixtures/source/glsl/agreement.generated.json`);
+}
+
 // Run when invoked directly, not when imported by a test for its pure helpers.
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
     await translateCorpus();
+    translateAgreement();
   } catch (e) {
     if (/** @type {any} */ (e).code === 'ENOENT') {
       console.error('\nno `naga` on PATH — install with: cargo install naga-cli --version 30.0.1');

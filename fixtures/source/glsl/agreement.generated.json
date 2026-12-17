@@ -1,0 +1,34 @@
+{
+  "generatedBy": "gates/translate.mjs",
+  "translator": "naga-cli 30.0.1",
+  "profile": "es300",
+  "sources": {
+    "corners": {
+      "place": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\nstruct Out {\n    vec4 at;\n    vec4 shade;\n};\nlayout(location = 0) in vec3 _p2vs_location0;\nlayout(location = 1) in vec4 _p2vs_location1;\nsmooth out vec4 _vs2fs_location0;\n\nvoid main() {\n    vec3 at = _p2vs_location0;\n    vec4 shade = _p2vs_location1;\n    Out out_ = Out(vec4(0.0), vec4(0.0));\n    out_.at = vec4(at, 1.0);\n    out_.shade = shade;\n    Out _e7 = out_;\n    gl_Position = _e7.at;\n    _vs2fs_location0 = _e7.shade;\n    gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);\n    return;\n}\n\n",
+      "shade": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\nstruct Out {\n    vec4 at;\n    vec4 shade;\n};\nsmooth in vec4 _vs2fs_location0;\nlayout(location = 0) out vec4 _fs2p_location0;\n\nvoid main() {\n    Out seen = Out(gl_FragCoord, _vs2fs_location0);\n    _fs2p_location0 = seen.shade;\n    return;\n}\n\n"
+    },
+    "fed": {
+      "cover": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\nstruct Fed {\n    float u_light;\n    float u_light_2_;\n    int u_count;\n    uint u_mask;\n    ivec2 u_cell;\n    mat3x3 u_turn;\n};\n\nvoid main() {\n    uint which = uint(gl_VertexID);\n    float x = float(((int((which & 1u)) * 4) - 1));\n    float y = float(((int((which >> 1u)) * 4) - 1));\n    gl_Position = vec4(x, y, 0.5, 1.0);\n    gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);\n    return;\n}\n\n",
+      "names": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\nstruct Fed {\n    float u_light;\n    float u_light_2_;\n    int u_count;\n    uint u_mask;\n    ivec2 u_cell;\n    mat3x3 u_turn;\n};\nlayout(std140) uniform Fed_block_0Fragment { Fed _group_0_binding_0_fs; };\n\nlayout(location = 0) out vec4 _fs2p_location0;\n\nvoid main() {\n    float _e2 = _group_0_binding_0_fs.u_light;\n    float _e5 = _group_0_binding_0_fs.u_light_2_;\n    _fs2p_location0 = vec4(_e2, _e5, 0.0, 1.0);\n    return;\n}\n\n",
+      "whole": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\nstruct Fed {\n    float u_light;\n    float u_light_2_;\n    int u_count;\n    uint u_mask;\n    ivec2 u_cell;\n    mat3x3 u_turn;\n};\nlayout(std140) uniform Fed_block_0Fragment { Fed _group_0_binding_0_fs; };\n\nlayout(location = 0) out vec4 _fs2p_location0;\n\nvoid main() {\n    int _e2 = _group_0_binding_0_fs.u_count;\n    uint _e10 = _group_0_binding_0_fs.u_mask;\n    int _e17 = _group_0_binding_0_fs.u_cell.x;\n    int _e21 = _group_0_binding_0_fs.u_cell.y;\n    _fs2p_location0 = vec4((float((_e2 + 5)) / 10.0), (float(_e10) / 10.0), (float((_e17 * _e21)) / 10.0), 1.0);\n    return;\n}\n\n",
+      "turned": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\nstruct Fed {\n    float u_light;\n    float u_light_2_;\n    int u_count;\n    uint u_mask;\n    ivec2 u_cell;\n    mat3x3 u_turn;\n};\nlayout(std140) uniform Fed_block_0Fragment { Fed _group_0_binding_0_fs; };\n\nlayout(location = 0) out vec4 _fs2p_location0;\n\nvoid main() {\n    mat3x3 _e2 = _group_0_binding_0_fs.u_turn;\n    _fs2p_location0 = vec4((_e2 * vec3(0.0, 1.0, 0.0)), 1.0);\n    return;\n}\n\n"
+    },
+    "flat": {
+      "cover": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\n\nvoid main() {\n    uint which = uint(gl_VertexID);\n    float x = float(((int((which & 1u)) * 4) - 1));\n    float y = float(((int((which >> 1u)) * 4) - 1));\n    gl_Position = vec4(x, y, 0.5, 1.0);\n    gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);\n    return;\n}\n\n",
+      "shade": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\nlayout(location = 0) out vec4 _fs2p_location0;\n\nvoid main() {\n    _fs2p_location0 = vec4(0.5, 0.25, 0.0, 1.0);\n    return;\n}\n\n"
+    },
+    "float-target": {
+      "cover": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\n\nvoid main() {\n    uint which = uint(gl_VertexID);\n    float x = float(((int((which & 1u)) * 4) - 1));\n    float y = float(((int((which >> 1u)) * 4) - 1));\n    gl_Position = vec4(x, y, 0.5, 1.0);\n    gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);\n    return;\n}\n\n",
+      "write": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\nlayout(location = 0) out vec4 _fs2p_location0;\n\nvoid main() {\n    _fs2p_location0 = vec4(2.0, -0.5, 0.25, 1.0);\n    return;\n}\n\n",
+      "read": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\nuniform highp sampler2D _group_0_binding_0_fs;\n\nlayout(location = 0) out vec4 _fs2p_location0;\n\nvoid main() {\n    vec4 at = gl_FragCoord;\n    vec4 kept = texelFetch(_group_0_binding_0_fs, ivec2(at.xy), 0);\n    _fs2p_location0 = vec4((kept.x / 4.0), -(kept.y), kept.z, 1.0);\n    return;\n}\n\n"
+    },
+    "held-back": {
+      "cover": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\nstruct Fed {\n    float u_on;\n};\n\nvoid main() {\n    uint which = uint(gl_VertexID);\n    float x = float(((int((which & 1u)) * 4) - 1));\n    float y = float(((int((which >> 1u)) * 4) - 1));\n    gl_Position = vec4(x, y, 0.5, 1.0);\n    gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);\n    return;\n}\n\n",
+      "shade": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\nstruct Fed {\n    float u_on;\n};\nlayout(std140) uniform Fed_block_0Fragment { Fed _group_0_binding_0_fs; };\n\nlayout(location = 0) out vec4 _fs2p_location0;\n\nvoid main() {\n    float _e2 = _group_0_binding_0_fs.u_on;\n    if ((_e2 < 0.5)) {\n        discard;\n    }\n    _fs2p_location0 = vec4(1.0, 0.5, 0.25, 1.0);\n    return;\n}\n\n"
+    },
+    "two-reads": {
+      "cover": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\n\nvoid main() {\n    uint which = uint(gl_VertexID);\n    float x = float(((int((which & 1u)) * 4) - 1));\n    float y = float(((int((which >> 1u)) * 4) - 1));\n    gl_Position = vec4(x, y, 0.5, 1.0);\n    gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);\n    return;\n}\n\n",
+      "shade": "#version 300 es\n\nprecision highp float;\nprecision highp int;\n\nuniform highp sampler2D _group_0_binding_0_fs;\n\nuniform highp sampler2D _group_0_binding_1_fs;\n\nlayout(location = 0) out vec4 _fs2p_location0;\n\nvoid main() {\n    vec4 a = texture(_group_0_binding_0_fs, vec2(vec2(0.5, 0.5)));\n    vec4 b = texture(_group_0_binding_1_fs, vec2(vec2(0.45, 0.5)));\n    _fs2p_location0 = vec4(a.x, b.y, b.z, 1.0);\n    return;\n}\n\n"
+    }
+  }
+}

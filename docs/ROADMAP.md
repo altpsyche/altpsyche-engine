@@ -4663,6 +4663,12 @@ before a driver is reached. This item makes that true.
 3. **What one backend cannot hold is refused by name.** `refusal` learns the texture and vertex formats WebGL 2 draws,
    and a depth test on the frame itself. The measurement: a test each, and the table in `docs/GUIDE-backends.md`
    corrected with them.
+   **Landed on 2026-12-17.** `graph/webgl2-formats.ts` is one table of what WebGL 2 holds, read by `refusal` and by the
+   backend, and `refusal` names seven things no WebGL 2 device has a place for. **Two were drawn rather than refused**:
+   `depth16unorm` and `depth32float` threw in the build and have a renderbuffer each, and a vertex attribute in bytes
+   was read as floats. A capability came with it, `float-target`, because drawing into a float texture is an extension
+   on WebGL 2. `node gates/agree.mjs` is new and draws 11 small frames on both backends: 9 of 22 readings were right
+   before this step and 11 are after it. Step 4 is the rest.
 4. **What both can do, both do.** A float target WebGL 2 supports is made in its own format, each texture is read
    through its own sampler, the frame is cleared alike, `timed` without the feature leaves its buffer alone, a binding
    that leaves out `reads` is worked out by one function in `graph/`, a name keeps its number unless the source was

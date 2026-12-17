@@ -196,6 +196,7 @@ const WEBGPU_CORE: readonly Capability[] = [
   'indirect',
   'occlusion',
   'msaa',
+  'float-target',
   // One `GPUBlendState` per entry of `targets`, which the core specification
   // carries and every WebGPU device therefore has (item 11). WebGL 2 has one blend
   // state for every draw buffer at once — `blendFunci` is a GL 4.0 call ES 3.0 does
@@ -249,10 +250,12 @@ export function webgpuCapabilities(features: Iterable<string>): ReadonlySet<Capa
 const WEBGL2_CORE: readonly Capability[] = ['msaa', 'storage-buffer'];
 
 /** The optional WebGL 2 capabilities and the extension name that grants each. The
- * list is short because WebGL 2 has none of §10's other headline capabilities — no
- * compute, storage texture, indirect, timestamp or occlusion — and `float-blend`
- * is the one on this list an extension can turn on. */
-const WEBGL2_OPTIONAL: readonly [Capability, string][] = [['float-blend', 'EXT_float_blend']];
+ * list is short because WebGL 2 has none of §10's other headline capabilities: no
+ * compute, storage texture, indirect, timestamp or occlusion. */
+const WEBGL2_OPTIONAL: readonly [Capability, string][] = [
+  ['float-blend', 'EXT_float_blend'],
+  ['float-target', 'EXT_color_buffer_float'],
+];
 
 /**
  * The §10 capabilities a WebGL 2 context has, read from the extensions it lists.

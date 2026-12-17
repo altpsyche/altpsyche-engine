@@ -382,13 +382,13 @@ functions turn what a device reported into the capability set both readings take
 `transientBytes` is what the frame's own scratch targets allocate; uploaded bytes are
 `Arena.traffic()`'s to report.
 
-`Capability` is thirteen names: `compute`, `storage-buffer`, `storage-buffer-readwrite`,
-`storage-texture`, `indirect`, `timestamp`, `occlusion`, `msaa`, `float-blend`, `depth-clamp`,
+`Capability` is fourteen names: `compute`, `storage-buffer`, `storage-buffer-readwrite`,
+`storage-texture`, `indirect`, `timestamp`, `occlusion`, `msaa`, `float-blend`, `float-target`, `depth-clamp`,
 `bgra-storage`, `dual-source-blend`, `per-target-blend`. A graph shows which it needs; a
 device reports which it has. See [GUIDE-backends.md](GUIDE-backends.md), which shows all of this
 in use.
 
-**Ten of them are read off the graph**, so a caller cannot forget to ask. `requires` is for the
+**Eleven of them are read off the graph**, so a caller cannot forget to ask. `requires` is for the
 other three: `depth-clamp`, which no field shows, `storage-buffer`, which every device has, and
 `timestamp`, since a pass naming `timed` may draw untimed.
 
@@ -401,6 +401,7 @@ other three: `depth-clamp`, which no field shows, `storage-buffer`, which every 
 | `occlusion` | a pass naming `visible` |
 | `msaa` | `samples` on a texture or a pipeline |
 | `float-blend` | a blend into `r32float`, `rg32float` or `rgba32float` |
+| `float-target` | an attachment in a 16 or 32-bit float format, or `rg11b10ufloat` |
 
 The two blend names come from a render pipeline's `targets`:
 
