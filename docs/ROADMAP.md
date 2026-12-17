@@ -4746,7 +4746,8 @@ before a driver is reached. This item makes that true.
    **It changes what a caller sees**, so the release that carries it says: a uniform in a hand-written GLSL block is
    fed by the name the source gives it, so one called `u_time_0` is no longer fed by `u_time`; a WebGL 2 pass that
    draws the frame itself starts it black; a frame that swaps is refused on WebGL 2; and `BindingSpec` has a new
-   optional `sampler`.
+   optional `sampler`. The refusal of a swap never shipped, since item 25 drew it the same day. The rest is under
+   "Unreleased" in the changelog.
 
 ### Done when
 

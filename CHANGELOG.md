@@ -9,6 +9,70 @@ carries fixes. A caret range on a `0.x` version tracks the last number alone, so
 `^0.3.0` will not pick up a later `0.4.0`: a consumer moves to a feature release by
 asking for it.
 
+## Unreleased
+
+**A feature release when it goes: a buffer the card wrote can be read back, two buffers or two textures
+trade places on every backend that can hold them, and the two backends draw the same picture in places
+they did not.** The door gains `bufferNamed` and the `BufferReading` type, and no name moves, so no
+import line changes.
+
+### What you may have to change
+
+- **More is refused before anything is drawn.** `refusal` and `resolve` now read what a graph needs off
+  the graph, so one that only computes is refused on WebGL 2 by name where it threw later. Hand them the
+  whole graph: a call that leaves out `passes` is answered without them.
+- **WebGL 2 refuses a pass that keeps what nothing in the frame wrote**, a colour or a depth with no
+  `clear` that no earlier pass of the frame filled, as WebGPU already did. Use a pair in `swap` to read
+  the last frame.
+- **A pass that draws the frame itself starts it black on WebGL 2**, as on WebGPU. It used to keep the
+  last frame, so a pass covering part of the canvas showed it through the rest.
+- **A uniform in a GLSL block you wrote is fed by the name the source gives it.** WebGL 2 dropped a
+  trailing number, so `u_time` also fed `u_time_0`. It does not now.
+- **A whole-number uniform on WebGPU arrives as a whole number.** It arrived as a float's bits, so undo
+  any workaround in your shader. Nine numbers fill a `mat3x3`, and twelve padded by hand still do.
+- **A pair in `swap` that could not work is refused**: a resource paired with itself or in two pairs, and
+  two depth textures. The field's type is now a pair of textures or a pair of buffers, so code that reads
+  it may have to say which.
+- **`Capability` has a fourteenth name, `float-target`**, for a pass drawing into a float texture. WebGPU
+  always has it and WebGL 2 has it where `EXT_color_buffer_float` is. A `switch` over every name needs a
+  case.
+
+### Added: `readBuffer`, on a surface and on a renderer
+
+A pass could write the times it took, a count of samples or anything a compute stage worked out, and no
+caller could see it. `surface.readBuffer(buffer)` and `renderer.readBuffer(graph, buffer)` give back the
+bytes and the number of the frame that left them. It draws nothing and does not stop the loop. Both
+backends answer. `bufferNamed(graph, 'tally')` finds the handle in a graph `declaredFrame` made.
+
+### Added: a pair of textures trades places on WebGL 2, and a pair of buffers on WebGPU
+
+A pair on WebGL 2 stood still, so a field that grows out of its last state drew its first step for ever.
+It moves now. **`swap` also takes two buffers**, for particles, a running sum or a sort: an entry of
+`pairs` with `bytes` in place of `size`. WebGL 2 has no shader that writes a buffer and refuses that one
+by name. Each half takes `aliases`, which is how a later pass of the same frame reads what was just
+written.
+
+### Added: `BindingSpec.sampler`
+
+It says which sampler a texture is read through, for a GLSL frame written by hand. A translated frame has
+it filled in.
+
+### Fixed
+
+- **WebGL 2 keeps a texture in the format it declares.** Every one was eight bits a channel, so a value
+  outside 0 to 1 was lost between passes.
+- **WebGL 2 reads each texture through its own sampler**, where the first sampler served them all, and a
+  translated frame reading two textures read one of them twice.
+- **WebGL 2 shows an sRGB picture at its own brightness.** It came out dark.
+- **WebGL 2 draws into `depth16unorm` and `depth32float`**, and reads a vertex attribute in bytes or
+  shorts as what it is.
+- **WebGL 2 draws a frame with a timed pass**, untimed, where it threw.
+- **On WebGL 2 a frame that blends, or clips, no longer changes the next one.** Its blend was left on, and
+  a clear after a clipped pass emptied only that pass's rectangle.
+- **WebGPU takes contents in any format it can hold**, where only those of four bytes a pixel arrived, and
+  draws a ladder of smaller copies over any format that can be drawn into and filtered.
+- **A pass drawing over a picture the pass before it averaged is no longer refused.**
+
 ## 0.9.0
 
 **A feature release: a frame the card refuses is told to you, a caller that only reads pixels can say
