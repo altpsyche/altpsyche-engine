@@ -11,12 +11,12 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 25 to 27 and 30 to 37, planned and not worked.** Items 28 and 29 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 25 to 27 and 31 to 37, planned and not worked.** Items 28 to 30 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
-1. **Defects**: item 30's step 4, with 28 and 29 landed. Each draws something wrong or fails without saying so. They change no name on the
-   door, so they could ship as a fix release, which is Siva's call.
+1. **Defects**: landed, as items 28, 29 and 30. Item 30 adds an option and two refusals, so what is released next is a
+   minor, and when is Siva's call.
 2. **Making `refusal` true**: item 31. The items after it add refusals to the same place.
 3. **Features**: item 27, then 25, then 26, then the decision in 37.
 4. **Reach**: items 32, 33 and 34. Step 1 of item 34 corrects the README and may go at any time.
@@ -4575,7 +4575,7 @@ caller gets none.
 
 ## Item 30 — the WebGPU path assumes the frame's size and format, and the clock counts time nobody saw
 
-**Opened on 2026-12-17. Steps 1 to 3 landed the same day, and step 4 is not worked.** Four defects of one size, read off the source, the first also on the
+**Opened on 2026-12-17. All four steps landed the same day.** Four defects of one size, read off the source, the first also on the
 recording double.
 
 - **A presented pair copies from a texture that cannot be copied.** Only the half `present` names is made with
@@ -4609,10 +4609,16 @@ recording double.
    without asking, and its read may be refused now until it says so.
 4. **A long gap moves the clock by one frame's worth.** The most a gap may add is settled in the step and written
    where it is decided. The measurement: a node test with a gap of a minute.
+   **Landed on 2026-12-17.** A minute away moved the clock by 60 seconds and moves it by 0.25, which is the most one
+   frame may add. A page drawing under four frames a second runs slower than the wall for it.
 
 ### Done when
 
-- Each of the four has a test that was red before its change.
+- Each of the four has a test that was red before its change. **Verified on 2026-12-17**: each step's commit names its
+  own, and steps 1 and 3 have a browser reading beside them.
+
+**It is not a fix release**, which the order at the top allowed for. A `present` of a fixed size is refused, a run that
+only reads pixels over WebGPU says so, and `RendererOptions` gains a field.
 
 ## Item 31 — the two backends draw different pictures and `refusal` does not say so
 

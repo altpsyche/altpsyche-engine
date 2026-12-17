@@ -181,6 +181,19 @@ export function resolveDensity(dpr: [number, number] | undefined, offered: numbe
   return Math.min(Math.max(offered, dpr[0]), dpr[1]);
 }
 
+/** The most one frame moves the clock, in milliseconds (item 30).
+ *
+ * A browser stops asking for frames in a hidden tab and on a sleeping machine, and the
+ * first one back carries the whole time away. Nobody saw that time pass, so it counts as
+ * one slow frame and a page left for a minute carries on from where it was.
+ *
+ * A quarter of a second is past any frame a page is usable at and short enough that coming
+ * back is not seen as a jump. **What it costs**: a page drawing under four frames a second
+ * runs slower than the clock on the wall. **To reverse**: add the whole of `delta`.
+ * **What would change the answer**: a picture that has to keep wall time, which can do so
+ * today by calling `seek` when the page is shown again. */
+const LONGEST_FRAME = 250;
+
 export async function createSurface(
   canvas: HTMLCanvasElement,
   graph: FrameGraph,
@@ -254,8 +267,8 @@ export async function createSurface(
   let lost = false;
 
   // The clock only advances while the surface is running, so a shader that was
-  // paused comes back where it stopped rather than jumping forward by however
-  // long the reader was on another tab.
+  // paused comes back where it stopped. A surface left running in a hidden tab is
+  // not paused and is asked for no frames, which is `LONGEST_FRAME`'s to answer.
   let elapsed = 0;
   let last = 0;
   const interval = options.targetFPS ? 1000 / options.targetFPS : 0;
@@ -283,9 +296,10 @@ export async function createSurface(
     if (last === 0) last = now;
     const delta = now - last;
     last = now;
-    elapsed += delta / 1000;
+    elapsed += Math.min(delta, LONGEST_FRAME) / 1000;
 
-    // A frame is skipped rather than delayed, because sleeping until the next
+    // What is due is read off the real gap and not the held one, so a surface at a low
+    // rate draws on the first frame back rather than leaving an old picture up. A frame is skipped rather than delayed, because sleeping until the next
     // one due would hold the thread and a skipped frame costs nothing.
     if (interval) {
       due += delta;

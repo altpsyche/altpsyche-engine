@@ -183,7 +183,7 @@ describe('the clock', () => {
     // mounted, so this is what a real loop sees.
     surface.start();
     frame(100);
-    frame(1100);
+    frame(300);
     surface.stop();
 
     // A reader spends ten seconds on another tab, and the clock does not spend
@@ -192,8 +192,39 @@ describe('the clock', () => {
     frame(11000);
 
     const times = gpu.calls('writeBuffer').map((entry) => (entry.data as Float32Array)[0]!);
-    expect(times[1]).toBeCloseTo(1, 5);
-    expect(times[2]).toBeCloseTo(1, 5);
+    expect(times[1]).toBeCloseTo(0.2, 5);
+    expect(times[2]).toBeCloseTo(0.2, 5);
+  });
+
+  it('takes a gap of a minute as one slow frame, since the browser stopped asking and nobody saw it', async () => {
+    const { surface } = await surfaceOver();
+    surface.start();
+    frame(100);
+    frame(116);
+    expect(surface.elapsed).toBeCloseTo(0.016, 5);
+    frame(60116);
+    expect(surface.elapsed).toBeCloseTo(0.266, 5);
+    // And the frame after it is counted from there rather than making the gap up.
+    frame(60132);
+    expect(surface.elapsed).toBeCloseTo(0.282, 5);
+  });
+
+  it('counts a slow frame whole up to a quarter of a second', async () => {
+    const { surface } = await surfaceOver();
+    surface.start();
+    frame(100);
+    frame(350);
+    expect(surface.elapsed).toBeCloseTo(0.25, 5);
+    frame(601);
+    expect(surface.elapsed).toBeCloseTo(0.5, 5);
+  });
+
+  it('draws straight after a gap at a low rate, since what is due is read off the real time', async () => {
+    const { gpu, surface } = await surfaceOver({ targetFPS: 1 });
+    surface.start();
+    frame(100);
+    frame(60100);
+    expect(gpu.calls('executeBundles')).toHaveLength(1);
   });
 });
 
@@ -214,9 +245,9 @@ describe('moving the clock', () => {
     const { gpu, surface } = await surfaceOver();
     surface.start();
     frame(100);
-    frame(1100);
+    frame(300);
     surface.seek(5);
-    frame(1116);
+    frame(316);
 
     // The seek draws nothing of its own while running; the next tick adds its
     // 16 ms to the time sought rather than to the time the clock had reached.
@@ -231,8 +262,8 @@ describe('moving the clock', () => {
     expect(surface.elapsed).toBe(-2);
     surface.start();
     frame(100);
-    frame(600);
-    expect(surface.elapsed).toBeCloseTo(-1.5, 5);
+    frame(300);
+    expect(surface.elapsed).toBeCloseTo(-1.8, 5);
   });
 
   it('refuses a time that is not finite and leaves the clock where it was', async () => {

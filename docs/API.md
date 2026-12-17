@@ -129,6 +129,8 @@ given one context gives the same one back.
 
 **`Surface.seek(seconds)` moves the clock, and `Surface.elapsed` reads it.** The clock is the value
 `uniforms` is handed each frame; it advances only while the surface runs, and `stop()` holds it.
+One frame moves it by a quarter of a second at most, so a page left in a hidden tab, where a browser
+asks for no frames, carries on from where it was rather than jumping by the time away.
 Seeking a stopped surface draws one frame at the new time straight away, so a paused picture
 scrubbed along a timeline shows each time it is moved to. Seeking a running one draws nothing of its
 own, and the next tick carries on from the time sought. A time that is not finite throws a
