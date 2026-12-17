@@ -11,6 +11,7 @@ import { isRenderPass, resourceOf, uniformResourceOf } from '../graph/types.js';
 import type { VertexHandle } from '../graph/handles.js';
 import { indexOf } from '../graph/handles.js';
 import type { Turns } from '../graph/turns.js';
+import { fedTextures } from '../graph/fed.js';
 import { bufferPurposes } from '../graph/purposes.js';
 import type { BufferPurposes } from '../graph/purposes.js';
 import { followsFrame, sizeAt } from '../graph/refs.js';
@@ -18,6 +19,7 @@ import { bytesPerPixel } from '../graph/cost.js';
 import { blockWords, writeUniform } from '../graph/uniforms.js';
 import { reflect } from '../toy/reflect.js';
 import type { Arena, Handle } from '../resource/arena.js';
+import type { Refillable } from '../resource/refill.js';
 import type { DrawnGeometry } from '../submit/plan.js';
 import type { FillLadder } from './webgpu-ladder.js';
 import { levelsOf } from './webgpu-ladder.js';
@@ -201,12 +203,9 @@ export interface FrameBuffers {
    * the key is written and has to be refused by name rather than written
    * past the end of.
    *
-   * **Textures are deliberately not in here.** Their bytes stay part of
-   * what identifies a program until something measures that they need not
-   * be — item 18's measurement is of geometry, and a rule this file grows
-   * on a guess is the thing that comment is trying not to be.
+   * `frameTextures` adds the textures a frame only samples to the same map.
    */
-  refillable: Map<number, { buffer: GPUBuffer; bytes: number; last?: Uint8Array<ArrayBuffer> }>;
+  refillable: Refillable;
 }
 
 /** The sets a pass's queries are answered into, each by the buffer it resolves to. */
@@ -230,9 +229,10 @@ export function frameBuffers(held: Holdings, frame: FrameGraph): FrameBuffers & 
 
 /** Writes a buffer's first contents, and keeps it as one a later frame may write again. */
 function fill({ device, arena }: Holdings, { refillable }: FrameBuffers, index: number, buffer: GPUBuffer, data: Uint8Array<ArrayBuffer>): void {
-  device.queue.writeBuffer(buffer, 0, data);
+  const write = (bytes: Uint8Array<ArrayBuffer>) => device.queue.writeBuffer(buffer, 0, bytes);
+  write(data);
   arena.wrote(data.byteLength);
-  refillable.set(index, { buffer, bytes: data.byteLength, last: data });
+  refillable.set(index, { bytes: data.byteLength, last: data, write });
 }
 
 /** Every buffer of geometry the description names, filled once from the bytes
@@ -391,7 +391,8 @@ export interface FrameTextures {
  * counted a storage texture among the textures a pass writes and WebGL 2
  * counted only an attachment, and a storage texture is written every frame,
  * so a ladder over one is as stale as a ladder over an attachment. */
-export function frameTextures(held: Holdings, frame: FrameGraph, turns: Turns, fillLadder: FillLadder): FrameTextures {
+export function frameTextures(held: Holdings, frame: FrameGraph, turns: Turns, fillLadder: FillLadder, refillable: Refillable): FrameTextures {
+  const fed = fedTextures(frame);
   const declared: { index: number; resource: TextureResource }[] = [];
   frame.resources.forEach((resource, index) => {
     if (resource.kind === 'texture') declared.push({ index, resource });
@@ -448,13 +449,18 @@ export function frameTextures(held: Holdings, frame: FrameGraph, turns: Turns, f
       );
       textures.set(index, built);
 
-      if (resource.data) {
+      if (!resource.data) continue;
+      const write = (data: Uint8Array<ArrayBuffer>) => {
         const bytesPerRow = across * bytesPerPixel(resource.format);
-        held.device.queue.writeTexture({ texture: built }, resource.data, { bytesPerRow }, [across, down]);
-      }
-      // After the contents, because each level is an average of the level
-      // above it and the first level is what arrived.
-      if (levels > 1) fillLadder(built, levels);
+        held.device.queue.writeTexture({ texture: built }, data, { bytesPerRow }, [across, down]);
+        // After the contents, because each level is an average of the level
+        // above it and the first level is what arrived.
+        if (levels > 1) fillLadder(built, levels);
+      };
+      write(resource.data);
+      // A texture with contents never follows the frame, so the one written here is the
+      // one the program keeps.
+      if (fed.has(index)) refillable.set(index, { bytes: resource.data.byteLength, last: resource.data, write });
     }
   };
 

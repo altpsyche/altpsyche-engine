@@ -1,8 +1,20 @@
 import type { FrameGraph } from '../graph/types.js';
+import type { Arena } from './arena.js';
+
+/** One resource a later frame may write again: how long it was built, the array it holds,
+ * and how this backend writes another. */
+export interface Refill {
+  bytes: number;
+  last: Uint8Array<ArrayBuffer>;
+  write(data: Uint8Array<ArrayBuffer>): void;
+}
+
+/** Every one of them in a program, by the resource's index. */
+export type Refillable = Map<number, Refill>;
 
 /**
- * Re-uploads a frame's resource bytes into the buffers a program already built
- * for them (item 18, step 3).
+ * Re-uploads a frame's resource bytes into the buffers and textures a program already
+ * built for them (item 18, step 3).
  *
  * **Why this exists.** A compiled program bakes in the bytes of the frame it was
  * built from, so a picture whose geometry moves cannot share one: the program
@@ -28,11 +40,16 @@ import type { FrameGraph } from '../graph/types.js';
  * missing, which reads as a modelling bug rather than as a cache bug and costs
  * whoever finds it a day.
  *
- * **This is generic over the buffer because the two backends hold different
- * ones** — a `GPUBuffer` and a `WebGLBuffer` — and the rule about *which*
- * resources are refilled, and what happens when a length moves, is one rule and
- * not two. A backend that grew its own copy would be the second place the rule
- * lives, and the first one to drift.
+ * **Each slot carries its own write because the two backends hold different things** — a
+ * `GPUBuffer` and a `WebGLBuffer`, a `GPUTexture` with its ladder and a `WebGLTexture`
+ * with its own — and the rule about *which* resources are refilled, and what happens
+ * when a length moves, is one rule and not two. A backend that grew its own copy would
+ * be the second place the rule lives, and the first one to drift.
+ *
+ * **A texture a frame only samples is refilled too, since item 35.** Its bytes were left
+ * in the key when the buffers' came out, so a picture that changed compiled a program
+ * each time, under a key of six million characters for a 1024 by 1024 texture. Which
+ * textures those are is `fedTextures`'s in `graph/fed.ts`.
  *
  * **To reverse**: delete this and the `refill` member on both backends, and put
  * the resource bytes back in `frameKey`. **What would change the answer**: a
@@ -41,13 +58,9 @@ import type { FrameGraph } from '../graph/types.js';
  * unattended, and the counts this was built on come from a double whose
  * `linkProgram` compiles nothing.
  *
- * @returns how many buffers were written, which is what a test counts.
+ * @returns how many resources were written, which is what a test counts.
  */
-export function refillBuffers<Buffer>(
-  next: FrameGraph,
-  held: Map<number, { buffer: Buffer; bytes: number; last?: Uint8Array<ArrayBuffer> }>,
-  write: (buffer: Buffer, data: Uint8Array<ArrayBuffer>) => void
-): number {
+export function refillContents(next: FrameGraph, held: Refillable, arena: Pick<Arena<never>, 'sent'>): number {
   let written = 0;
   for (const [index, resource] of next.resources.entries()) {
     const slot = held.get(index);
@@ -61,7 +74,7 @@ export function refillBuffers<Buffer>(
     if (data.byteLength !== slot.bytes) {
       throw new Error(
         `resource ${index} on "${next.id}" came back with ${data.byteLength} bytes where the program was built for ${slot.bytes}. ` +
-          'A buffer is allocated for a size, so geometry that changed length is a different program and not a refill of this one.'
+          'A buffer is allocated for a size, so contents that changed length are a different program and not a refill of this one.'
       );
     }
     // The same array the buffer already holds is not written again. This is an
@@ -77,7 +90,8 @@ export function refillBuffers<Buffer>(
     // static frame re-submitted every tick refills zero buffers, so the cost this
     // item removes is not replaced by a smaller one charged to everybody.
     if (slot.last === data) continue;
-    write(slot.buffer, data);
+    slot.write(data);
+    arena.sent(data.byteLength);
     slot.last = data;
     written++;
   }

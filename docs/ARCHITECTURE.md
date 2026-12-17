@@ -43,7 +43,7 @@ dependency and a reader tracing one needs to know it is there. Two rows have cha
 | folder | owns | imports, as of 2026-09-11 |
 | --- | --- | --- |
 | `graph/` | the frame graph: types, handles, and the pure functions over them (`validate`, `cost`, `refusal`, `capability`) | **nothing** |
-| `resource/` | the resident lifetime: `Arena`, and the refill of a buffer whose contents moved | `graph/` (types only) |
+| `resource/` | the resident lifetime: `Arena`, and the refill of a buffer or a texture whose contents moved | `graph/` (types only) |
 | `pipeline/` | the static lifetime: the pipeline cache, keyed on structure | `graph/` |
 | `submit/` | the transient lifetime: planning and executing one frame | `graph/`, `resource/` (types only) |
 | `gpu/` | the two backends, the renderer, and backend selection | `graph/`, `pipeline/`, `resource/`, `submit/`, `toy/` |

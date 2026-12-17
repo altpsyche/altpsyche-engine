@@ -22,8 +22,7 @@ since an item keeps its number and the review put defects in front of features.
    Item 39 belongs here, and no step of it is taken until Siva says go.
 3. **Features**: items 27, 25 and 26, landed and not released. Item 37 is closed, and what it asked about is not built.
 4. **Reach**: items 32, 33 and 34, landed and not released.
-5. **Structure**: item 36, landed and not released. Item 35 is next. It is planned, and no step of it is taken
-   until Siva says go.
+5. **Structure**: item 36, landed and not released. Item 35 is being worked, and its steps say how far it is.
 
 Nothing is tagged until Siva says so.
 
@@ -4942,8 +4941,7 @@ backends is true of the fixtures here.
 
 ## Item 35 — a program owns every resource, so a count that changes rebuilds them all
 
-**Opened on 2026-12-17, and planned the same day. Step 1 is the plan below. No code has been written, and none is until
-Siva says go.**
+**Opened on 2026-12-17, and planned the same day. Siva said go on 2026-12-17.** Steps 1 and 2 have landed.
 
 A cached program holds its pipelines and also every buffer and texture its graph names, and its key includes the
 passes. A scene that grew from 1 object to 20, one a frame, made 60 buffers and 41 shader modules on the recording
@@ -4977,14 +4975,18 @@ middle of seven.
 | pipelines, shader text, bindings, formats, which passes run and in what order | key | key |
 | `swap`, `repeat`, `present`, a texture's size | key | key |
 | contents of geometry and buffers | fed | fed |
-| contents of a texture | key | fed, step 2 |
+| contents of a texture a frame only samples | key | fed, step 2 |
+| contents of a texture that trades places or that a pass writes | key | key |
 | `vertices`, `instances`, `range` and `perDraw` of a draw | key | fed, step 4 |
 | how many draws a pass has | key | key |
 | length of a buffer that is filled from `data` | key | fed, step 5 |
 | length of a buffer the card writes | key | key |
 
 **The rule**: what a caller hands over every frame is fed, and what a pipeline, a layout or a target is made from is
-structure. A buffer the card writes stays in the key because making it longer throws away what it holds.
+structure. A buffer the card writes stays in the key because making it longer throws away what it holds. For the same
+reason a texture a pass goes on to change keeps its contents there: they are where the program starts, and new ones
+written over it halfway would land on whichever half of a pair the turn had reached. **Step 2 found this**, and the plan
+had said the contents of every texture are fed.
 
 **No resource is shared between two programs.** Steps 2 to 5 make one program serve the frames that make twenty today,
 so there is nothing left to share that a caller moves every frame. A store of resources keyed apart from programs
@@ -4998,7 +5000,9 @@ hold a large texture with the same contents.
 2. **A texture's bytes leave the key**, as item 18 did for the rest, and a changed texture is uploaded into the one the
    program holds, with its ladder made again. It stands alone. The measurement: the key's length and the time to make it
    for a 1024 by 1024 texture, against 6,520,973 characters and 189 ms, and a changed texture drawn right on both backends by
-   `node gates/agree.mjs`.
+   `node gates/agree.mjs`. **Landed on 2026-12-17.** On a texture of other bytes than step 1's, the key went from 6,519,515
+   characters to 141 and the time to make it from 91.5 ms to 0.01, each the middle of seven on one machine. `agree.mjs`
+   reads 78 of 78 over 39 frames, two of them new: a texture handed other contents twice, and a ladder.
 3. **A shader module is made where a pipeline is, and not where one is already held.** It stands alone. A module the
    compiler refused is still reported to every frame that names it, which item 38 fixed for pipelines and this must not
    undo. The measurement: modules in the third row, 21 before and 2 after, and the tests of refusals unchanged.
@@ -5023,7 +5027,7 @@ Steps 2, 4 and 5 change `gpu/` on both backends, so the batch owes one `gate:bro
 
 - Twenty frames that add an object each make one program on both recording doubles, and so do twenty that change a count.
 - Twenty frames in which nothing but contents moves make the calls they make today.
-- No byte of a resource is in a program's key.
+- No byte of a resource is in a program's key, but for the texture contents a pass goes on to change.
 - Every refusal a frame gets when its program is built, it gets when it is drawn with a program already held.
 
 ## Item 36 — each backend is one function, and the code the two share is written twice
@@ -5700,6 +5704,12 @@ tag. The other stage's block is left on the shared uniforms' point. Under the so
 slice's green, and WebGL 2 drew black and the context raised 0x502. `refusal` was not asked. The guide tells a reader
 to keep a slice to one stage until this is fixed. **What would settle it** is every block carrying the tag bound to
 its point, and a frame of it in `fixtures/agreement.ts`.
+
+### One candidate left on 2026-12-17 by item 35, a defect and read off the code
+
+- **WebGPU's `traffic()` leaves out a texture's first contents.** WebGL 2 counts them in `written`, and so does WebGPU for
+  every buffer. `gpu/webgpu-resources.ts` uploads a texture with no call to `arena.wrote`. A texture written again is
+  counted in `uploaded` on both.
 
 ### Four candidates left on 2026-12-17 by item 31, three of them ideas and one since landed
 

@@ -35,6 +35,7 @@ import type {
 } from '../graph/types.js';
 import type { ModuleHandle } from '../graph/handles.js';
 import { moduleOf, resourceOf } from '../graph/types.js';
+import { fedTextures } from '../graph/fed.js';
 
 /** The brand that stops a plain number being passed where a pipeline handle is
  * wanted. Erased at runtime — a handle is an index — and there only so the
@@ -365,7 +366,8 @@ function canonical(value: unknown): string {
  *
  * **A resource's bulk bytes are not in here any more** (item 18, 2026-09-11), only
  * their length — see `keyableResources` below for why, and for why the length
- * stays. Textures are the exception and keep their bytes.
+ * stays. A texture a pass writes or that trades places is the exception and keeps its
+ * bytes, since they are what the program starts from.
  *
  * **A note that used to sit here has been removed rather than carried forward.**
  * It said that "when items 13 and 15 move resource and pipeline ownership out of
@@ -392,17 +394,19 @@ function canonical(value: unknown): string {
  *
  * **Why the length stays.** A buffer is allocated for a size. Geometry that grew
  * is a different program, and it has to be a different *key* rather than a hit
- * that `refillBuffers` then refuses by name — a miss recompiles, which is
+ * that `refillContents` then refuses by name — a miss recompiles, which is
  * correct, where a throw would turn a resize of a figure into an error a page
  * never asked for.
  *
- * **Textures keep their bytes.** They are not refilled, so for them the old
- * reasoning still holds exactly.
+ * **A texture a frame only samples is the same as a buffer, since item 35**, and
+ * `graph/fed.ts` says which those are. One 1024 by 1024 `rgba8unorm` texture wrote a key
+ * of 6,519,515 characters. Any other texture's bytes are what it starts from, and stay.
  */
 function keyableResources(frame: FrameGraph): unknown[] {
-  return frame.resources.map((resource) => {
-    if (resource.kind !== 'vertices' && resource.kind !== 'indices' && resource.kind !== 'buffer') return resource;
-    if (!resource.data) return resource;
+  const textures = fedTextures(frame);
+  return frame.resources.map((resource, index) => {
+    if (resource.kind === 'uniform' || resource.kind === 'sampler' || !resource.data) return resource;
+    if (resource.kind === 'texture' && !textures.has(index)) return resource;
     const { data, ...rest } = resource;
     // A named field rather than a bare number, so the length can never collide
     // with whatever another field of the same resource happens to serialise as.

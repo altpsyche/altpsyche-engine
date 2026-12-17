@@ -23,7 +23,7 @@ import { createFakeGPU } from './support/fake-gpu';
  * A scene that moves, drawn through the door (ROADMAP item 28, step 1).
  *
  * `sceneView` used to write every frame's records into one array it kept and emit
- * that array again, and `refillBuffers` skips an array it has already written, by
+ * that array again, and `refillContents` skips an array it has already written, by
  * identity. Each half is right on its own terms and the pair drew a moving scene's
  * first frame for ever: four draws with a moving camera wrote the views buffer once.
  *

@@ -11,7 +11,7 @@ import { indexOf } from '../graph/handles.js';
 import { repeatCounts } from '../graph/repeats.js';
 import { turnsOf } from '../graph/turns.js';
 import type { Arena } from '../resource/arena.js';
-import { refillBuffers } from '../resource/refill.js';
+import { refillContents } from '../resource/refill.js';
 import type { PipelineCache } from '../pipeline/cache.js';
 import { pipelineStructureOf } from '../pipeline/cache.js';
 import { planFramePasses } from '../submit/plan.js';
@@ -116,7 +116,7 @@ function buildProgram(host: ProgramHost, held: Holdings, frame: FrameGraph, comp
   // frames and the shader is handed one to read and one to write without ever
   // learning which of them it got. What a pair may be is `validate`'s (item 25).
   const turns = turnsOf(frame);
-  const pictures = frameTextures(held, frame, turns, host.fillLadder);
+  const pictures = frameTextures(held, frame, turns, host.fillLadder, refillable);
   const { textures } = pictures;
   const samplers = frameSamplers(held, frame);
 
@@ -270,10 +270,7 @@ export function createProgram(host: ProgramHost, frame: FrameGraph): ReturnType<
 
   return {
     refill(next) {
-      return refillBuffers(next, refillable, (buffer, data) => {
-        device.queue.writeBuffer(buffer, 0, data);
-        arena.sent(data.byteLength);
-      });
+      return refillContents(next, refillable, arena);
     },
 
     setUniforms(feed) {

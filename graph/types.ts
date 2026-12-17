@@ -1121,7 +1121,7 @@ export interface Backend {
      * business: loose uniforms in one dialect, one block of bytes in the other,
      * and the caller writes the same call either way. */
     /**
-     * Re-uploads the resource bytes of `next` into the buffers this program
+     * Re-uploads the resource bytes of `next` into the buffers and textures this program
      * already built, so a program may be drawn with a frame other than the one it
      * was compiled from (item 18).
      *
@@ -1139,11 +1139,11 @@ export interface Backend {
      * however the key is written. The rule and its message are one rule for both
      * backends, at `resource/refill.ts`.
      *
-     * **Textures are not refilled.** Their bytes still identify a program, and
-     * they will until something measures that they need not — item 18 measured
-     * geometry.
+     * **A texture the frame only samples is refilled too**, with its ladder made again
+     * (item 35). Contents a pass goes on to change are what the program starts from, so
+     * those still identify one. `graph/fed.ts` says which is which.
      *
-     * @returns how many buffers were written.
+     * @returns how many resources were written.
      */
     refill(next: FrameGraph): number;
     /** Feeds uniforms by name. A value is written as the type the shader declares, so a

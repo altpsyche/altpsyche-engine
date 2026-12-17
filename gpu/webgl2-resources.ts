@@ -12,11 +12,13 @@ import { indexOf } from '../graph/handles.js';
 import type { bufferPurposes } from '../graph/purposes.js';
 import { followsFrame, sizeAt } from '../graph/refs.js';
 import type { turnsOf } from '../graph/turns.js';
+import { fedTextures } from '../graph/fed.js';
 import { blockWords, writeUniform } from '../graph/uniforms.js';
 import type { WebGL2Texture } from '../graph/webgl2-formats.js';
 import { WEBGL2_DEPTHS, WEBGL2_TEXTURES, webgl2Attribute } from '../graph/webgl2-formats.js';
 import { Arena } from '../resource/arena.js';
 import type { Handle } from '../resource/arena.js';
+import type { Refillable } from '../resource/refill.js';
 import type { GL2Geometry } from '../submit/gl2.js';
 import type { Placed } from './webgl2-pipelines.js';
 import { modeOfTopology } from './webgl2-state.js';
@@ -74,6 +76,9 @@ export interface Building {
   own: Own;
   /** The frame's size now, which a resize changes in place. */
   size: Readonly<{ width: number; height: number }>;
+  /** What a later frame may write again, which each resource with contents joins as it is
+   * made. */
+  refillable: Refillable;
 }
 
 /** The enums a depth or a stencil format comes to, or null for a colour format. Either is
@@ -302,15 +307,31 @@ interface TargetArenas {
  * one only sampled needs none. One that follows the frame is remade at the new size on a
  * resize. */
 function colourTextures(
-  { gl, frame, arena, own, size }: Building,
+  { gl, frame, arena, own, size, refillable }: Building,
   { textures, framebuffers }: TargetArenas,
   declared: Declared,
   turns: ReturnType<typeof turnsOf>
 ): Kept<TextureRecord> {
   const records = new Map<number, TextureRecord>();
+  const fed = fedTextures(frame);
   /** Whether either half of a pair is put to a use, since each is in turn. */
   const usedAs = (index: number, use: TextureResource['use'][number]) =>
     [index, turns.partner(index) ?? index].some((half) => (frame.resources[half] as TextureResource).use.includes(use));
+  /** Rows arrive packed, and the context takes them padded to four bytes unless it is
+   * told, which matters to every format narrower than that. */
+  const packed = (send: () => void) => {
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    send();
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  };
+  /** Puts other contents in a texture already made, and makes its ladder again from them
+   * (item 35). Into the store it has, for the reason a buffer's are. */
+  const rewrite = (record: TextureRecord, data: Uint8Array<ArrayBuffer>) => {
+    const { format, type, view } = record.kept;
+    gl.bindTexture(gl.TEXTURE_2D, textures.resolve(record.handle));
+    packed(() => gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, record.width, record.height, format, type, viewOf(view, data)));
+    if (record.spec.mips === 'generate') gl.generateMipmap(gl.TEXTURE_2D);
+  };
   const build = (record: TextureRecord) => {
     const { width: across, height: down } = sizeAt(record.spec.size, size);
     record.width = across;
@@ -326,14 +347,9 @@ function colourTextures(
     // so this runs once for it and the bytes are counted once.
     const contents = record.spec.data ?? null;
     const { internal, format, type, view } = record.kept;
-    // Rows arrive packed, and the context takes them padded to four bytes unless it
-    // is told, which matters to every format narrower than that.
-    if (contents) gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, internal, across, down, 0, format, type, contents && viewOf(view, contents));
-    if (contents) {
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-      arena.wrote(contents.byteLength);
-    }
+    if (contents) packed(() => gl.texImage2D(gl.TEXTURE_2D, 0, internal, across, down, 0, format, type, viewOf(view, contents)));
+    else gl.texImage2D(gl.TEXTURE_2D, 0, internal, across, down, 0, format, type, null);
+    if (contents) arena.wrote(contents.byteLength);
     // A ladder is generated off the level-0 contents (item 50): the card averages
     // every level below the first down to a single pixel, the steps the WebGPU
     // backend draws by hand, and how many there are it works out from the size. It
@@ -369,6 +385,10 @@ function colourTextures(
     };
     records.set(index, record);
     build(record);
+    const { data } = spec;
+    if (data && fed.has(index)) {
+      refillable.set(index, { bytes: data.byteLength, last: data, write: (next) => rewrite(record, next) });
+    }
   }
   return {
     records,
@@ -609,22 +629,24 @@ export function frameTargets(building: Building, turns: ReturnType<typeof turnsO
   };
 }
 
-/**
- * Every buffer whose contents came from a resource's `data`, by the
- * resource's index and with the length it was built for, so a program can be
- * drawn with a frame other than the one it was built from (item 18, step 3).
- * The WebGPU backend keeps the same map for the same reason; the rule about
- * which resources go in it and what a changed length means is shared, at
- * `resource/refill.ts`, rather than written twice.
- *
- * Each slot carries its binding target because `bufferSubData` needs the
- * buffer bound and GL binds by target, which is the one thing that does not
- * generalise across the two backends.
- */
-export type Refillable = Map<
-  number,
-  { buffer: { target: number; buffer: WebGLBuffer }; bytes: number; last?: Uint8Array<ArrayBuffer> }
->;
+/** Sends a buffer its first contents, and keeps it as one a later frame may write again.
+ * Its binding target goes with it, since GL writes a buffer by where it is bound. */
+function fill({ gl, arena, refillable }: Building, index: number, target: number, buffer: WebGLBuffer, data: Uint8Array<ArrayBuffer>): void {
+  gl.bindBuffer(target, buffer);
+  gl.bufferData(target, data, gl.STATIC_DRAW);
+  arena.wrote(data.byteLength);
+  refillable.set(index, {
+    bytes: data.byteLength,
+    last: data,
+    write(next) {
+      gl.bindBuffer(target, buffer);
+      // `bufferSubData` rather than a second `bufferData`: the buffer is already the right
+      // size, since `refillContents` refuses a length that moved, and respecifying it
+      // would drop the store the driver has placed and ask for another.
+      gl.bufferSubData(target, 0, next);
+    },
+  });
+}
 
 /** The geometry a pipeline names, built the first time it is asked for. */
 export type GeometryOf = (handle: VertexHandle) => GL2Geometry;
@@ -636,7 +658,8 @@ export type GeometryOf = (handle: VertexHandle) => GL2Geometry;
  * WebGPU counts geometry (item 22). Cached by the geometry's index (item 87), so two
  * passes drawing one primitive upload it once. A geometry the frame does not declare, or
  * one whose index buffer it names but does not carry, is refused by name. */
-export function geometryIn({ gl, frame, arena, own }: Building, refillable: Refillable): GeometryOf {
+export function geometryIn(building: Building): GeometryOf {
+  const { gl, frame, arena, own } = building;
   const geometryPlans = new Map<number, GL2Geometry>();
   return (handle) => {
     const key = indexOf(handle);
@@ -647,14 +670,7 @@ export function geometryIn({ gl, frame, arena, own }: Building, refillable: Refi
     if (!vertices.data) throw new Error(`the geometry ${key} on "${frame.id}" arrived with no vertices to draw`);
     const vertexHandle = own(arena, () => gl.createBuffer() as WebGLBuffer);
     const vertexBuffer = arena.resolve(vertexHandle);
-    gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, vertices.data, gl.STATIC_DRAW);
-    arena.wrote(vertices.data.byteLength);
-    refillable.set(key, {
-      buffer: { target: gl.ARRAY_BUFFER, buffer: vertexBuffer },
-      bytes: vertices.data.byteLength,
-      last: vertices.data,
-    });
+    fill(building, key, gl.ARRAY_BUFFER, vertexBuffer, vertices.data);
     let index: GL2Geometry['index'];
     if (vertices.indices !== undefined) {
       const indices = resourceOf(frame, vertices.indices);
@@ -664,14 +680,7 @@ export function geometryIn({ gl, frame, arena, own }: Building, refillable: Refi
       if (!indices.data) throw new Error(`the geometry ${key} on "${frame.id}" arrived with no indices to order it`);
       const indexHandle = own(arena, () => gl.createBuffer() as WebGLBuffer);
       const indexBuffer = arena.resolve(indexHandle);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices.data, gl.STATIC_DRAW);
-      arena.wrote(indices.data.byteLength);
-      refillable.set(indexOf(vertices.indices), {
-        buffer: { target: gl.ELEMENT_ARRAY_BUFFER, buffer: indexBuffer },
-        bytes: indices.data.byteLength,
-        last: indices.data,
-      });
+      fill(building, indexOf(vertices.indices), gl.ELEMENT_ARRAY_BUFFER, indexBuffer, indices.data);
       index = {
         buffer: indexBuffer,
         type: indices.format === 'uint32' ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
@@ -707,27 +716,17 @@ export function geometryIn({ gl, frame, arena, own }: Building, refillable: Refi
  * record per copy the shader reads by `gl_InstanceID`, the shared views buffer one matrix
  * per view; both reach the card as bytes here.
  */
-export function blockBuffers(
-  { gl, frame, arena, own }: Building,
-  refillable: Refillable,
-  indices: Iterable<number>
-): Map<number, WebGLBuffer> {
+export function blockBuffers(building: Building, indices: Iterable<number>): Map<number, WebGLBuffer> {
+  const { gl, frame, arena, own } = building;
   const buffers = new Map<number, WebGLBuffer>();
   for (const index of indices) {
     const spec = frame.resources[index];
     if (!spec || spec.kind !== 'buffer') continue;
     const handle = own(arena, () => gl.createBuffer() as WebGLBuffer);
     const buffer = arena.resolve(handle);
-    gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
-    if (spec.data) {
-      gl.bufferData(gl.UNIFORM_BUFFER, spec.data, gl.STATIC_DRAW);
-      arena.wrote(spec.data.byteLength);
-      refillable.set(index, {
-        buffer: { target: gl.UNIFORM_BUFFER, buffer },
-        bytes: spec.data.byteLength,
-        last: spec.data,
-      });
-    }
+    // Bound whatever it holds, since binding is what makes it a buffer.
+    if (spec.data) fill(building, index, gl.UNIFORM_BUFFER, buffer, spec.data);
+    else gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
     buffers.set(index, buffer);
   }
   return buffers;

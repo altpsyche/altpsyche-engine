@@ -59,22 +59,27 @@ if (onCard) {
   console.log(`${soft ? 'FAIL' : 'PASS'} both backends are on the card  ${named.webgpu}, ${named.webgl2}`);
 }
 let wrong = 0;
-for (const { name, before, frame, feeds, expect } of AGREEMENTS) {
+for (const { name, before, frame, later = [], feeds, expect } of AGREEMENTS) {
   // Bytes do not cross into a page, so each resource's contents go as an array.
-  const contents = frame.resources.map((resource) => ('data' in resource && resource.data ? [...resource.data] : null));
+  const frames = [frame, ...later];
+  const contents = frames.map((one) => one.resources.map((resource) => ('data' in resource && resource.data ? [...resource.data] : null)));
   const read = await page.evaluate(
-    async ({ before, frame, contents, feeds, side }) => {
-      frame.resources.forEach((/** @type {any} */ resource, /** @type {number} */ index) => {
-        if (contents[index]) resource.data = new Uint8Array(contents[index]);
-      });
+    async ({ before, frames, contents, feeds, side }) => {
+      frames.forEach((/** @type {any} */ one, /** @type {number} */ which) =>
+        one.resources.forEach((/** @type {any} */ resource, /** @type {number} */ index) => {
+          const bytes = contents[which]?.[index];
+          if (bytes) resource.data = new Uint8Array(bytes);
+        })
+      );
       const canvasOf = () => Object.assign(document.createElement('canvas'), { width: side, height: side });
-      const middle = async (/** @type {any} */ backend, /** @type {any} */ graph, /** @type {any} */ first) => {
+      const middle = async (/** @type {any} */ backend, /** @type {any[]} */ graphs, /** @type {any} */ first) => {
         backend.resize(side, side);
         if (first) backend.program(first).draw();
-        const program = backend.program(graph);
+        const program = backend.program(graphs[0]);
         const at = (side * (side / 2) + side / 2) * 4;
         const read = [];
-        for (const feed of feeds) {
+        for (const [turn, feed] of feeds.entries()) {
+          if (turn > 0 && graphs[turn]) program.refill(graphs[turn]);
           program.setUniforms(feed);
           program.draw();
           const px = await backend.readPixels();
@@ -94,7 +99,7 @@ for (const { name, before, frame, feeds, expect } of AGREEMENTS) {
       let webgpu;
       try {
         const options = { pixelsOnly: true, onRefused: (/** @type {string} */ said) => refused.push(said) };
-        webgpu = { pixels: await middle(window.createWebGPUBackend(canvasOf(), device, options), frame, before) };
+        webgpu = { pixels: await middle(window.createWebGPUBackend(canvasOf(), device, options), frames, before) };
       } catch (cause) {
         webgpu = told(cause);
       }
@@ -105,7 +110,7 @@ for (const { name, before, frame, feeds, expect } of AGREEMENTS) {
       try {
         const canvas = canvasOf();
         const first = before && window.glslFrameOf(before);
-        const pixels = await middle(window.createWebGL2Backend(canvas, { pixelsOnly: true }), window.glslFrameOf(frame), first);
+        const pixels = await middle(window.createWebGL2Backend(canvas, { pixelsOnly: true }), frames.map((/** @type {any} */ one) => window.glslFrameOf(one)), first);
         const raised = canvas.getContext('webgl2')?.getError();
         webgl2 = raised ? { error: `the context raised 0x${raised.toString(16)} over pixels of ${pixels.join(' ')}` } : { pixels };
       } catch (cause) {
@@ -113,7 +118,7 @@ for (const { name, before, frame, feeds, expect } of AGREEMENTS) {
       }
       return { webgpu, webgl2 };
     },
-    { before: /** @type {any} */ (before), frame: /** @type {any} */ (frame), contents, feeds, side: SIDE }
+    { before: /** @type {any} */ (before), frames: /** @type {any} */ (frames), contents, feeds, side: SIDE }
   );
 
   for (const [backend, got] of Object.entries(read)) {

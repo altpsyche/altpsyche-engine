@@ -584,8 +584,8 @@ uniform per object.
 **Changed bytes are a new array.** A renderer uploads a resource's `data` again only when the
 graph you draw carries a different array from the one it last wrote. It compares the arrays by
 identity and never reads their contents, so writing into an array you have already submitted
-changes nothing on the card and reports nothing. This holds for every `vertices`, `indices` and
-`buffer` resource in any graph you build. `sceneView` keeps to it: each call to `graph` hands back
+changes nothing on the card and reports nothing. This holds for every `vertices`, `indices`,
+`buffer` and `texture` resource in any graph you build. `sceneView` keeps to it: each call to `graph` hands back
 new arrays, so a moved camera or object is drawn. The other half is that an array you hand back
 unchanged costs no upload, so keep one for geometry that does not move.
 

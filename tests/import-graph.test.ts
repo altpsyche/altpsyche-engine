@@ -31,6 +31,7 @@ const ROOT = resolve(__dirname, '..');
 const SHIPPING = [
   'graph/handles.ts',
   'graph/refs.ts',
+  'graph/fed.ts',
   'graph/capability.ts',
   'graph/repeats.ts',
   'graph/turns.ts',

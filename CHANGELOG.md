@@ -40,6 +40,10 @@ types `BufferReading`, `PassRepeat`, `DeviceLimits` and `DeviceCeilings`, and no
   always has it and WebGL 2 has it where `EXT_color_buffer_float` is. A `switch` over every name needs a
   case.
 
+- **A texture's changed bytes are a new array**, as a buffer's already were. A renderer used to read every
+  byte of a texture to tell two graphs apart. It compares the arrays now, so writing into one you have
+  already drawn changes nothing on the card.
+
 ### Added: `readBuffer`, on a surface and on a renderer
 
 A pass could write the times it took, a count of samples or anything a compute stage worked out, and no

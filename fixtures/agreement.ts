@@ -41,6 +41,9 @@ export interface Agreement {
   /** A frame drawn once on the same backend first, so what it leaves on shows. */
   before?: FrameGraph;
   frame: FrameGraph;
+  /** Frames the program built from `frame` is handed, the first before its second draw
+   * and so on, which is what a renderer does with a frame it has a program for. */
+  later?: FrameGraph[];
   /** What each draw in turn is fed. */
   feeds: Record<string, UniformValue>[];
   /** The middle pixel, as bytes, after the last draw, or after each of them in turn. */
@@ -532,6 +535,53 @@ const culled = (): Agreement[] => {
   ];
 };
 
+/** Frames that differ from the first in what one texture holds, drawn by the program the
+ * first one made (item 35 step 2). The ladder is read at its smallest level, so one left
+ * over from the contents before shows. */
+const rewritten = (): Agreement[] => {
+  const lit = (column: number): FrameGraph =>
+    frame('agree-rewritten', {
+      resources: [
+        {
+          kind: 'texture',
+          size: { width: SIDE + 1, height: SIDE + 1 },
+          format: 'r8unorm',
+          use: ['sample'],
+          data: new Uint8Array((SIDE + 1) ** 2).map((_, i) => (i % (SIDE + 1) === column ? 255 : 0)),
+        },
+      ],
+      pipelines: [pipeline('float-target', 'cover', 'read', { bindings: [{ ...binds(0, texture(0)), reads: 'sample' }] })],
+      passes: [{ pipeline: at(0), draws: COVER }],
+    });
+  const laddered = (left: number, right: number): FrameGraph =>
+    frame('agree-rewritten-ladder', {
+      resources: [
+        { ...pair(left, left, left, 255, right, right, right, 255), format: 'rgba8unorm-srgb', mips: 'generate' },
+        { kind: 'sampler', filter: 'linear', wrap: 'clamp' },
+      ],
+      pipelines: [
+        pipeline('ladder', 'cover', 'shade', { bindings: [{ ...binds(0, texture(0)), reads: 'sample' }, binds(1, sampler(1))] }),
+      ],
+      passes: [{ pipeline: at(0), draws: COVER }],
+    });
+  return [
+    {
+      name: 'a texture handed other contents is read with them',
+      frame: lit(0),
+      later: [lit(SIDE / 2), lit(1)],
+      feeds: [{}, {}, {}],
+      expect: [[0, 0, 0], [64, 0, 0], [0, 0, 0]],
+    },
+    {
+      name: 'a ladder is made again from the contents it is handed',
+      frame: laddered(255, 0),
+      later: [laddered(255, 255), laddered(0, 0)],
+      feeds: [{}, {}, {}],
+      expect: [[128, 128, 128], [255, 255, 255], [0, 0, 0]],
+    },
+  ];
+};
+
 export const AGREEMENTS: Agreement[] = [
   through('rgba16float'),
   through('rgba32float'),
@@ -652,4 +702,5 @@ export const AGREEMENTS: Agreement[] = [
   ...fedRepeats(),
   ...culled(),
   ...ranges(),
+  ...rewritten(),
 ];

@@ -14,13 +14,14 @@ import { passOrder, repeatCounts } from '../graph/repeats.js';
 import { turnsOf } from '../graph/turns.js';
 import { validate } from '../graph/validate.js';
 import type { Arena, Handle } from '../resource/arena.js';
-import { refillBuffers } from '../resource/refill.js';
+import { refillContents } from '../resource/refill.js';
+import type { Refillable } from '../resource/refill.js';
 import { drawGL2Frame } from '../submit/gl2.js';
 import { planPasses } from './webgl2-passes.js';
 import type { PassPlan } from './webgl2-passes.js';
 import { pipelinesOf, setLoose } from './webgl2-pipelines.js';
 import { blockBuffers, frameSamplers, frameTargets, freeingOnThrow, geometryIn, refuseUnkept, uniformBlock } from './webgl2-resources.js';
-import type { Building, MultisampleRecord, Refillable, Targets, TextureRecord } from './webgl2-resources.js';
+import type { Building, MultisampleRecord, Targets, TextureRecord } from './webgl2-resources.js';
 import { fixedState, namedState } from './webgl2-state.js';
 import type { FixedState, NamedState } from './webgl2-state.js';
 import type { Surface, SurfaceTarget } from './webgl2-surface.js';
@@ -272,7 +273,8 @@ export function createProgram(host: ProgramHost, frame: FrameGraph): ReturnType<
     const perDrawAlignment = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number;
     refuseUnkept(frame, purposes);
 
-    const building: Building = { gl, frame, arena, own, size };
+    const refillable: Refillable = new Map();
+    const building: Building = { gl, frame, arena, own, size, refillable };
     // Which half of a swapped pair the next frame reads and which it writes (item 25
     // step 2). A multisample attachment is not turned: nothing reads one between
     // frames, so which of two a pass draws in is not a thing a picture can show.
@@ -285,9 +287,8 @@ export function createProgram(host: ProgramHost, frame: FrameGraph): ReturnType<
       throw new Error(`the frame for "${frame.id}" describes no pass this backend can draw`);
     }
 
-    const refillable: Refillable = new Map();
-    const slices = blockBuffers(building, refillable, purposes.slices);
-    const stores = blockBuffers(building, refillable, purposes.drawnFrom);
+    const slices = blockBuffers(building, purposes.slices);
+    const stores = blockBuffers(building, purposes.drawnFrom);
     const { plans, block } = planPasses({
       gl,
       frame,
@@ -297,7 +298,7 @@ export function createProgram(host: ProgramHost, frame: FrameGraph): ReturnType<
       targets,
       link: pipelinesOf(gl, frame, translated, frees),
       samplerOf,
-      geometryOf: geometryIn(building, refillable),
+      geometryOf: geometryIn(building),
       slices,
       stores,
       perDrawAlignment,
@@ -327,16 +328,7 @@ export function createProgram(host: ProgramHost, frame: FrameGraph): ReturnType<
 
     return {
       refill(next: FrameGraph) {
-        return refillBuffers(next, refillable, (slot, data) => {
-          gl.bindBuffer(slot.target, slot.buffer);
-          // `bufferSubData` rather than a second `bufferData`: the buffer is
-          // already the right size — `refillBuffers` refuses a length that moved
-          // — and respecifying it would drop the store the driver has placed and
-          // ask for another, which is the allocation this whole item is about
-          // avoiding.
-          gl.bufferSubData(slot.target, 0, data);
-          arena.sent(data.byteLength);
-        });
+        return refillContents(next, refillable, arena);
       },
 
       setUniforms(values: Record<string, UniformValue>) {

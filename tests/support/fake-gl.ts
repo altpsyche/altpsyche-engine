@@ -599,6 +599,10 @@ export function createFakeGL({ context = true } = {}): FakeGL {
         // built empty with null pixels.
         byteLength: (pixels as ArrayBufferView | null | undefined)?.byteLength,
       }),
+    /** Contents written into a texture that exists, kept apart from `texImage2D` for the
+     * reason `bufferSubData` is kept apart from `bufferData`. */
+    texSubImage2D: (target: number, _level: number, _x: number, _y: number, width: number, height: number, _format: number, _type: number, pixels: ArrayBufferView) =>
+      record('texSubImage2D', { target, width, height, byteLength: pixels.byteLength, first: bytesOf(pixels)[0] }),
     texParameteri: (target: number, pname: number, param: number) =>
       record('texParameteri', { target, pname, param }),
     // The card averages a ladder off level 0 (item 50); the fake records the call

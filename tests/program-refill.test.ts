@@ -5,16 +5,12 @@ import { createWebGPUBackend } from '../gpu/webgpu';
 import { createWebGL2Backend } from '../gpu/webgl2';
 import { createFakeGPU } from './support/fake-gpu';
 import { createFakeGL } from './support/fake-gl';
-import { indices, pipelineHandle, uniform, vertices } from '../graph/handles.js';
+import { indices, pipelineHandle, texture, uniform, vertices } from '../graph/handles.js';
+import { frameKey } from '../pipeline/cache.js';
 
 /**
  * A compiled program handed a frame other than the one it was built from
  * (item 18, step 3).
- *
- * **Nothing calls `refill` yet.** It lands additive and inert so that the commit
- * that takes the geometry bytes out of the program key — the one commit in this
- * item where the picture can move — arrives with the mechanism already tested
- * rather than with both halves at once.
  *
  * **What a double can show and what it cannot.** These assert that the second
  * set of bytes reached the card's buffer, which is a recorded call. They cannot
@@ -171,5 +167,77 @@ describe('refilling a WebGL 2 program from a later frame', () => {
     const program = backend.program(glFigure(1).frame);
 
     expect(() => program.refill(glFigure(2, { bytes: 64 }).frame)).toThrow(/came back with 64 bytes/);
+  });
+});
+
+/** A frame that samples one picture, `side` pixels square and filled with `mark`. */
+function pictured(
+  language: 'wgsl' | 'glsl',
+  mark: number,
+  over: { side?: number; mips?: 'generate'; use?: ('sample' | 'storage' | 'attachment')[]; swap?: boolean } = {}
+): FrameGraph {
+  const { side = 4, mips, use = ['sample'], swap } = over;
+  const picture = (data?: Uint8Array) => ({ kind: 'texture', size: { width: side, height: side }, format: 'rgba8unorm', use, mips, data });
+  return {
+    id: 'pictured',
+    authored: language,
+    resources: [picture(new Uint8Array(side * side * 4).fill(mark)), ...(swap ? [picture()] : [])],
+    modules: [],
+    pipelines: [
+      {
+        kind: 'render',
+        source: { wgsl: { vertex: WGSL, fragment: WGSL }, glsl: { vertex: GL_VERTEX, fragment: GL_FRAGMENT } },
+        vertex: { document: 'wgsl', entry: 'warp' },
+        fragment: { document: 'wgsl', entry: 'shade' },
+        bindings: [{ group: 0, binding: 0, resource: texture(0), visibility: ['fragment'], reads: 'sample' }],
+      },
+    ],
+    passes: [{ pipeline: pipelineHandle(0), draws: [{ vertices: 3 }] }],
+    ...(swap ? { swap: [[texture(0), texture(1)]] } : {}),
+  } as unknown as FrameGraph;
+}
+
+describe('a texture whose contents moved (ROADMAP item 35, step 2)', () => {
+  it('is uploaded into the texture a WebGPU program holds, and its ladder drawn again', () => {
+    const gpu = createFakeGPU();
+    const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true })!;
+    const program = backend.program(pictured('wgsl', 1, { mips: 'generate' }));
+    const before = gpu.trace.length;
+    const next = pictured('wgsl', 2, { mips: 'generate' });
+
+    expect(program.refill(next)).toBe(1);
+    const made = gpu.trace.slice(before).map((entry) => entry.call);
+    expect(made[0]).toBe('writeTexture');
+    // Four pixels square is three levels, so two are drawn from the one above.
+    expect(made.filter((call) => call === 'beginRenderPass')).toHaveLength(2);
+    expect(made).not.toContain('createTexture');
+    expect(program.refill(next)).toBe(0);
+  });
+
+  it('is uploaded into the texture a WebGL 2 program holds, and its ladder made again', () => {
+    const gl = createFakeGL();
+    const backend = createWebGL2Backend(gl.canvas)!;
+    const program = backend.program(pictured('glsl', 1, { mips: 'generate' }));
+    const made = gl.of('texImage2D').length;
+
+    expect(program.refill(pictured('glsl', 2, { mips: 'generate' }))).toBe(1);
+    expect(gl.of('texImage2D')).toHaveLength(made);
+    expect(gl.of('texSubImage2D')).toMatchObject([{ width: 4, height: 4, byteLength: 64, first: 2 }]);
+    expect(gl.of('generateMipmap')).toHaveLength(2);
+  });
+
+  it('is in the key by its length where the frame only samples it', () => {
+    expect(frameKey(pictured('wgsl', 1))).toBe(frameKey(pictured('wgsl', 2)));
+    expect(frameKey(pictured('wgsl', 1, { side: 8 }))).not.toBe(frameKey(pictured('wgsl', 1)));
+    // It was 6,519,515 characters for one picture this size, and is the same length for any.
+    expect(frameKey(pictured('wgsl', 1, { side: 1024 })).length).toBeLessThan(3000);
+  });
+
+  it('is in the key by its bytes where a pass goes on to change it, since it is a start', () => {
+    const changed: Parameters<typeof pictured>[2][] = [{ swap: true }, { use: ['sample', 'attachment'] }, { use: ['sample', 'storage'] }];
+    for (const options of changed) {
+      expect(frameKey(pictured('wgsl', 1, options))).not.toBe(frameKey(pictured('wgsl', 2, options)));
+      expect(frameKey(pictured('wgsl', 1, options))).toBe(frameKey(pictured('wgsl', 1, options)));
+    }
   });
 });

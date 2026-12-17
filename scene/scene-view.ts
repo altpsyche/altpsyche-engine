@@ -175,7 +175,7 @@ function concatBytes(records: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
  * A producer that turns a world and its cameras into a frame.
  *
  * **Every graph carries new arrays** (item 28). A program is refilled from a later
- * frame by `refillBuffers` ([resource/refill.ts](../resource/refill.ts)), which skips
+ * frame by `refillContents` ([resource/refill.ts](../resource/refill.ts)), which skips
  * an array it has already written, by identity and not by contents. This function
  * used to fill one array it kept and emit that one every time, so the card was told
  * once and a moving scene drew its first frame for ever. The rule every caller is
@@ -188,7 +188,7 @@ function concatBytes(records: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
  * from it. It stays a parameter because removing it breaks every call to this
  * function and this is a repair, so it goes in a release that may change a signature.
  *
- * **To reverse**: keep one array per buffer and have `refillBuffers` compare contents
+ * **To reverse**: keep one array per buffer and have `refillContents` compare contents
  * rather than identity. **What would change the answer**: a measurement showing the
  * allocation costs more than comparing every buffer's bytes on every draw.
  */
