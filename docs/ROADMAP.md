@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 33 to 36, planned and not worked.** Items 25 to 32, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 33 to 36 and 39, planned and not worked.** Items 25 to 32, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -19,6 +19,7 @@ since an item keeps its number and the review put defects in front of features.
    refusals. **It is tagged and on npm as of 2026-12-17**, published by hand because GitHub starts no job while the
    account has a billing lock. So it carries no provenance attestation, and neither does `0.8.0`.
 2. **Making `refusal` true**: item 31, landed and not released. The items after it add refusals to the same place.
+   Item 39 belongs here, and no step of it is taken until Siva says go.
 3. **Features**: items 27, 25 and 26, landed and not released. Item 37 is closed, and what it asked about is not built.
 4. **Reach**: items 33 and 34, with item 33 next. Item 32 landed and is not released. Step 1 of item 34 corrects the README and may go at any time.
 5. **Structure**: item 36, then item 35.
@@ -4830,7 +4831,8 @@ by the driver and not by name.
    a stage with nothing asked and 9 when asked for 9, from an adapter that has 10. **Siva's call, the same
    day**: a limit the card has not got throws a `RangeError` with both numbers, and so does a name the browser does not
    know. The step first landed lowering it to the card's, which gave back a lesser device and said nothing.
-   `openRenderer` takes no limits, since it takes the device.
+   `openRenderer` takes no limits, since it takes the device. Asked again whether an older browser without the name
+   should be let through, the answer was to keep throwing.
 2. **`refusal` reads limits.** It names the limit, the resource or pipeline and both numbers: storage buffers a stage,
    the size of a binding, texture size, colour targets, and on WebGL 2 the size of a uniform block, which is what a
    read-only storage buffer becomes there. The measurement: a test each.
@@ -5035,6 +5037,44 @@ around that pipeline, and what the card then refuses is the draw, which is the c
 - Two equal refused frames give two refusals naming the same cause, for both kinds.
 - One refused frame redrawn every tick is built no more than once.
 - The tree reads `0.9.0` in the manifest, the lock and the changelog, with both gates green over it.
+
+## Item 39 — a surface does not say that the machine cannot draw its graph
+
+**Opened on 2026-12-17 by Siva's call, planned and not worked. No step is taken until Siva says go.** `openRenderer`
+asks `refusal` before it opens anything. `createSurface` does not, and neither does `setGraph`. So a graph that lacks a
+capability or goes past a limit is taken, and the build or the driver refuses it at the first draw or later, in words
+that may not name what is missing. Read off `host/surface.ts` and not run.
+
+**The reason stands on the package's own merits**: the same graph on the same machine gets a sentence from one way in
+and a driver's error from the other.
+
+**What makes it more than one line.**
+
+- `createSurface` answers `Surface | null`, and null means the canvas gave no context. A second meaning would leave a
+  caller unable to tell them apart.
+- `setGraph` already answers `string | null`, so a refusal has a place there.
+- A card that comes back may not have what the lost one had, and the surface makes a new renderer for it.
+
+**Proposed, and Siva's to settle in step 1**: `createSurface` hands the sentence to `onRefused`, or to `onError` where
+there is none, and still answers a surface. It draws nothing until `setGraph` gives it a graph the machine can draw.
+That keeps one meaning for null, and it is how a late refusal arrives today. The other way is to answer
+`{ refusal }` as `openRenderer` does, which changes the type every caller reads.
+
+### Steps
+
+1. **Settle what `createSurface` answers**, and measure today first. No code lands. The measurement: what a caller
+   hears now, on each backend, for a graph past a limit and for one missing a capability.
+2. **`setGraph` asks `refusal`** and answers with its sentence, leaving the graph that was drawing in place. What the
+   device has is read off `renderer.report()`, so no second list of limits is written. The measurement: node tests on
+   both backends, with the refused graph never built.
+3. **`createSurface` asks too**, as step 1 settled, and so does a surface whose card came back. The measurement: node
+   tests, and a check in `node gates/surface.mjs` of a refused first graph followed by one that draws.
+
+### Done when
+
+- A graph past a limit gives the same sentence from `openRenderer`, `createSurface` and `setGraph`.
+- A refused graph makes nothing on the card, and the one before it goes on drawing.
+- What null means from `createSurface` is in its type's comment and held by a test.
 
 ## What is still to be settled, and it does not block item 1
 
@@ -5516,9 +5556,9 @@ and `refusal` counts it as something every WebGPU device does. **What makes it d
 `float-target` is in the core list for WebGPU, so this is either a second name or that one leaving the list.
 
 **`openRenderer` calls `refusal` itself. Landed on 2026-12-17 as Siva's call**, with the device's limits as well as its
-capabilities. A frame WebGPU refuses is not tried on WebGL 2, as `resolve` does not. In `node gates/surface.mjs`, 42 of
+capabilities. A frame WebGPU refuses is not tried on WebGL 2, as `resolve` does not, and Siva confirmed that the same day. In `node gates/surface.mjs`, 42 of
 42 from 41, a frame past a limit is refused by name on each backend and the ones within reach draw. `npm test` is 1,427.
-`createFrameRenderer` and `createSurface` still do not ask.
+`createFrameRenderer` still does not ask, and `createSurface` is item 39.
 
 ---
 
