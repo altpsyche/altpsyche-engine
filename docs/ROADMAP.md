@@ -4549,6 +4549,10 @@ caller gets none.
 
 1. **A build that throws frees what it made, on both backends.** The measurement: a node test on each double where
    every texture and buffer made before the throw is destroyed, red before the change.
+   **Landed on 2026-12-17.** A hundred refused builds left 200 textures alive on the WebGL 2 double and between 200 and
+   700 resources on the WebGPU one, and leave none now. It was wider than this entry said: framebuffers, renderbuffers
+   and linked programs leaked beside the textures, and WebGPU validates after it has made everything, so a frame
+   `validate` refuses was the 700.
 2. **A validation scope around a program's build and its first draw, reported through `onRefused`.** The sentence
    names the frame. Later draws are left out, since a scope every frame costs a promise every frame. The measurement:
    a node test on the double, which has to learn to raise one, and a browser fixture with a wrong layout whose

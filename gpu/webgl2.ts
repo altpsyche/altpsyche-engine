@@ -103,6 +103,41 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string): WebG
   return shader;
 }
 
+/** Takes a resource the build just made under the program's ownership: how it is freed
+ * is recorded in the same call that makes it. */
+type Own = <T>(arena: Arena<T>, make: () => T) => Handle;
+
+/**
+ * Runs the build of one program, and frees what the build had made where it throws.
+ *
+ * A caller is handed no program by a build that threw, so nothing outside the build can
+ * free its textures, and an editor compiling on every keystroke kept a frame's targets
+ * for each refusal (item 29). The frees are the list `dispose` runs as well, so a
+ * resource one of the two gives back the other does too.
+ *
+ * `release` empties the list, so a second dispose frees nothing twice. **To reverse**:
+ * call the build directly and have `dispose` name each resource. **What would change the
+ * answer**: a backend that could refuse a frame before making anything for it, which
+ * needs the compiler's answer first and a driver gives that only by compiling.
+ */
+function freeingOnThrow<P>(build: (own: Own, frees: (() => void)[], release: () => void) => P): P {
+  const frees: (() => void)[] = [];
+  const release = () => {
+    for (const free of frees.splice(0)) free();
+  };
+  const own: Own = (arena, make) => {
+    const handle = arena.allocate(make);
+    frees.push(() => arena.free(handle));
+    return handle;
+  };
+  try {
+    return build(own, frees, release);
+  } catch (cause) {
+    release();
+    throw cause;
+  }
+}
+
 /** The block binding point the frame's one shared uniform block is bound to, where
  * `setUniforms` writes its buffer; the point a per-draw slice's block is bound to,
  * where each draw binds one record's range (item 27); and the first point a
@@ -586,7 +621,7 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
       arena.resetTraffic();
     },
 
-    program(frame: FrameGraph) {
+    program: (frame: FrameGraph) => freeingOnThrow((own, frees, release) => {
       // An unreachable backstop rather than the load-bearing refusal, which moved
       // out to the door with item 12. `openRenderer` runs the selection and then
       // translates a WGSL frame through `glslFrameOf` before any backend is built,
@@ -754,8 +789,17 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
           programCache.request(pipelineStructureOf(frame, spec), () => {
             const linked = gl.createProgram();
             if (!linked) throw new Error('the context refused to make a program');
+            // Owned before it is linked, so a stage that will not compile or a pair that
+            // will not link gives it back with everything else the build made.
+            frees.push(() => gl.deleteProgram(linked));
             const vertex = compile(gl, gl.VERTEX_SHADER, vertexGlsl);
-            const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentGlsl);
+            let fragment: WebGLShader;
+            try {
+              fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentGlsl);
+            } catch (cause) {
+              gl.deleteShader(vertex);
+              throw cause;
+            }
             gl.attachShader(linked, vertex);
             gl.attachShader(linked, fragment);
             gl.linkProgram(linked);
@@ -763,7 +807,6 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
             gl.deleteShader(fragment);
             if (!gl.getProgramParameter(linked, gl.LINK_STATUS)) {
               const log = gl.getProgramInfoLog(linked);
-              gl.deleteProgram(linked);
               throw new Error(log ?? 'the program failed to link and the driver said nothing');
             }
             // Which door the values go through is decided by what the program has,
@@ -862,9 +905,9 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
       for (const { index, spec } of colourSpecs) {
         const record: TextureRecord = {
           spec,
-          handle: textureArena.allocate(() => gl.createTexture() as WebGLTexture),
+          handle: own(textureArena, () => gl.createTexture() as WebGLTexture),
           fboHandle: spec.use.includes('attachment')
-            ? framebufferArena.allocate(() => gl.createFramebuffer() as WebGLFramebuffer)
+            ? own(framebufferArena, () => gl.createFramebuffer() as WebGLFramebuffer)
             : null,
           follows: followsFrame(spec.size),
           width: 0,
@@ -958,7 +1001,7 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
         const kind = depthStencilOf(spec.format) as NonNullable<ReturnType<typeof depthStencilOf>>;
         const record: DepthRecord = {
           spec,
-          handle: renderbufferArena.allocate(() => gl.createRenderbuffer() as WebGLRenderbuffer),
+          handle: own(renderbufferArena, () => gl.createRenderbuffer() as WebGLRenderbuffer),
           internal: kind.internal,
           point: kind.point,
           depth: kind.depth,
@@ -1008,8 +1051,8 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
         const samples = withinDevice(index, spec.samples as number);
         const record: MultisampleRecord = {
           spec,
-          handle: renderbufferArena.allocate(() => gl.createRenderbuffer() as WebGLRenderbuffer),
-          fboHandle: framebufferArena.allocate(() => gl.createFramebuffer() as WebGLFramebuffer),
+          handle: own(renderbufferArena, () => gl.createRenderbuffer() as WebGLRenderbuffer),
+          fboHandle: own(framebufferArena, () => gl.createFramebuffer() as WebGLFramebuffer),
           samples,
           follows: followsFrame(spec.size),
           width: 0,
@@ -1051,7 +1094,6 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
       // (item 22). Cached by the geometry's index (item 87), so two passes drawing
       // one primitive upload it once. A geometry the frame does not declare, or one
       // whose index buffer it names but does not carry, is refused by name.
-      const geometryHandles: Handle[] = [];
       const geometryPlans = new Map<number, GL2Geometry>();
       // How many float components one vertex attribute carries, read off the
       // format the generator wrote the bytes under. WebGL 2 reads them as floats,
@@ -1081,8 +1123,7 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
         const vertices = resourceOf(frame, handle);
         if (!vertices || vertices.kind !== 'vertices') throw new Error(`the frame for "${frame.id}" draws resource ${key}, which is no geometry it declares`);
         if (!vertices.data) throw new Error(`the geometry ${key} on "${frame.id}" arrived with no vertices to draw`);
-        const vertexHandle = arena.allocate(() => gl.createBuffer() as WebGLBuffer);
-        geometryHandles.push(vertexHandle);
+        const vertexHandle = own(arena, () => gl.createBuffer() as WebGLBuffer);
         const vertexBuffer = arena.resolve(vertexHandle);
         gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
         gl.bufferData(gl.ARRAY_BUFFER, vertices.data, gl.STATIC_DRAW);
@@ -1099,8 +1140,7 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
             throw new Error(`the geometry ${key} on "${frame.id}" orders itself by resource ${indexOf(vertices.indices)}, which it does not declare`);
           }
           if (!indices.data) throw new Error(`the geometry ${key} on "${frame.id}" arrived with no indices to order it`);
-          const indexHandle = arena.allocate(() => gl.createBuffer() as WebGLBuffer);
-          geometryHandles.push(indexHandle);
+          const indexHandle = own(arena, () => gl.createBuffer() as WebGLBuffer);
           const indexBuffer = arena.resolve(indexHandle);
           gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
           gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices.data, gl.STATIC_DRAW);
@@ -1223,13 +1263,11 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
       // and freed on dispose. Its bytes are the first contents of a resident
       // resource, so they are counted through `arena.wrote` the way the geometry
       // (item 77) and the WebGPU backend count theirs (item 22).
-      const perDrawHandles: Handle[] = [];
       const perDrawGLBuffers = new Map<number, WebGLBuffer>();
       for (const index of perDrawResources.keys()) {
         const spec = frame.resources[index];
         if (!spec || spec.kind !== 'buffer') continue;
-        const handle = arena.allocate(() => gl.createBuffer() as WebGLBuffer);
-        perDrawHandles.push(handle);
+        const handle = own(arena, () => gl.createBuffer() as WebGLBuffer);
         const buffer = arena.resolve(handle);
         gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
         if (spec.data) {
@@ -1251,13 +1289,11 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
       // A scene's per-object buffer carries a record per copy the shader reads by
       // `gl_InstanceID`, the shared views buffer one matrix per view; both reach the
       // card as bytes here, bound whole per pass below.
-      const storageHandles: Handle[] = [];
       const storageGLBuffers = new Map<number, WebGLBuffer>();
       for (const index of storageResources) {
         const spec = frame.resources[index];
         if (!spec || spec.kind !== 'buffer') continue;
-        const handle = arena.allocate(() => gl.createBuffer() as WebGLBuffer);
-        storageHandles.push(handle);
+        const handle = own(arena, () => gl.createBuffer() as WebGLBuffer);
         const buffer = arena.resolve(handle);
         gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
         if (spec.data) {
@@ -1430,7 +1466,7 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
         }
         let mrtFbo: Handle | null = null;
         if (targets.length > 1) {
-          mrtFbo = framebufferArena.allocate(() => gl.createFramebuffer() as WebGLFramebuffer);
+          mrtFbo = own(framebufferArena, () => gl.createFramebuffer() as WebGLFramebuffer);
           attachTargets(mrtFbo, targets);
         }
         // The depth or stencil this pass tests against (item 48). The pass names the
@@ -1584,7 +1620,7 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
       // float leaves a bit pattern the driver reads back as ~4e-45 rather than 3,
       // so an int member is written through this view of the same buffer instead.
       const words = bytes ? new Int32Array(bytes.buffer) : null;
-      const uboHandle = blockLayoutMap ? arena.allocate(() => gl.createBuffer() as WebGLBuffer) : null;
+      const uboHandle = blockLayoutMap ? own(arena, () => gl.createBuffer() as WebGLBuffer) : null;
       const ubo = uboHandle === null ? null : arena.resolve(uboHandle);
 
       // Loose uniform locations, one map per linked program, for a frame whose
@@ -1903,39 +1939,13 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
         },
 
         dispose() {
-          // The uniform buffer, every texture and its framebuffer, and each linked
-          // program are this program's own. The buffers and textures go back to
-          // their arenas; a program two passes shared is deleted once.
-          if (uboHandle !== null) arena.free(uboHandle);
-          // The vertex and index buffers of the shader's own geometry go back to the
-          // buffer arena beside the uniform block (item 77).
-          for (const handle of geometryHandles) arena.free(handle);
-          // The per-draw uniform buffers go back to the buffer arena beside them
-          // (item 27).
-          for (const handle of perDrawHandles) arena.free(handle);
-          // The read-only storage buffers go back to the buffer arena beside the
-          // per-draw ones (item 92).
-          for (const handle of storageHandles) arena.free(handle);
-          for (const record of textures.values()) {
-            textureArena.free(record.handle);
-            if (record.fboHandle !== null) framebufferArena.free(record.fboHandle);
-          }
-          // The depth and stencil renderbuffers go back to their own arena (item 48).
-          for (const record of depthTargets.values()) renderbufferArena.free(record.handle);
-          // A multisample colour attachment is a renderbuffer and a framebuffer of
-          // its own (item 80); both go back to the arenas beside the depth and
-          // per-texture ones.
-          for (const record of multisampleColours.values()) {
-            renderbufferArena.free(record.handle);
-            framebufferArena.free(record.fboHandle);
-          }
-          // A multiple-target pass allocated a framebuffer of its own (item 47); it
-          // goes back to the arena beside the per-texture ones.
-          for (const plan of plans) if (plan.mrtFbo !== null) framebufferArena.free(plan.mrtFbo);
-          for (const program of new Set(plans.map((plan) => plan.program))) gl.deleteProgram(program);
+          // Every buffer, texture, framebuffer and renderbuffer this program owns goes
+          // back to its arena, and each linked program is deleted once however many
+          // passes drew with it. The list is the one a build that threw runs.
+          release();
         },
       };
-    },
+    }),
 
     resize(w: number, h: number) {
       width = w;

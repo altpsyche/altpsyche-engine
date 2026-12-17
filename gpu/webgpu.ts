@@ -507,12 +507,30 @@ export function createWebGPUBackend(
       };
       const textureHandles = new Map<number, Handle>();
 
+      // Gives back everything this program allocated, which `dispose` runs and so does a
+      // build that throws (item 29): a caller is handed no program by one, so nothing
+      // outside it could free what it had made. `validate` runs through the pass plan,
+      // after every buffer and texture exists, so a frame it refuses is one of these.
+      // The backend's own ladder sampler is in neither list and outlives both.
+      const release = () => {
+        for (const handle of owned) arena.free(handle);
+        owned.length = 0;
+        for (const handle of textureHandles.values()) arena.free(handle);
+        textureHandles.clear();
+      };
+
       // Everything a program owns is made once, here, and handed to the per-frame
       // methods below rather than built alongside them. A resize is the one thing
       // that remakes any of it, and the draw calls the builders it hands back to do
       // that. Separating the two is what lets a later description change the frame
       // without remaking the card resources under it.
-      const made_once = buildResources();
+      let made_once: ReturnType<typeof buildResources>;
+      try {
+        made_once = buildResources();
+      } catch (cause) {
+        release();
+        throw cause;
+      }
       const {
         values,
         bufferHandle,
@@ -1344,10 +1362,7 @@ export function createWebGPUBackend(
           // handles `own` collected — the uniform block, the buffers, the samplers
           // and the query sets — and the textures kept by name. The object maps are
           // cleared after, since the objects behind them are gone with their slots.
-          for (const handle of owned) arena.free(handle);
-          owned.length = 0;
-          for (const handle of textureHandles.values()) arena.free(handle);
-          textureHandles.clear();
+          release();
           times.clear();
           counting.clear();
           textures.clear();

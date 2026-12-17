@@ -184,8 +184,15 @@ export interface FakeGLCall {
   [field: string]: unknown;
 }
 
+/** The kinds of object a context hands out and takes back through a delete of its own. */
+export type GLObjectKind = 'buffer' | 'texture' | 'framebuffer' | 'renderbuffer' | 'program' | 'shader';
+
 export interface FakeGL {
   canvas: HTMLCanvasElement;
+  /** How many objects of each kind were made and not yet deleted, which is what
+   * `Lifetimes` says on the other double. Counted by identity, so deleting one
+   * object twice does not hide another that was never deleted. */
+  alive(): Record<GLObjectKind, number>;
   calls: FakeGLCall[];
   of(name: string): FakeGLCall[];
   /** The attributes the backend asked the canvas for, which is where
@@ -262,6 +269,24 @@ export function createFakeGL({ context = true } = {}): FakeGL {
   const answers = new Map<number, [string, number]>(CEILINGS.map(([name, value], at) => [0x9000 + at, [name, value]]));
   const pnames = Object.fromEntries(CEILINGS.map(([name], at) => [name, 0x9000 + at]));
 
+  const live: Record<GLObjectKind, Set<object>> = {
+    buffer: new Set(),
+    texture: new Set(),
+    framebuffer: new Set(),
+    renderbuffer: new Set(),
+    program: new Set(),
+    shader: new Set(),
+  };
+  const born = <T extends object>(kind: GLObjectKind, made: T): T => {
+    live[kind].add(made);
+    return made;
+  };
+  const died = (kind: GLObjectKind, held: object | null) => {
+    if (held) live[kind].delete(held);
+  };
+  state.alive = () =>
+    Object.fromEntries(Object.entries(live).map(([kind, held]) => [kind, held.size])) as Record<GLObjectKind, number>;
+
   const record = (call: string, fields: Record<string, unknown> = {}) => calls.push({ call, ...fields });
 
   /** The framebuffers this context has handed out and which of them is bound, so an
@@ -296,8 +321,11 @@ export function createFakeGL({ context = true } = {}): FakeGL {
     },
     getSupportedExtensions: () => state.extensions,
 
-    createBuffer: () => ({ buffer: true }),
-    deleteBuffer: () => record('deleteBuffer'),
+    createBuffer: () => born('buffer', { buffer: true }),
+    deleteBuffer: (held: object | null) => {
+      died('buffer', held);
+      record('deleteBuffer');
+    },
     bindBuffer: (target: number) => record('bindBuffer', { target }),
     /** Which winding counts as a front face (item 20). A frame translated from
      * WGSL carries naga's clip-space y negation, which reverses the order a
@@ -337,17 +365,23 @@ export function createFakeGL({ context = true } = {}): FakeGL {
     uniformBlockBinding: (_program: unknown, block: number, binding: number) =>
       record('uniformBlockBinding', { block, binding }),
 
-    createShader: (type: number) => ({ type }),
+    createShader: (type: number) => born('shader', { type }),
     shaderSource: (shader: { type: number }, source: string) => record('shaderSource', { type: shader.type, source }),
     compileShader: () => record('compileShader'),
-    deleteShader: () => record('deleteShader'),
+    deleteShader: (held: object | null) => {
+      died('shader', held);
+      record('deleteShader');
+    },
     getShaderParameter: () => state.compileLog === null,
     getShaderInfoLog: () => state.compileLog,
 
-    createProgram: () => ({ program: true }),
+    createProgram: () => born('program', { program: true }),
     attachShader: () => record('attachShader'),
     linkProgram: () => record('linkProgram'),
-    deleteProgram: () => record('deleteProgram'),
+    deleteProgram: (held: object | null) => {
+      died('program', held);
+      record('deleteProgram');
+    },
     useProgram: () => record('useProgram'),
     getProgramInfoLog: () => state.linkLog,
     getProgramParameter: (_program: unknown, name: number) => {
@@ -422,8 +456,11 @@ export function createFakeGL({ context = true } = {}): FakeGL {
     // Textures a pass writes and a later pass samples (item 46). The fake keeps no
     // pixels — a real driver's are `backends.mjs`'s to hold — so these record what
     // the backend asked for and hand back an object the backend can bind again.
-    createTexture: () => ({ texture: true }),
-    deleteTexture: () => record('deleteTexture'),
+    createTexture: () => born('texture', { texture: true }),
+    deleteTexture: (held: object | null) => {
+      died('texture', held);
+      record('deleteTexture');
+    },
     bindTexture: (target: number) => record('bindTexture', { target }),
     activeTexture: (unit: number) => record('activeTexture', { unit }),
     texImage2D: (
@@ -466,8 +503,11 @@ export function createFakeGL({ context = true } = {}): FakeGL {
     // colour it draws beside — which is the difference between a complete
     // framebuffer and `FRAMEBUFFER_INCOMPLETE_MULTISAMPLE`. `fbo` is the number the
     // fake gave the framebuffer bound at the time, `null` for the canvas.
-    createFramebuffer: () => ({ framebuffer: true, fbo: framebuffers++ }),
-    deleteFramebuffer: () => record('deleteFramebuffer'),
+    createFramebuffer: () => born('framebuffer', { framebuffer: true, fbo: framebuffers++ }),
+    deleteFramebuffer: (held: object | null) => {
+      died('framebuffer', held);
+      record('deleteFramebuffer');
+    },
     bindFramebuffer: (target: number, framebuffer: unknown) => {
       boundFramebuffer = (framebuffer as { fbo?: number } | null)?.fbo ?? null;
       // The record keeps `bound` and not the number: which framebuffer is bound is
@@ -510,8 +550,11 @@ export function createFakeGL({ context = true } = {}): FakeGL {
     // pass's framebuffer at the point its format keeps. The fake keeps no pixels —
     // a real driver's are `backends.mjs`'s to hold — so these record what the
     // backend asked for and hand back an object it can bind and attach again.
-    createRenderbuffer: () => ({ renderbuffer: true }),
-    deleteRenderbuffer: () => record('deleteRenderbuffer'),
+    createRenderbuffer: () => born('renderbuffer', { renderbuffer: true }),
+    deleteRenderbuffer: (held: object | null) => {
+      died('renderbuffer', held);
+      record('deleteRenderbuffer');
+    },
     bindRenderbuffer: (target: number) => record('bindRenderbuffer', { target }),
     renderbufferStorage: (target: number, internal: number, width: number, height: number) =>
       record('renderbufferStorage', { target, internal, width, height }),
