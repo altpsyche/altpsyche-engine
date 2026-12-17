@@ -11,9 +11,11 @@
  */
 import type { BufferHandle } from '../graph/handles.js';
 import type { BufferReading } from '../graph/reading.js';
+import { refusal, type DeviceCapabilities } from '../graph/refusal.js';
 import type { BackendName, FrameGraph, UniformValue } from '../graph/types.js';
 import { heldPictureKey } from '../pipeline/cache.js';
 import { createFrameRenderer, handedInAgain, PROGRAM_CACHE_LIMIT, submit, type FrameRenderer, type RendererOptions } from '../gpu/renderer.js';
+import { reportedCapabilities } from '../gpu/select.js';
 import type { Range } from '../resource/arena.js';
 
 export interface SurfaceOptions extends RendererOptions {
@@ -123,7 +125,13 @@ export interface Surface {
    * A source that will not compile leaves the last one that did still drawing
    * and its message is returned, because a reader editing a shader wants the
    * error and the picture rather than a blank rectangle. Null means the swap
-   * took. On WebGPU a refusal can still follow a null, since the card answers later:
+   * took.
+   *
+   * A graph this machine cannot draw is refused before anything is made for it, in the
+   * sentence `refusal` gives (item 39). A surface whose card is away takes the graph and
+   * asks when the card is back, where a refusal arrives on `onRefused`.
+   *
+   * On WebGPU a refusal can still follow a null, since the card answers later:
    * it arrives on `onRefused`, and the surface goes back to the last graph not refused.
    */
   setGraph(next: FrameGraph): string | null;
@@ -136,7 +144,8 @@ export interface Surface {
    * reading is 5.0. A loop is not the place to call this from.
    *
    * Null means the graphics card has been taken back or the surface has been
-   * disposed, so there is nothing to read. See the decision above for why this
+   * disposed, so there is nothing to read. A surface waiting for a graph this machine can
+   * draw rejects with the reason instead, and so does `readBuffer`. See the decision above for why this
    * is a method and not an accessor onto the renderer underneath. */
   read(): Promise<Uint8Array | null>;
   /** The bytes a buffer of the graph now showing held after the last frame drawn, and the
@@ -208,6 +217,18 @@ export function resolveDensity(dpr: [number, number] | undefined, offered: numbe
  * today by calling `seek` when the page is shown again. */
 const LONGEST_FRAME = 250;
 
+/**
+ * A surface drawing `graph` on this canvas, or null where the canvas gave no context.
+ *
+ * **Null means that and nothing else** (item 39, Siva's call of 2026-12-17). A graph this
+ * machine cannot draw still gets a surface, which draws nothing until `setGraph` gives it
+ * one the machine can. `onRefused` is told why, or `onError` where there is none, in the
+ * sentence `openRenderer` would have answered, once the surface has been handed back.
+ *
+ * **To reverse**: answer `{ refusal }` as `openRenderer` does, which changes the type every
+ * caller reads. **What would change the answer**: a caller with nothing to do with a
+ * surface that has no picture.
+ */
 export async function createSurface(
   canvas: HTMLCanvasElement,
   graph: FrameGraph,
@@ -264,6 +285,9 @@ export async function createSurface(
         if (!running) drawOne();
       }
     }
+    tell(message, refused);
+  };
+  const tell = (message: string, refused: FrameGraph) => {
     if (options.onRefused) options.onRefused(message, refused);
     else if (options.onError) options.onError(message);
     // This handler is always there, so the browser never sees the error go unheard and
@@ -273,6 +297,38 @@ export async function createSurface(
 
   let renderer: FrameRenderer | null = await createFrameRenderer(canvas, { ...options, onRefused: onRefusedLate });
   if (!renderer) return null;
+
+  // What this machine has, read once for each renderer. A WebGL 2 context answers one
+  // question at a time and each waits on the driver, so a figure handed over every tick
+  // would pay for all of them every tick.
+  let has: DeviceCapabilities = reportedCapabilities(renderer.backend, renderer.report());
+  // Why `current` cannot be drawn here, or null where it can. While there is a reason
+  // nothing is drawn, because a backend handed such a graph may draw it wrong and say
+  // nothing (item 39).
+  let cannot: string | null = null;
+  /** Asks of the graph in hand, going back to the last this machine can draw where it
+   * cannot draw that. Answers what is left to tell the caller. */
+  const ask = (): (() => void) | null => {
+    const asked = current;
+    const message = refusal(asked, has);
+    // A card that came back may have less than the one these were drawn on.
+    const drawable = earlier.filter((one) => refusal(one, has) === null);
+    earlier.splice(0, earlier.length, ...drawable);
+    const back = message === null ? undefined : earlier.pop();
+    if (back) current = back;
+    cannot = back ? null : message;
+    return message === null ? null : () => tell(message, asked);
+  };
+  const replace = (next: FrameGraph) => {
+    // One that was never drawn is no graph to go back to.
+    if (cannot === null) take(next);
+    else current = next;
+    cannot = null;
+  };
+  // Told once the caller has the surface in hand, since what a handler does about it is
+  // give the surface another graph.
+  const refusedFirst = ask();
+  const telling = refusedFirst && setTimeout(refusedFirst, 0);
 
   let width = canvas.clientWidth || canvas.width;
   let height = canvas.clientHeight || canvas.height;
@@ -295,7 +351,7 @@ export async function createSurface(
   applySize();
 
   const drawOne = () => {
-    if (!renderer || lost) return;
+    if (!renderer || lost || cannot !== null) return;
     try {
       submit(renderer, current, options.uniforms(elapsed));
     } catch (e) {
@@ -363,8 +419,11 @@ export async function createSurface(
         options.onError?.('the graphics card came back and would not give a context');
         return;
       }
+      has = reportedCapabilities(renderer.backend, renderer.report());
+      const refused = ask();
       applySize();
       options.onContextRestored?.();
+      refused?.();
       start();
     });
   };
@@ -405,11 +464,13 @@ export async function createSurface(
     start,
     stop,
     setGraph(next) {
-      if (next === current) return null;
+      if (next === current) return cannot;
       if (!renderer || lost) {
-        take(next);
+        replace(next);
         return null;
       }
+      const refused = refusal(next, has);
+      if (refused !== null) return refused;
       // A graph this surface left is being handed in and not redrawn, so one that was
       // refused before is refused out loud again and goes back again (item 38). The one
       // already showing returned above: nothing changed, and it has had its say.
@@ -423,7 +484,7 @@ export async function createSurface(
       } catch (e) {
         return String((e as Error).message ?? e);
       }
-      take(next);
+      replace(next);
       return null;
     },
     async read() {
@@ -432,6 +493,8 @@ export async function createSurface(
       // that follows it, the renderer this surface holds is a different object
       // or none at all, and a caller that had been handed one would not know.
       if (!renderer || lost) return null;
+      // Null is a card that has gone, so this is the sentence instead.
+      if (cannot !== null) throw new Error(cannot);
       // `frame` draws and reads in one step, so this does not stop the loop or
       // re-enter it — it puts one extra frame through at the current clock and
       // the next tick draws over it. The row-stride arithmetic that makes the
@@ -440,6 +503,7 @@ export async function createSurface(
     },
     async readBuffer(buffer, range) {
       if (!renderer || lost) return null;
+      if (cannot !== null) throw new Error(cannot);
       return await renderer.readBuffer(current, buffer, range);
     },
     resize(w, h) {
@@ -453,6 +517,7 @@ export async function createSurface(
     dispose() {
       stop();
       gone = true;
+      if (telling) clearTimeout(telling);
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
       renderer?.dispose();

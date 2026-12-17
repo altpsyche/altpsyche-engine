@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: item 39.** Items 35 and 36 landed all their steps the same day. Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: nothing but the release.** Items 35, 36 and 39 landed all their steps the same day. Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -19,7 +19,7 @@ since an item keeps its number and the review put defects in front of features.
    refusals. **It is tagged and on npm as of 2026-12-17**, published by hand because GitHub starts no job while the
    account has a billing lock. So it carries no provenance attestation, and neither does `0.8.0`.
 2. **Making `refusal` true**: item 31, landed and not released. The items after it add refusals to the same place.
-   Item 39 belongs here and is being worked.
+   Item 39 belongs here and landed after it.
 3. **Features**: items 27, 25 and 26, landed and not released. Item 37 is closed, and what it asked about is not built.
 4. **Reach**: items 32, 33 and 34, landed and not released.
 5. **Structure**: items 36 and 35, landed and not released.
@@ -5215,7 +5215,8 @@ around that pipeline, and what the card then refuses is the draw, which is the c
 
 ## Item 39 — a surface does not say that the machine cannot draw its graph
 
-**Opened on 2026-12-17 by Siva's call, and Siva said go the same day.** `openRenderer`
+**Opened on 2026-12-17 by Siva's call and landed the same day, all three steps.** What follows is the plan as written,
+with the readings beside the steps. `openRenderer`
 asks `refusal` before it opens anything. `createSurface` does not, and neither does `setGraph`. So a graph that lacks a
 capability or goes past a limit is taken, and the build or the driver refuses it at the first draw or later, in words
 that may not name what is missing. Read off `host/surface.ts` and not run.
@@ -5250,15 +5251,24 @@ That keeps one meaning for null, and it is how a late refusal arrives today. The
    | a compute stage on WebGL 2 | refused by name | the backend's own sentence at the draw, naming one need of two |
 2. **`setGraph` asks `refusal`** and answers with its sentence, leaving the graph that was drawing in place. What the
    device has is read off `renderer.report()`, so no second list of limits is written. The measurement: node tests on
-   both backends, with the refused graph never built.
+   both backends, with the refused graph never built. **Landed on 2026-12-17.** What the machine has is read once for each
+   renderer and not at each graph, since a WebGL 2 context answers one ceiling at a time.
 3. **`createSurface` asks too**, as step 1 settled, and so does a surface whose card came back. The measurement: node
-   tests, and a check in `node gates/surface.mjs` of a refused first graph followed by one that draws.
+   tests, and a check in `node gates/surface.mjs` of a refused first graph followed by one that draws. **Landed on
+   2026-12-17** in step 2's commit, since both are one question asked of one held answer. 20 tests in
+   `tests/surface-refusal.test.ts`, and `surface.mjs` 46 of 46 from 44. The caller is told once the surface is in hand, so
+   a handler can give it another graph. `read` and `readBuffer` reject with the sentence, because null there means a card
+   that has gone. A card that comes back with less goes back to the last graph it can draw, as a late refusal does.
 
 ### Done when
 
 - A graph past a limit gives the same sentence from `openRenderer`, `createSurface` and `setGraph`.
 - A refused graph makes nothing on the card, and the one before it goes on drawing.
 - What null means from `createSurface` is in its type's comment and held by a test.
+
+**All three hold.** The first two over the four rows of step 1, in `tests/surface-refusal.test.ts`, and the four were read
+again in Chromium: each gives one sentence from all three. **What is not covered**: a graph in a language the backend does
+not speak is refused by the draw in the backend's words, because `refusal` is not what answers for a language.
 
 ## What is still to be settled, and it does not block item 1
 

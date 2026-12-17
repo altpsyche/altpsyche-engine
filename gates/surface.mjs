@@ -505,6 +505,36 @@ const gpuResults = await gpuPage.evaluate(
         /a texture of 1048576 by 1, and MAX_TEXTURE_SIZE is \d+/.test(opening[4] ?? ''),
       detail: opening.join(' / '),
     });
+    // A surface handed one it cannot draw first, and then one it can (item 39). The sentence
+    // has to be the one `openRenderer` answered above.
+    for (const [backend, frame, then, named] of /** @type {const} */ ([
+      ['webgpu', nine.frame, adding.webgpu, opening[0]],
+      ['webgl2', nine.wide, adding.webgl2, opening[4]],
+    ])) {
+      /** @type {string[]} */
+      const told = [];
+      const held = await window.createSurface(document.createElement('canvas'), frame, {
+        backend,
+        pixelsOnly: true,
+        ...(backend === 'webgpu' ? { device } : {}),
+        uniforms: () => ({}),
+        onRefused: (message) => told.push(message),
+      });
+      held?.resize(16, 16);
+      await sleep(100);
+      const before = await held?.read().catch((cause) => String(cause.message ?? cause));
+      const taken = held?.setGraph(then);
+      const pixels = await held?.read();
+      const again = held?.setGraph(frame);
+      const kept = await held?.read();
+      await sleep(100);
+      held?.dispose();
+      checks.push({
+        name: `a surface says by name that the machine cannot draw its graph, and draws the next, on ${backend}`,
+        ok: told.length === 1 && told[0] === named && before === named && taken === null && pixels?.[0] === 50 && again === named && kept?.[0] === 50,
+        detail: `told ${told.length} times: ${told[0]} / then red ${pixels?.[0]}, refused again by setGraph, and red ${kept?.[0]}`,
+      });
+    }
     roomy?.destroy();
 
     // A WebGPU frame calls nothing this file can patch the way it patches

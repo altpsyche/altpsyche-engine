@@ -58,7 +58,11 @@ WebGL 2 is drawn as its GLSL translation, so the frame that comes back is the on
 actually draws. Where no translation was needed it is the same object.
 
 `createSurface` is a running loop on a canvas: it draws, resizes, pauses and recovers a lost
-card. `createFrameRenderer` is the primitive under `openRenderer` — one renderer and no loop,
+card. **It asks `refusal` too, and so does `setGraph`.** A graph this machine cannot draw gets one sentence,
+the one `openRenderer` answers. `setGraph` returns it and leaves the graph before it drawing. `createSurface`
+hands it to `onRefused`, or to `onError` where there is none, just after it gives you the surface. That
+surface draws nothing until `setGraph` gives it a graph the machine can draw, and `read` and `readBuffer`
+reject with the sentence until then. `createFrameRenderer` is the primitive under `openRenderer` — one renderer and no loop,
 building the backend it is told to build — for a caller that already knows which one it wants;
 `submit` draws one frame through it, and `SubmitOptions.into` says where the frame lands: a WebGPU
 texture at least the frame's size, in `rgba8unorm` or `rgba8unorm-srgb`, or the draw throws a
@@ -101,7 +105,8 @@ Each frame object is told once, so a loop redrawing a refused one builds it once
 handed in later is refused again. Later draws are not watched, since watching one costs a promise
 every frame, and an error heard here does not also reach the device's `uncapturederror`. A surface
 whose showing graph is refused goes back to the last one that was not, and leaves the picture alone
-where you have already moved on. WebGL 2 answers from the call itself and never uses this.
+where you have already moved on. WebGL 2 answers from the call itself and never uses this,
+so there only a surface calls it, for a graph the machine cannot draw.
 
 **Every frame is drawn on the canvas it was given, whatever kind of canvas that is**: one on the
 page, one not on it yet, or an `OffscreenCanvas` in a worker. **`RendererOptions.pixelsOnly: true`

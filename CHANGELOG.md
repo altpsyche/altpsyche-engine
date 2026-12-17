@@ -21,6 +21,11 @@ types `BufferReading`, `PassRepeat`, `DeviceLimits` and `DeviceCeilings`, and no
 - **`openRenderer` answers with a refusal where it used to hand back a renderer that could not draw the
   frame.** It asks `refusal` now, for capabilities and for limits. A frame WebGPU cannot draw is refused
   and not tried on WebGL 2. Name the backend to choose that one.
+- **A surface refuses a graph the machine cannot draw, as `openRenderer` does.** `setGraph` answers the
+  sentence and the graph before it goes on drawing. `createSurface` still gives a surface, which draws
+  nothing until `setGraph` gives it a graph the machine can draw, and the sentence goes to `onRefused`, or
+  to `onError` if you gave none. Until then `read` and `readBuffer` reject with it. Some of these graphs
+  used to draw wrong with nothing said.
 - **More is refused before anything is drawn.** `refusal` and `resolve` now read what a graph needs off
   the graph, so one that only computes is refused on WebGL 2 by name where it threw later. Hand them the
   whole graph: a call that leaves out `passes` is answered without them.

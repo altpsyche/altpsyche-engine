@@ -47,7 +47,7 @@ why the three-state reading and the SwiftShader assertion exist.
 
 ### 2026-12-17, Linux, programs that keep their buffers are read on a card, and no count moved
 
-Taken over item 35, at the source of `ead87d6`, after any tag and before the next. One run, on the same
+Taken over item 35, at the source of `ead87d6`, after any tag and before the next, and again with item 39 on top. On the same
 machine and driver as the row below, 620.85.02.
 
 ```
@@ -60,8 +60,10 @@ PASS both backends are on the card  nvidia / blackwell, ANGLE (NVIDIA Corporatio
 **40 PASS and 0 FAIL in `gates/card.mjs`, and 84 of 84 in `gates/agree.mjs --card`**, which draws geometry
 that grows and shrinks and textures handed other contents, each in the program it had.
 
-**What this row cannot say.** The cost of a read every frame came back as no number, because the window
-was withheld for 67 frames, so nothing is claimed for it. A list read by `arrayLength` at four lengths
+The second run reads the same counts. The first gave no number for what a read every frame costs, because its
+window was withheld for 67 frames. The second gave 16.7, 16.8 and 16.8 ms between frames with one.
+
+**What this row cannot say.** A list read by `arrayLength` at four lengths
 is in `gates/surface.mjs`, which has not been run on a card.
 
 ### 2026-12-17, Linux, the prepared `0.9.0` tree is read on a card, and two counts moved before it did

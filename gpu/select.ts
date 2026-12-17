@@ -54,9 +54,9 @@
  * decision fixes is the default a caller gets when they name nothing, which today
  * is WebGL 2, silently, on a machine whose adapter would have come back.
  */
-import type { BackendName, FrameGraph, PassSpec, PipelineSpec, ResourceSpec, ShaderTarget } from '../graph/types.js';
+import type { BackendName, DeviceReport, FrameGraph, PassSpec, PipelineSpec, ResourceSpec, ShaderTarget } from '../graph/types.js';
 import type { Capability } from '../graph/capability.js';
-import { refusal } from '../graph/refusal.js';
+import { refusal, type DeviceCapabilities } from '../graph/refusal.js';
 import type { DeviceCeilings } from '../graph/limits.js';
 
 /**
@@ -273,6 +273,11 @@ export function webgl2Capabilities(extensions: Iterable<string>): ReadonlySet<Ca
   const capabilities = new Set<Capability>(WEBGL2_CORE);
   for (const [capability, extension] of WEBGL2_OPTIONAL) if (has.has(extension)) capabilities.add(capability);
   return capabilities;
+}
+
+/** What `refusal` asks of a device, off the report of a renderer already built on it (item 39). */
+export function reportedCapabilities(backend: BackendName, { features, limits }: DeviceReport): DeviceCapabilities {
+  return { backend, capabilities: (backend === 'webgpu' ? webgpuCapabilities : webgl2Capabilities)(features), limits };
 }
 
 /**
