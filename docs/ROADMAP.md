@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: nothing but the release.** Items 35, 36 and 39 landed all their steps the same day. Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: nothing but the release.** Items 35, 36, 39 and 40 landed all their steps the same day. Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -5270,6 +5270,38 @@ That keeps one meaning for null, and it is how a late refusal arrives today. The
 again in Chromium: each gives one sentence from all three. **What is not covered**: a graph in a language the backend does
 not speak is refused by the draw in the backend's words, because `refusal` is not what answers for a language.
 
+## Item 40 — four measured defects that block the next release
+
+**Opened on 2026-12-17 by Siva's call, to be worked after item 39 and before any tag, and landed the same day.** The first came from the site
+that draws with this package, and the other three were filed here the same day. Each is a frame that is drawn wrong or
+not at all, so each is a defect on this package's own account.
+
+1. **A translator that numbers its names gets no uniforms on WebGL 2.** Slang numbers every name, so `u_time` is
+   `u_time_0` in its GLSL. Item 31 step 4 stopped dropping the number, because it wrote `u_light_2` over `u_light`, and
+   said a translator like that would have to say so. Nothing let it. **Measured on 2026-12-17 with the site's
+   `base-slang` against `c8da5e7`**: 0 of 6 preview frames agree with WebGPU, where `0.9.0` reads 6 of 6. A frame gets a
+   field that says its names are numbered, and the number is dropped only there. The measurement: a frame Slang
+   compiled, holding `u_light` and `u_light_2`, in `node gates/agree.mjs`, red first. **Landed as `numberedNames`**: 0, 0, 0
+   for 64, 255, 0 before and right after. The site's own `base-slang` at six times is 0 off WebGPU at worst with the
+   field and 253 without. That was read off its built files here, and the site's preview gate was not run: the site
+   has to set the field first.
+2. **`frameOf` drops `requires`**, so a description that names `depth-clamp` is filled into a graph `refusal` takes. The
+   measurement: a test that fills one and reads it back, red first. **Landed**, in `tests/frame-filling.test.ts`.
+3. **An odd count of `uint16` indices throws on WebGPU**, because a write to a buffer is whole words there. The
+   measurement: a frame with nine of them in `node gates/agree.mjs`, red first. **Landed**: the last word is filled with
+   zeros on its way to the card, and the count is as it was.
+4. **A per-draw slice both stages read draws black on WebGL 2**, because only one of the two blocks naga writes is
+   bound. The measurement: a frame of it in `node gates/agree.mjs`, red first. **Landed**: the context raised 0x502 over
+   black before.
+
+### Done when
+
+- Each of the four has a case that was red before its fix and is green after, and the last reading is of all of them.
+- `u_light` and `u_light_2` are fed apart, whether or not the frame's names are numbered.
+- `gate:browser` and `gate:card` are read over the batch.
+
+**All three hold.** `agree.mjs` reads 88 of 88 over 44 frames, on the software renderer and on an RTX 5080.
+
 ## What is still to be settled, and it does not block item 1
 
 ### The bound the layer above the renderer is built to — **this is the next work, chosen by Siva on 2026-09-12**
@@ -5705,14 +5737,6 @@ real card, and that `setGraph` returns its refusal from the call, which a build 
 `examples/orbit-shadow` does. **What makes it doubtful** is only its shape, since it may be an option on `createSurface`
 rather than a third way in.
 
-### One candidate left on 2026-12-17 by item 26, a defect and measured
-
-**`frameOf` drops `requires`.** It builds the filled frame field by field in `toy/frame.ts` and that field is not
-among them, where `glslFrameOf` beside it carries it. So a description that names `depth-clamp` or `timestamp`, the two
-needs no other field shows, is filled into a graph that `refusal` answers null for. Run on 2026-12-17: a description
-naming `depth-clamp` came back with `requires` undefined. **What would settle it** is a test
-that fills a description with `requires` and reads it back, and one line.
-
 ### One candidate left on 2026-12-17 by item 29, an idea and not an item
 
 **A resize that throws partway leaves a program half remade.** Item 29 frees what a build made where the build throws,
@@ -5731,24 +5755,19 @@ the first and, by the specification's table, past the second. **What makes it do
 `BYTES_PER_PIXEL`: a target in `rgba8unorm` counts as 8 there and not 4, and each is aligned, so it is a second table of
 formats to keep right. No graph here has gone past it.
 
-### One candidate left on 2026-12-17 by item 33, a defect and measured
+### Two candidates left on 2026-12-17 by item 40, both defects
 
-**An odd count of short indices stops the frame on WebGPU.** Nine `uint16` indices are 18 bytes, and `writeBuffer` takes
-a multiple of 4. The pinned browser throws "Number of bytes to write must be a multiple of 4" while the program is
-built, naming neither the geometry nor the frame, and WebGL 2 draws the same one. So a single triangle with short
-indices cannot be drawn. **What would settle it** is the bytes padded on their way to the card, with the count left as it
-is, and a frame of nine in `fixtures/agreement.ts`. Whether a vertex buffer of an odd stride does the same was not asked.
+- **`reflect` and `uniformBlockOf` read no uniform of a WGSL struct whose `{` is on the next line.** The reader in
+  `wgsl-layout.ts` looks for the brace on the line of the name, and answers an empty list where it finds none. Slang breaks
+  the line there. Measured on what Slang made of `fixtures/source/slang/numbered.slang`: no name, and two with the break
+  taken out. Reading past the break is a small change. What it gives `uniformBlockOf` for a frame whose names are
+  numbered has to be settled with it, since the positions are under the numbered names.
 
-### One candidate left on 2026-12-17 by item 34, a defect and measured
+- **`frameOf` drops `framebufferOrigin`**, as it dropped `requires`. Read off `toy/frame.ts` and not measured. Only
+  `glslFrameOf` sets the field today, and its frames do not go back through `frameOf`. A description a caller writes with it
+  would be drawn the other way up.
 
-**A per-draw slice that both stages read draws black on WebGL 2.** naga writes the block once for each stage, the
-members ending `_vs` and `_fs`, and `resolveBlocks` in `gpu/webgl2.ts` stops at the first block carrying the binding's
-tag. The other stage's block is left on the shared uniforms' point. Under the software renderer WebGPU drew the
-slice's green, and WebGL 2 drew black and the context raised 0x502. `refusal` was not asked. The guide tells a reader
-to keep a slice to one stage until this is fixed. **What would settle it** is every block carrying the tag bound to
-its point, and a frame of it in `fixtures/agreement.ts`.
-
-### Three candidates left on 2026-12-17 by item 35, two of them defects
+### Two candidates left on 2026-12-17 by item 35, one of them a defect
 
 - **The group counts of a compute pass are still in the key.** A caller that adds particles and dispatches over them
   hands over another count, and that is another program with empty buffers. It is the number of a draw by another name
@@ -5758,12 +5777,6 @@ its point, and a frame of it in `fixtures/agreement.ts`.
 - **WebGPU's `traffic()` leaves out a texture's first contents.** WebGL 2 counts them in `written`, and so does WebGPU for
   every buffer. `gpu/webgpu-resources.ts` uploads a texture with no call to `arena.wrote`. A texture written again is
   counted in `uploaded` on both.
-
-- **An odd number of `uint16` indices throws on WebGPU and draws on WebGL 2.** A write to a buffer is a multiple of four
-  bytes there, and three of them are six bytes. `node gates/agree.mjs` read it while step 5 landed: "Number of bytes to
-  write must be a multiple of 4". `refusal` says nothing and the sentence names no resource. Any list of triangles of an
-  odd count meets it. **What would settle it** is the upload padding the last two bytes, and a frame of it in
-  `fixtures/agreement.ts`.
 
 ### Four candidates left on 2026-12-17 by item 31, three of them ideas and one since landed
 

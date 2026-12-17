@@ -3,7 +3,7 @@
  * to and the uniforms it keeps outside them (item 36 step 2).
  */
 import type { FrameGraph, GlslRenderSource, RenderPipelineSpec, UniformValue } from '../graph/types.js';
-import { perDrawBinding } from '../graph/types.js';
+import { fedName, perDrawBinding } from '../graph/types.js';
 import { indexOf } from '../graph/handles.js';
 import { wholeBuffers } from '../graph/purposes.js';
 import { PipelineCache, pipelineStructureOf } from '../pipeline/cache.js';
@@ -63,7 +63,7 @@ function resolveBlocks(
   gl: WebGL2RenderingContext,
   program: WebGLProgram,
   tagged: readonly TaggedBlock[],
-  translated: boolean
+  named: (member: string) => string
 ): { layout: Map<string, Placed> | null; size: number } {
   const blocks = gl.getProgramParameter(program, gl.ACTIVE_UNIFORM_BLOCKS) as number;
   if (blocks === 0) return { layout: null, size: 0 };
@@ -110,14 +110,7 @@ function resolveBlocks(
       if (blockOf[i] !== sharedBlock) continue;
       const offset = offsets[i];
       if (offset !== undefined && offset >= 0) {
-        // A member keeps the name its source gave it. The one exception is the
-        // translator's own mark, an underscore after a name that ends in a digit or
-        // that GLSL keeps for itself, which a translated frame's caller never wrote.
-        // A number used to be dropped from every name, so `u_light_2` was written into
-        // `u_light` (item 31 step 4). **To reverse**, drop it again. **What would change
-        // the answer**: a translator that numbers its names, whose frames would say so.
-        const member = (names[i] as string).replace(/^.*\./, '');
-        layout.set(translated ? member.replace(/_$/, '') : member, { at: offset / 4, type: typeName(gl, types[i]) });
+        layout.set(named((names[i] as string).replace(/^.*\./, '')), { at: offset / 4, type: typeName(gl, types[i]) });
       }
     }
     size = gl.getActiveUniformBlockParameter(program, sharedBlock, gl.UNIFORM_BLOCK_DATA_SIZE) as number;
@@ -163,14 +156,14 @@ function typeName(gl: WebGL2RenderingContext, type: number | undefined): string 
 
 /** Every loose uniform a linked program kept, by name. An array is under the name its
  * source gives it, without the `[0]` the context adds. */
-function looseUniforms(gl: WebGL2RenderingContext, program: WebGLProgram): Map<string, Loose> {
+function looseUniforms(gl: WebGL2RenderingContext, program: WebGLProgram, named: (name: string) => string): Map<string, Loose> {
   const found = new Map<string, Loose>();
   const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) as number;
   for (let i = 0; i < count; i++) {
     const uniform = gl.getActiveUniform(program, i);
     // A block's member has no location, so this is also what leaves those out.
     const location = uniform && gl.getUniformLocation(program, uniform.name);
-    if (location) found.set(uniform.name.replace(/\[0\]$/, ''), { location, type: typeName(gl, uniform.type) });
+    if (location) found.set(named(uniform.name.replace(/\[0\]$/, '')), { location, type: typeName(gl, uniform.type) });
   }
   return found;
 }
@@ -255,6 +248,13 @@ export function pipelinesOf(
   // with it. What it caches is the compilation alone; the uniform buffer the
   // passes feed is resident.
   const programCache = new PipelineCache<LinkedProgram>();
+  // A uniform keeps the name its source gave it, but for what a translator added, which a
+  // caller never wrote: a number where the frame says its names have one, and otherwise this
+  // package's own mark, an underscore after a name that ends in a digit or that GLSL keeps
+  // for itself. A number used to be dropped from every name, so `u_light_2` was written into
+  // `u_light` (item 31 step 4).
+  const named = (name: string) =>
+    frame.numberedNames || !translated ? fedName(frame, name) : name.replace(/_$/, '');
   return (spec) => {
     if (spec.vertex === undefined) throw new Error(`the frame for "${frame.id}" carries no vertex document`);
     // A render pipeline carries its two stage texts on its own source pair (item
@@ -299,12 +299,12 @@ export function pipelinesOf(
         const tagged: TaggedBlock[] = [];
         if (slice) tagged.push({ tag: `_group_${slice.group}_binding_${slice.binding}`, point: PER_DRAW_POINT });
         for (const storage of storageBindings(spec, frame)) tagged.push(storage.tag);
-        const resolved = resolveBlocks(gl, linked, tagged, translated);
+        const resolved = resolveBlocks(gl, linked, tagged, named);
         return {
           program: linked,
           layout: resolved.layout,
           size: resolved.size,
-          loose: looseUniforms(gl, linked),
+          loose: looseUniforms(gl, linked, named),
           attribute: gl.getAttribLocation(linked, 'position'),
         };
       })

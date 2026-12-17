@@ -27,7 +27,7 @@
  * and binding readers use, carrying no new dependency.
  */
 import type { FrameGraph, GlslRenderSource, WgslRenderSource } from '../graph/types.js';
-import { moduleOf } from '../graph/types.js';
+import { fedName, moduleOf } from '../graph/types.js';
 import { wgslUniformFields } from '../wgsl-layout.js';
 
 /** One uniform a frame declares: the name a page feeds it by, and the type it was
@@ -114,7 +114,8 @@ export function reflect(frame: FrameGraph): Uniform[] {
           wgslUniformFields(text).map((field) => ({ name: field.name, type: commonType(field.type) }))
         )
       : texts.flatMap((text) => glslUniforms(text));
-  for (const uniform of declared) {
+  for (const { name, type } of declared) {
+    const uniform = { name: fedName(frame, name), type };
     if (seen.has(uniform.name)) continue;
     seen.add(uniform.name);
     uniforms.push(uniform);

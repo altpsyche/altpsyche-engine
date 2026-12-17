@@ -592,6 +592,30 @@ describe('where the values go', () => {
     expect(fed(graph())).toEqual([0]);
   });
 
+  it('takes one number off each name where the frame says a translator put it there, and in no other', () => {
+    const fed = (frame: GlslFrameGraph) => {
+      const { gl, backend } = backendOver((fake) => {
+        fake.block = [
+          { name: 'block_GlobalParams_0.u_light_0', offset: 0 },
+          { name: 'block_GlobalParams_0.u_light_2_0', offset: 4 },
+        ];
+        fake.blockBytes = 8;
+      });
+      backend.program(frame).setUniforms({ u_light: 5, u_light_2: 7 });
+      return gl.of('bufferData').at(-1)!.floats;
+    };
+    expect(fed({ ...graph(), numberedNames: true })).toEqual([5, 7]);
+    expect(fed({ ...graph(), numberedNames: true, framebufferOrigin: 'top-left' })).toEqual([5, 7]);
+    expect(fed(graph())).toEqual([0, 0]);
+  });
+
+  it('takes the number off a loose uniform as well', () => {
+    const { gl, backend } = backendOver();
+    const fragment = 'uniform float u_light_0;\nuniform float u_light_2_0;\nvoid main(){}';
+    backend.program({ ...graph({ fragment }), numberedNames: true }).setUniforms({ u_light: 5, u_light_2: 7 });
+    expect(gl.of('uniform1f').map(({ name, value }) => [name, value])).toEqual([['u_light_0', 5], ['u_light_2_0', 7]]);
+  });
+
   it('goes through loose uniforms where the program reports no block', () => {
     const { gl, backend } = backendOver();
     const fragment = 'uniform float u_time;\nuniform vec2 u_resolution;\nvoid main(){}';

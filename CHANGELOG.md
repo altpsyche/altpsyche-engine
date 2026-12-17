@@ -35,7 +35,9 @@ types `BufferReading`, `PassRepeat`, `DeviceLimits` and `DeviceCeilings`, and no
 - **A pass that draws the frame itself starts it black on WebGL 2**, as on WebGPU. It used to keep the
   last frame, so a pass covering part of the canvas showed it through the rest.
 - **A uniform in a GLSL block you wrote is fed by the name the source gives it.** WebGL 2 dropped a
-  trailing number, so `u_time` also fed `u_time_0`. It does not now.
+  trailing number, so `u_time` also fed `u_time_0`. It does not now. **If your GLSL comes from Slang, which
+  numbers every name, set `numberedNames: true` on the frame** and feed the names you wrote. `reflect`
+  gives those back too.
 - **A whole-number uniform on WebGPU arrives as a whole number.** It arrived as a float's bits, so undo
   any workaround in your shader. Nine numbers fill a `mat3x3`, and twelve padded by hand still do.
 - **A pair in `swap` that could not work is refused**: a resource paired with itself or in two pairs, and
@@ -109,6 +111,11 @@ and `reflect` answers with the same type for both.
 of every stage, so one WGSL source draws on both backends. The package still has no dependencies. The guide
 to the backends says how the result goes on a frame, and what to do for a stage WebGL 2 has no place for.
 
+### Added: `numberedNames`, for a translator that numbers every name
+
+Set it on a frame whose shaders came through Slang. One number is taken off the end of each uniform's
+name, so `u_light_0` is fed as `u_light` and `u_light_2_0` as `u_light_2`. Without it no name is changed.
+
 ### Added: `BindingSpec.sampler`
 
 It says which sampler a texture is read through, for a GLSL frame written by hand. A translated frame has
@@ -125,10 +132,10 @@ Both still work, and neither is removed in this release.
 
 ### Fixed
 
-- **A `perDraw` slice that both stages read draws on WebGL 2.** It drew black.
-- **An odd count of `uint16` indices draws on WebGPU.** One triangle with short indices threw.
 - **`frameOf` keeps `requires`.** It was dropped, so a graph that named `depth-clamp` or `timestamp` was
   not refused on a machine without it.
+- **An odd count of `uint16` indices draws on WebGPU.** One triangle with short indices threw.
+- **A `perDraw` slice that both stages read draws on WebGL 2.** It drew black.
 - **WebGL 2 keeps a texture in the format it declares.** Every one was eight bits a channel, so a value
   outside 0 to 1 was lost between passes.
 - **WebGL 2 reads each texture through its own sampler**, where the first sampler served them all, and a

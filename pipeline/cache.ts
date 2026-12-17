@@ -467,5 +467,7 @@ export function frameKey(frame: FrameGraph): string {
     frame.swap ?? null,
     // Last, and only where a frame has it, so every other frame keeps the key it had.
     ...(frame.repeat ? [frame.repeat] : []),
+    // What its uniforms are fed by, which a program works out when it links.
+    ...(frame.numberedNames ? ['numbered names'] : []),
   ]);
 }

@@ -364,6 +364,11 @@ translator. The backend finds each thing by its name, because GLSL ES 3.00 has n
 helper's parameter. That texture is read through the first sampler its pipeline binds. Set `sampler`
 on the texture's binding to name another.
 
+**Slang puts a number after every name**, so `u_light` is `u_light_0` and `u_light_2` is `u_light_2_0`. Set
+`numberedNames: true` on the frame and one number is taken off each uniform's name, so you feed the
+names you wrote. Nothing is taken off without it, since a number may be your own. Slang's GLSL also has
+to be made into GLSL ES 3.00 before WebGL 2 reads it, which is your build's to do.
+
 **naga refuses a storage buffer for GLSL ES 3.00**, which has none, so that stage is written by hand:
 a uniform block with an array of a fixed length, indexed by `gl_InstanceID`.
 [core-draw-list.project.vert](../fixtures/source/glsl/handwritten/core-draw-list.project.vert) is one.

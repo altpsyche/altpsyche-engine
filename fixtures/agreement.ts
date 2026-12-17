@@ -74,6 +74,37 @@ const frame = (id: string, parts: Pick<WgslFrameGraph, 'resources' | 'pipelines'
   ...parts,
 });
 
+/** Two names that differ by a number, through a translator that numbers every name. The
+ * WGSL and the fragment stage are Slang 2026.14.1's from `source/slang/numbered.slang`, the
+ * second with the edits that make it GLSL ES 3.00. Slang's vertex stage for GLSL asks for an
+ * extension WebGL 2 has no form of, so that one is written here, as a site using Slang does. */
+const numbered = (): FrameGraph => {
+  const slang = (file: string) => readFileSync(path.join(SOURCES, 'slang', file), 'utf-8');
+  const wgsl = slang('numbered.wgsl');
+  return {
+    ...frame('agree-numbered', {
+      resources: [{ kind: 'uniform', block: [{ name: 'u_light', offset: 0, size: 4 }, { name: 'u_light_2', offset: 4, size: 4 }] }],
+      pipelines: [
+        {
+          kind: 'render',
+          source: {
+            wgsl: { vertex: wgsl, fragment: wgsl },
+            glsl: {
+              vertex: '#version 300 es\nvoid main(){gl_Position=vec4(float((gl_VertexID&1)*4-1),float((gl_VertexID>>1)*4-1),0.5,1.0);}',
+              fragment: slang('numbered.frag.glsl'),
+            },
+          },
+          vertex: { document: 'numbered', entry: 'cover' },
+          fragment: { document: 'numbered', entry: 'shade' },
+          bindings: [binds(0, uniform(0))],
+        },
+      ],
+      passes: [{ pipeline: at(0), draws: COVER }],
+    }),
+    numberedNames: true,
+  } as FrameGraph;
+};
+
 /** Two draws of one slice each, read by both stages. The second has no reach, so it is red
  * over the green only where its vertex stage was left on the first. */
 const inBothStages = (): FrameGraph => {
@@ -755,5 +786,6 @@ export const AGREEMENTS: Agreement[] = [
   ...culled(),
   ...ranges(),
   ...rewritten(),
+  { name: 'names a translator numbered are fed by the names they had', frame: numbered(), feeds: [{ u_light: 0.25, u_light_2: 1 }], expect: [64, 255, 0] },
   { name: 'a slice both stages of a draw read is the same slice in each', frame: inBothStages(), feeds: [{ u_lit: 0.5 }], expect: [0, 128, 0] },
 ];

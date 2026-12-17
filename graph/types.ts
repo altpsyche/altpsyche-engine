@@ -869,6 +869,21 @@ interface FrameGraphCommon {
    * is the fact that it exists, which is the whole of what `selectBackend` routes
    * by without reading the modules. */
   translated?: boolean;
+  /**
+   * That a translator put a number after every name in this frame's shaders, as Slang does:
+   * `u_light` arrives as `u_light_0` and `u_light_2` as `u_light_2_0` (item 40).
+   *
+   * A caller feeds the names the source had, so one number is taken off each uniform's name
+   * and `reflect` answers with what is left. **Only a frame that says so loses one**, since
+   * nothing in a name tells a number its author wrote from one a translator added, and
+   * taking it off every frame wrote `u_light_2` over `u_light` (item 31 step 4).
+   *
+   * Leave it out for GLSL from this package's own translator, which numbers nothing. On
+   * WebGPU the values go where the uniform's `block` puts them, so name those as the source
+   * did. **To reverse**: hand over GLSL with its names already put back. **What would change
+   * the answer**: a translator whose numbers are not one at the end of every name.
+   */
+  numberedNames?: boolean;
   /** The names and types a caller may feed are no longer written down here: they
    * are read from the source by `reflect(frame)` (item 69), because a source and
    * a list beside it can drift, and a page draws its controls from the reading
@@ -1201,4 +1216,9 @@ export function componentsOf(type: string): number {
   if (type === 'mat3') return 9;
   if (type === 'mat4') return 16;
   return 1;
+}
+
+/** The name a caller feeds a uniform by, off the one its shader declares. */
+export function fedName(frame: Pick<FrameGraph, 'numberedNames'>, declared: string): string {
+  return frame.numberedNames ? declared.replace(/_\d+$/, '') : declared;
 }
