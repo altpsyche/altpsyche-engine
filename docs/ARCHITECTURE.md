@@ -131,7 +131,7 @@ generation. One place casts between them.
 **A method one backend has to throw from is the wrong method.** That sentence sits at the top
 of `graph/types.ts` and it is the best rule in the codebase.
 
-So a graph *declares* the capabilities it needs, a device *reports* the ones it has, and
+So a graph *shows* the capabilities it needs, a device *reports* the ones it has, and
 `refusal(graph, device)` reads both and names what is missing, before anything reaches a
 driver. Both backends answer honestly about every capability name, and the table of them, with what each
 backend answers and why, is in [GUIDE-backends.md](GUIDE-backends.md).

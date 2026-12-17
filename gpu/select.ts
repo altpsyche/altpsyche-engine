@@ -54,7 +54,7 @@
  * decision fixes is the default a caller gets when they name nothing, which today
  * is WebGL 2, silently, on a machine whose adapter would have come back.
  */
-import type { BackendName, FrameGraph, PipelineSpec, ResourceSpec, ShaderTarget } from '../graph/types.js';
+import type { BackendName, FrameGraph, PassSpec, PipelineSpec, ResourceSpec, ShaderTarget } from '../graph/types.js';
 import type { Capability } from '../graph/capability.js';
 import { refusal } from '../graph/refusal.js';
 
@@ -292,6 +292,7 @@ export function resolve(
   frame: Pick<FrameGraph, 'id' | 'authored' | 'requires' | 'translated'> & {
     resources?: readonly ResourceSpec[];
     pipelines?: readonly PipelineSpec[];
+    passes?: readonly PassSpec[];
   },
   device: DeviceProfile
 ): BackendSelection {

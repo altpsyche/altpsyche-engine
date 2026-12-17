@@ -1,8 +1,8 @@
 /**
  * `refusal(graph, device)`: the third of the pure functions of
  * RoadToPureEngine.md §12, beside `validate` and
- * `cost`, per §10 and §17 decision 2 (item 24). It reads what a graph declares it
- * `requires` against what a device reports it has, and names every capability the
+ * `cost`, per §10 and §17 decision 2 (item 24). It reads what a graph
+ * needs, shown in its data or declared in `requires`, against what a device has, and names every capability the
  * device is missing — or returns null where the device has them all.
  *
  * It touches no device. The device arrives as a plain record — the backend it is
@@ -22,7 +22,8 @@
  * `compute` is answered by not asking for compute, where the backend's name is
  * answered by nothing.
  */
-import type { BackendName, FrameGraph, PipelineSpec, ResourceSpec } from './types.js';
+import type { BackendName, FrameGraph, PassSpec, PipelineSpec, ResourceSpec } from './types.js';
+import { drawsIndirectly, groupsIndirectly, isRenderPass } from './types.js';
 import type { Capability } from './capability.js';
 
 /** What a device is, for the one question this answers: which backend it is and
@@ -34,24 +35,54 @@ export interface DeviceCapabilities {
   capabilities: ReadonlySet<Capability>;
 }
 
-/** The capabilities a graph's resources imply, read from the data rather than
- * from the `requires` list a producer maintains by hand. A read-write buffer is a
- * storage buffer a compute or fragment stage fills, and its `access` is the fact
- * that says so, so the write arm `storage-buffer-readwrite` is derived from the
- * resource rather than trusted to be declared (item 97). This is what makes the
- * backend's read-write-storage-buffer throw ([gpu/webgl2.ts](../gpu/webgl2.ts))
- * unreachable by construction: a graph carrying such a buffer needs the write arm
- * whatever it wrote in `requires`, so `refusal` refuses it on any device without
- * the write arm — WebGL 2 — before a backend build is ever asked for. The read
- * arm is left to `requires`, because a read-only storage buffer WebGL 2 draws and
- * declaring it is the producer's own graceful-degradation choice (§10). */
+/** The colour formats whose blending is optional on both backends: WebGPU gates it
+ * behind `float32-blendable` and WebGL 2 behind `EXT_float_blend`. A 16-bit float
+ * blends everywhere it can be drawn into. */
+const BLENDS_BY_FEATURE: ReadonlySet<GPUTextureFormat> = new Set(['r32float', 'rg32float', 'rgba32float']);
+
+/**
+ * The capabilities a graph shows it needs, read from the data rather than from the
+ * `requires` list a producer maintains by hand (items 97, 11 and 31). A producer who
+ * has to remember to declare one forgets, and `declaredFrame` never sets the list at
+ * all, so a graph that only computes used to be answered null for WebGL 2 and then
+ * thrown on by the build.
+ *
+ * **Three names are left to `requires`**, and each for its own reason:
+ *
+ * - `depth-clamp`, because no field of a graph asks for it.
+ * - `storage-buffer`, because every device of either backend has the read arm and
+ *   declaring it is the producer's own choice (§10). Only the write arm can be missing.
+ * - `timestamp`, because `timed` is not a need. A device without the feature draws the
+ *   pass and leaves its buffer alone, as `graph/types.ts` promises, so refusing the
+ *   graph would take away a picture that draws. A caller that cannot do without the
+ *   times says so in `requires`.
+ *
+ * **To reverse one**, drop its line below and name it in `requires` again. **What would
+ * change the answer** for the three above is a field that shows `depth-clamp`, a device
+ * without the read arm, or a pass that says its times are the point of it.
+ */
 function impliedCapabilities(
   resources: readonly ResourceSpec[],
-  pipelines: readonly PipelineSpec[]
+  pipelines: readonly PipelineSpec[],
+  passes: readonly PassSpec[]
 ): Capability[] {
   const implied: Capability[] = [];
   for (const resource of resources) {
+    // A buffer's `access` is the fact that says a stage fills it, whichever bindings
+    // narrow it.
     if (resource.kind === 'buffer' && resource.access === 'read-write') implied.push('storage-buffer-readwrite');
+    if (resource.kind !== 'texture') continue;
+    if (resource.use.includes('storage')) {
+      implied.push('storage-texture');
+      if (resource.format === 'bgra8unorm') implied.push('bgra-storage');
+    }
+    if (resource.samples !== undefined) implied.push('msaa');
+  }
+  for (const pass of passes) {
+    if (isRenderPass(pass)) {
+      if (pass.draws.some(drawsIndirectly)) implied.push('indirect');
+      if (pass.visible !== undefined) implied.push('occlusion');
+    } else if (groupsIndirectly(pass.groups)) implied.push('indirect');
   }
   // The two blend capabilities, read the same way and for the same reason (item
   // 11). A pipeline naming a `src1` factor blends against a fragment stage's
@@ -62,7 +93,15 @@ function impliedCapabilities(
   // caller who forgot to declare one would get a wrong picture instead of a
   // refusal, which is the whole of what this file exists to prevent.
   for (const spec of pipelines) {
-    if (spec.kind !== 'render' || !spec.targets) continue;
+    if (spec.kind === 'compute') {
+      implied.push('compute');
+      continue;
+    }
+    if (spec.samples !== undefined) implied.push('msaa');
+    if (!spec.targets) continue;
+    if (spec.targets.some((target) => target.blend !== undefined && BLENDS_BY_FEATURE.has(target.format))) {
+      implied.push('float-blend');
+    }
     if (spec.targets.some((target) => target.blend !== undefined && namesDualSource(target.blend))) {
       implied.push('dual-source-blend');
     }
@@ -109,28 +148,29 @@ function lacks(backend: BackendName, count: number): string {
 /**
  * Refuse a graph a device cannot draw, by naming every capability it needs and
  * the device lacks; return null where the device has them all. Pure and
- * device-free — it reads the graph's `requires` and the device's `capabilities`
- * and nothing else.
+ * device-free — it reads the graph and the device's `capabilities` and nothing
+ * else.
  *
- * A graph declaring no requirements is refused for nothing, whatever the device,
- * so this returns null at once. A graph whose every requirement the device has is
+ * A graph that needs nothing optional is refused for nothing, whatever the device. A
+ * graph whose every requirement the device has is
  * likewise null: the device can draw it, and refusal is silence.
  *
  * The requirements read are the ones the graph `requires` **and** the ones its
- * resources imply (`impliedCapabilities`): a read-write storage buffer needs the
- * write arm whether or not `requires` names it, so a device without the write arm
- * refuses it here rather than at a backend throw (item 97). A capability named
- * both ways is missing once, not twice.
+ * resources, pipelines and passes show (`impliedCapabilities`), so a graph is refused
+ * here rather than at a backend throw whether or not `requires` names the need. A
+ * capability named both ways is missing once, not twice. A list left out of the graph
+ * is read as empty.
  */
 export function refusal(
   graph: Pick<FrameGraph, 'id' | 'requires'> & {
     resources?: readonly ResourceSpec[];
     pipelines?: readonly PipelineSpec[];
+    passes?: readonly PassSpec[];
   },
   device: DeviceCapabilities
 ): string | null {
   const declared = graph.requires ?? [];
-  const implied = impliedCapabilities(graph.resources ?? [], graph.pipelines ?? []);
+  const implied = impliedCapabilities(graph.resources ?? [], graph.pipelines ?? [], graph.passes ?? []);
   const required = [...new Set<Capability>([...declared, ...implied])];
   const missing = required.filter((capability) => !device.capabilities.has(capability));
   if (missing.length === 0) return null;

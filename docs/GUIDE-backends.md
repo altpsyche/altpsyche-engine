@@ -69,7 +69,7 @@ missing. A caller who arrived with a drawable shader gets a picture.
 
 ## Capabilities are data, never a method that throws
 
-A graph declares what it needs. A device reports what it has. `refusal` reads both and names
+A graph shows what it needs. A device reports what it has. `refusal` reads both and names
 what is missing.
 
 ```ts
@@ -142,9 +142,15 @@ a factor reading a second fragment output, and a pass whose targets draw under *
 blends. **A target naming no blend counts as a state of its own** there, because a colour written
 straight in is not the same as one mixed with what was there.
 
-**Both are read off the pipeline rather than declared**, like the write arm of `storage-buffer`,
-so a caller never has to remember to put them in `requires`. Forgetting would have meant a wrong
-picture rather than a refusal, which is what the capability model exists to prevent.
+**Every need a graph shows is read off the graph**: compute from a compute pipeline, the two
+storage names from how a texture is used, `indirect` and `occlusion` from a pass, and so on. A caller
+never has to remember to put one in `requires`. Three are left for `requires`:
+
+- `depth-clamp`, because no field of a graph asks for it.
+- `storage-buffer`, because every device has it.
+- `timestamp`, because a pass that names `timed` is meant to draw untimed where the device takes no
+  times. Declare it where the times are the point. **WebGL 2 does not keep to that yet** and refuses
+  a timed pass when it is built.
 
 The table is a summary. `webgpuCapabilities` and `webgl2Capabilities` are the authority, so
 read them in code when it matters.

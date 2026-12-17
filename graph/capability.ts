@@ -5,7 +5,8 @@
  * decision 2 — "a method one backend has to throw from is the wrong method", the
  * best rule in the codebase, carried forward and given a type.
  *
- * A graph declares which of these it `requires`; a device reports which it has as
+ * A graph shows which of these it needs, or names one in `requires` where no field can
+ * show it; a device reports which it has as
  * its `capabilities`; and `refusal(graph, device)` reads the two records and
  * names what is missing (item 24). Nothing here calls a card: a capability is a
  * fact about what a graph needs and what a device offers, so the whole of the

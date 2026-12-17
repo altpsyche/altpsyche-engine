@@ -362,9 +362,9 @@ for channel.
 ## Asking questions without touching a device
 
 ```ts
-resolve(frame: Pick<FrameGraph, "id" | "authored" | "requires" | "translated"> & { resources?: readonly ResourceSpec[]; pipelines?: readonly PipelineSpec[]; }, device: DeviceProfile): BackendSelection
+resolve(frame: Pick<FrameGraph, "id" | "authored" | "requires" | "translated"> & { resources?: readonly ResourceSpec[]; pipelines?: readonly PipelineSpec[]; passes?: readonly PassSpec[]; }, device: DeviceProfile): BackendSelection
 selectBackend(frame: Pick<FrameGraph, "authored" | "translated">, offer: DeviceOffer): BackendSelection
-refusal(graph: Pick<FrameGraph, "id" | "requires"> & { resources?: readonly ResourceSpec[]; pipelines?: readonly PipelineSpec[]; }, device: DeviceCapabilities): string | null
+refusal(graph: Pick<FrameGraph, "id" | "requires"> & { resources?: readonly ResourceSpec[]; pipelines?: readonly PipelineSpec[]; passes?: readonly PassSpec[]; }, device: DeviceCapabilities): string | null
 cost(graph: FrameGraph, size: { width: number; height: number; }): FrameCost
 webgpuCapabilities(features: Iterable<string>): ReadonlySet<Capability>
 webgl2Capabilities(extensions: Iterable<string>): ReadonlySet<Capability>
@@ -384,13 +384,25 @@ functions turn what a device reported into the capability set both readings take
 
 `Capability` is thirteen names: `compute`, `storage-buffer`, `storage-buffer-readwrite`,
 `storage-texture`, `indirect`, `timestamp`, `occlusion`, `msaa`, `float-blend`, `depth-clamp`,
-`bgra-storage`, `dual-source-blend`, `per-target-blend`. A graph declares which it needs; a
+`bgra-storage`, `dual-source-blend`, `per-target-blend`. A graph shows which it needs; a
 device reports which it has. See [GUIDE-backends.md](GUIDE-backends.md), which shows all of this
 in use.
 
-**Two of them are read off the graph rather than declared**, so a caller cannot forget to ask.
-`storage-buffer-readwrite` comes from a buffer's own `access: 'read-write'`. The two blend names
-come from a render pipeline's `targets`:
+**Ten of them are read off the graph**, so a caller cannot forget to ask. `requires` is for the
+other three: `depth-clamp`, which no field shows, `storage-buffer`, which every device has, and
+`timestamp`, since a pass naming `timed` may draw untimed.
+
+| capability | what shows it |
+| --- | --- |
+| `compute` | a compute pipeline |
+| `storage-texture` | a texture whose `use` includes `storage`; in `bgra8unorm` it needs `bgra-storage` too |
+| `storage-buffer-readwrite` | a buffer whose `access` is `read-write` |
+| `indirect` | a draw or a dispatch counted by a buffer |
+| `occlusion` | a pass naming `visible` |
+| `msaa` | `samples` on a texture or a pipeline |
+| `float-blend` | a blend into `r32float`, `rg32float` or `rgba32float` |
+
+The two blend names come from a render pipeline's `targets`:
 
 - **`dual-source-blend`** — some factor is one of `src1`, `one-minus-src1`, `src1-alpha`,
   `one-minus-src1-alpha`, which blend against a fragment stage's second output. Optional on

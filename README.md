@@ -73,7 +73,7 @@ serialises, so a worker can build one and post it. Two of them can be compared.
 `cost(graph, size)` gives you passes, draws, dispatches and transient bytes with no device
 present.
 
-**Capabilities are data too.** A graph lists what it needs, a device reports what it has,
+**Capabilities are data too.** A graph shows what it needs, a device reports what it has,
 and `refusal` compares the two and gives you the name of what is missing, or `null`.
 Neither backend owns a method the other has to throw from, so a graph WebGL 2 cannot draw
 is refused before a driver sees it.

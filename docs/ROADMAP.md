@@ -4647,6 +4647,11 @@ before a driver is reached. This item makes that true.
 1. **`refusal` reads every capability a graph shows.** Compute, storage textures, indirect draws, occlusion and
    multisampling are all in the data. `requires` stays for what is not. The measurement: a test a capability, each a
    graph that says nothing in `requires`, and the corpus skipping the same presets as before.
+   **Landed on 2026-12-17.** `refusal` reads 10 of the 13, with `float-blend` and `bgra-storage` found in the data
+   beside the five named above. `depth-clamp` has no field, `storage-buffer` is on every device, and `timestamp` is
+   left out because `timed` promises an untimed picture, which step 4 makes true. Over the corpus on a plain WebGL 2
+   context it names 6 presets with nothing declared, where it named `core-indirect` and `core-depth` before. The
+   corpus gate has the same 7 skips, the seventh being `core-perdraw`, whose vertex stage bakes no GLSL.
 2. **The rules in `submit/plan.ts` about a description move to `graph/validate.ts`.** The measurement: each rule red
    on both backends' paths, and a search showing one home for each sentence, as item 4 did.
 3. **What one backend cannot hold is refused by name.** `refusal` learns the texture and vertex formats WebGL 2 draws,

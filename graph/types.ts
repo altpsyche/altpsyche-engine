@@ -807,9 +807,9 @@ interface FrameGraphCommon {
    * a list beside it can drift, and a page draws its controls from the reading
    * rather than from a field a producer maintained by hand. */
   /** The optional device capabilities this frame depends on, absent for a frame
-   * that needs only what every backend shares. It is what `refusal(graph, device)`
-   * reads a graph against a device's `capabilities` for (item 24), and where it
-   * names none it can be refused for none. A capability lives here as data rather
+   * that needs only what every backend shares. `refusal(graph, device)` reads this
+   * beside what the frame's own data shows, so it is for the needs no field carries:
+   * `depth-clamp`, and `timestamp` where an untimed picture is no use. A capability lives here as data rather
    * than as a method a backend would throw from, per §17 decision 2. */
   requires?: readonly Capability[];
   resources: ResourceSpec[];
