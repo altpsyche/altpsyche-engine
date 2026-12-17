@@ -17,7 +17,7 @@ const PORT = Number(process.env.PORT ?? 3161);
 // The descriptions are built by the library's own builders, so a probe of the live
 // surface cannot pass against a shape only it makes.
 const { glslFrame, wgslFrame } = await loadFromRoot('toy/frame.ts');
-const { COUNTER, COUNTED } = /** @type {typeof import('../fixtures/counter.js')} */ (await loadFromRoot('fixtures/counter.ts'));
+const { COUNTER, COUNTED, TRADED, WAS, NOW } = /** @type {typeof import('../fixtures/counter.js')} */ (await loadFromRoot('fixtures/counter.ts'));
 const corpus = await loadCorpus();
 /** @param {string} id */
 const fixture = (id) => {
@@ -409,7 +409,7 @@ await gpuPage.goto(`http://127.0.0.1:${PORT}/`);
 await gpuPage.addScriptTag({ path: bundle });
 
 const gpuResults = await gpuPage.evaluate(
-  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw, counter, counted, handed, held }) => {
+  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw, counter, counted, traded, handed, held }) => {
     /** @param {number} ms */
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const canvas = document.createElement('canvas');
@@ -729,6 +729,29 @@ const gpuResults = await gpuPage.evaluate(
       checks.push({ name: 'a buffer WebGL 2 was handed is read back as it was uploaded', ok: false, detail: 'no WebGL 2 context' });
     }
 
+    // Two buffers that trade places, each frame writing one more than the last one left
+    // (item 25 step 4). Read after every draw, so a pair that stood still shows as 1.
+    const trading = await window.createFrameRenderer(document.createElement('canvas'), { backend: 'webgpu', device, pixelsOnly: true });
+    if (!trading) {
+      checks.push({ name: 'a pair of buffers counts the frames drawn', ok: false, detail: 'no webgpu context' });
+    } else {
+      trading.resize(64, 32);
+      const counts = [];
+      for (let at = 1; at <= 4; at++) {
+        trading.draw(traded.frame, {});
+        const [now, was] = await Promise.all(
+          [traded.now, traded.was].map(async (half) => new Uint32Array((await trading.readBuffer(traded.frame, half))?.bytes ?? new ArrayBuffer(8)))
+        );
+        counts.push({ now: now?.[0], was: was?.[0], right: now?.[0] === at && now[1] === ~at >>> 0 && was?.[0] === at - 1 });
+      }
+      checks.push({
+        name: 'a pair of buffers counts the frames drawn, and each name reads its own half',
+        ok: counts.every((one) => one.right),
+        detail: `now/was ${counts.map((one) => `${one.now}/${one.was}`).join(', ')}`,
+      });
+      trading.dispose();
+    }
+
     // A buffer's contents replaced while the page runs, which is a runtime write
     // the way feeding the uniform block is, done here on a renderer of its own so
     // the surface checks above keep the numbers they recorded. The per-draw preset
@@ -821,6 +844,7 @@ const gpuResults = await gpuPage.evaluate(
     state: STATE,
     counter: COUNTER,
     counted: COUNTED,
+    traded: { frame: TRADED, was: WAS, now: NOW },
     handed: /** @type {any} */ (HANDED),
     held: /** @type {import('../graph/handles.js').BufferHandle} */ (0),
     perdraw: { description: perdrawDescription, texts: perdrawTexts, block: perdraw.block, uniforms: perdraw.entry.uniforms, bytes: perdrawBytes, copies: COPIES },

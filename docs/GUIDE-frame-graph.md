@@ -330,6 +330,40 @@ the fact. A texture nothing binds is a picture that stays whatever the memory he
 naming nothing copies out the wrong texture. None of those show up as an error at the point you
 made the mistake; all of them show up here.
 
+**A pair may be two buffers**, for state that is a list and not a picture: particles, a running sum, a
+sort. It says how many bytes instead of how big, and the source declares the half it reads as
+`var<storage, read>` and the half it writes as `var<storage, read_write>`:
+
+```ts
+import { bufferNamed, declaredFrame } from '@altpsyche/engine';
+
+const PARTICLES = `
+const COUNT = 1024u;
+@group(0) @binding(0) var<storage, read> was: array<vec4<f32>, COUNT>;
+@group(0) @binding(1) var<storage, read_write> now: array<vec4<f32>, COUNT>;
+
+@compute @workgroup_size(64)
+fn move_all(@builtin(global_invocation_id) at: vec3<u32>) {
+  let one = was[at.x];
+  now[at.x] = vec4<f32>(one.xy + one.zw, one.zw);
+}
+
+@fragment
+fn shade() -> @location(0) vec4<f32> { return vec4<f32>(was[0].xy, 0.0, 1.0); }
+`;
+
+const moving = declaredFrame('particles', PARTICLES, {
+  pairs: [{ read: 'was', write: 'now', bytes: 'COUNT * 16' }],
+  passes: [{ pipeline: 'move_all', groups: { cover: ['COUNT'] } }, { pipeline: 'shade' }],
+});
+const written = bufferNamed(moving, 'now'); // what `readBuffer` takes for the half just written
+```
+
+Both start as zeros, and neither may carry contents of its own, so a first state is written by the
+shader. A pass that reads `was` after the one that wrote `now` reads the frame before, since the two
+trade places once the whole frame has run. A pair of textures draws on both backends and a pair of
+buffers on WebGPU alone.
+
 **A sampled texture and a pre-filled buffer name their own bytes.** A texture the source samples
 declares `sampled: { format, source }` and a buffer filled before the frame runs declares
 `source` — a format and an address you supply, not the name of a generator this package holds.

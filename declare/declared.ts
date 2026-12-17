@@ -17,7 +17,7 @@ import { WGSL_DOCUMENT } from '../toy/frame.js';
 import { uniformBindingOf } from '../wgsl-binding.js';
 import { namesReachedBy } from '../wgsl-references.js';
 import { buffer, indices, moduleHandle, pipelineHandle, sampler, texture, uniform, vertices } from '../graph/handles.js';
-import type { ResourceHandle, TextureHandle } from '../graph/handles.js';
+import type { BufferHandle, ResourceHandle, TextureHandle } from '../graph/handles.js';
 import {
   computeEntriesOf,
   declaredValuesOf,
@@ -141,12 +141,22 @@ export function declaredFrame(
       ? size
       : { width: count(`the width of ${what}`, size.width), height: count(`the height of ${what}`, size.height) };
 
+  // A pair is textures or buffers by what its entry says about it, a size or a count of
+  // bytes. Two buffers that trade places are two buffers everywhere but in `swap`, so
+  // they join the others here and every rule about a buffer is asked of them too.
+  const texturePairs = (declared.pairs ?? []).filter((pair) => 'size' in pair);
+  const bufferPairs = (declared.pairs ?? []).filter((pair) => 'bytes' in pair);
+  const buffers: NonNullable<DeclaredFrame['buffers']> = [
+    ...(declared.buffers ?? []),
+    ...bufferPairs.flatMap(({ read, write, bytes }) => [read, write].map((name) => ({ name, bytes }))),
+  ];
+
   // One name is one resource. A name declared twice, as an alias or otherwise,
   // would have two resources answer one binding and only the last be bound.
   const everyName = [
     ...(declared.textures ?? []).flatMap(namesOf),
-    ...(declared.pairs ?? []).flatMap((pair) => [pair.read, pair.write]),
-    ...(declared.buffers ?? []).flatMap(namesOf),
+    ...texturePairs.flatMap((pair) => [pair.read, pair.write]),
+    ...buffers.flatMap(namesOf),
     ...(declared.samplers ?? []).map((one) => one.name),
     ...(declared.attachments ?? []).map((one) => one.name),
   ];
@@ -396,6 +406,16 @@ export function declaredFrame(
   const sampled = new Map(sampledTexturesOf(code).map((found) => [found.name, found]));
   const declaredSamplers = new Map(samplersOf(code).map((found) => [found.name, found]));
   const stored = new Map(storageBuffersOf(code).map((found) => [found.name, found]));
+  // Asked before anything else about a buffer, so a name that is none is told it is half
+  // of a pair and not that it was given a size.
+  for (const { read, write } of bufferPairs) {
+    if (!stored.has(read)) {
+      throw new Error(`the frame for "${id}" reads a pair of buffers through "${read}", which its source declares as no storage buffer`);
+    }
+    if (stored.get(write)?.access !== 'read-write') {
+      throw new Error(`the frame for "${id}" writes a pair of buffers through "${write}", which its source declares as no storage buffer it may write`);
+    }
+  }
 
   // The per-draw uniform buffers a pass slices, one record a draw (§8). Where each
   // sits is read off the source's own `var<uniform>` declaration rather than the
@@ -474,7 +494,7 @@ export function declaredFrame(
     ];
     for (const [named, what] of takes) {
       if (named === undefined) continue;
-      const buffer = (declared.buffers ?? []).find((one) => namesOf(one).includes(named));
+      const buffer = buffers.find((one) => namesOf(one).includes(named));
       if (!buffer) {
         throw new Error(
           `the pass on "${pass.pipeline}" of "${id}" writes ${what} into "${named}", which the frame never declares`
@@ -492,7 +512,7 @@ export function declaredFrame(
   // buffer behind it, which the card refuses over a group rather than over a name.
   // A buffer a query resolves into is the one kind nothing in the source touches,
   // since the card writes it and a caller reads it back.
-  for (const buffer of declared.buffers ?? []) {
+  for (const buffer of buffers) {
     if (!stored.has(buffer.name) && !answers.has(buffer.name) && !perDrawBuffers.has(buffer.name)) {
       throw new Error(`the frame for "${id}" sizes a buffer "${buffer.name}" its source never declares`);
     }
@@ -508,7 +528,7 @@ export function declaredFrame(
       );
     }
   }
-  const unsized = [...stored.keys()].find((name) => !(declared.buffers ?? []).some((one) => namesOf(one).includes(name)));
+  const unsized = [...stored.keys()].find((name) => !buffers.some((one) => namesOf(one).includes(name)));
   if (unsized !== undefined) {
     throw new Error(`the frame for "${id}" declares a buffer "${unsized}" in its source and no size for it`);
   }
@@ -522,7 +542,7 @@ export function declaredFrame(
         ? pass.groups.indirect
         : undefined);
     if (named === undefined) continue;
-    if (!(declared.buffers ?? []).some((one) => namesOf(one).includes(named))) {
+    if (!buffers.some((one) => namesOf(one).includes(named))) {
       throw new Error(
         `the pass on "${pass.pipeline}" of "${id}" reads its counts from "${named}", which the frame never declares`
       );
@@ -547,7 +567,7 @@ export function declaredFrame(
   // has to sample the first and store into the second. The two the wrong way
   // round is a layout declaring each binding as the other kind of thing, which the
   // card refuses with a message about a binding rather than about the pair.
-  for (const pair of declared.pairs ?? []) {
+  for (const pair of texturePairs) {
     if (!sampled.has(pair.read)) {
       throw new Error(`the frame for "${id}" reads a pair through "${pair.read}", which its source never samples`);
     }
@@ -584,7 +604,7 @@ export function declaredFrame(
   );
 
   const at = uniformBindingOf(code);
-  const paired = (declared.pairs ?? []).flatMap((pair) => [pair.read, pair.write].map((name) => ({ name })));
+  const paired = texturePairs.flatMap((pair) => [pair.read, pair.write].map((name) => ({ name })));
   // An attachment a later pass samples is bound like any other picture, so it is
   // among what a layout may name. One a pass only writes is not: nothing binds an
   // attachment, and putting it here would have every pipeline claim to read it.
@@ -605,7 +625,7 @@ export function declaredFrame(
     // check below is about a resource the frame described for a stage that never
     // asks for it. A per-draw uniform buffer is read — one slice a draw — so it is
     // among what a layout may name and carries its per-draw binding below.
-    ...(declared.buffers ?? [])
+    ...buffers
       .filter((buffer) => stored.has(buffer.name) || perDrawBuffers.has(buffer.name))
       .flatMap((one) => namesOf(one).map((name) => ({ name }))),
     ...(declared.samplers ?? []),
@@ -626,10 +646,13 @@ export function declaredFrame(
   // resource carries. A binding whose own declaration is read-only says so on the
   // binding, since that is the only kind a vertex stage may hold.
   const bufferAccess = new Map<string, 'read' | 'read-write'>();
-  for (const one of declared.buffers ?? []) {
+  for (const one of buffers) {
     const access = namesOf(one).some((name) => stored.get(name)?.access === 'read-write') ? 'read-write' : 'read';
     for (const name of namesOf(one)) bufferAccess.set(name, access);
   }
+  // Each half is the written one on every other frame, and the binding that only reads
+  // says so for itself.
+  for (const { read, write } of bufferPairs) for (const name of [read, write]) bufferAccess.set(name, 'read-write');
 
   // One pipeline reaching a resource through two names, one of which writes it,
   // is a dispatch or a pass using one resource as writable storage and as
@@ -638,7 +661,7 @@ export function declaredFrame(
   for (const name of named) {
     const entriesRun = stages.get(name) ? [name] : [name, ...(drawn.has(name) ? [drawn.get(name)!.vertex] : [])];
     const reachedHere = new Set(entriesRun.flatMap((entry) => [...(reaches.get(entry) ?? [])]));
-    for (const one of [...(declared.textures ?? []), ...(declared.buffers ?? [])]) {
+    for (const one of [...(declared.textures ?? []), ...buffers]) {
       const through = namesOf(one).filter((alias) => reachedHere.has(alias));
       const writes = through.some((alias) => written.has(alias) || stored.get(alias)?.access === 'read-write');
       if (through.length > 1 && writes) {
@@ -676,11 +699,11 @@ export function declaredFrame(
     registerResource(one.name, texture);
     registerAliases(one);
   }
-  for (const pair of declared.pairs ?? []) {
+  for (const pair of texturePairs) {
     registerResource(pair.read, texture);
     registerResource(pair.write, texture);
   }
-  for (const one of declared.buffers ?? []) {
+  for (const one of buffers) {
     registerResource(one.name, buffer);
     registerAliases(one);
   }
@@ -764,7 +787,7 @@ export function declaredFrame(
         ...(texture.sampled ? { source: texture.sampled.source } : {}),
       };
     }),
-    ...(declared.pairs ?? []).flatMap((pair): ResourceSpec[] =>
+    ...texturePairs.flatMap((pair): ResourceSpec[] =>
       // Both halves are written by one pass and read by the next frame's, so each
       // of them carries the flags for both and the format is the one the source
       // declares on the half it stores into: a sampled declaration names none.
@@ -777,7 +800,7 @@ export function declaredFrame(
     ),
     // A buffer's size is the entry's and its access is the source's, since a
     // declaration says whether the shader may write and no entry could.
-    ...(declared.buffers ?? []).map(
+    ...buffers.map(
       (buffer): ResourceSpec => ({
         kind: 'buffer',
         name: buffer.name,
@@ -992,10 +1015,12 @@ export function declaredFrame(
     ...(declared.present !== undefined ? { present: texture(nameIndex.get(declared.present)!) } : {}),
     ...((declared.pairs ?? []).length > 0
       ? {
-          swap: (declared.pairs ?? []).map((pair): [TextureHandle, TextureHandle] => [
-            texture(nameIndex.get(pair.read)!),
-            texture(nameIndex.get(pair.write)!),
-          ]),
+          swap: (declared.pairs ?? []).map((pair) => {
+            const [read, write] = [nameIndex.get(pair.read)!, nameIndex.get(pair.write)!];
+            return 'bytes' in pair
+              ? ([buffer(read), buffer(write)] satisfies [BufferHandle, BufferHandle])
+              : ([texture(read), texture(write)] satisfies [TextureHandle, TextureHandle]);
+          }),
         }
       : {}),
   };

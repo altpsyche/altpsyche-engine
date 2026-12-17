@@ -263,7 +263,17 @@ bufferNamed(frame: FrameGraph, name: string): BufferHandle
 buffer's own name answers, not one of its `aliases`, and a name the graph does not hold throws with
 the ones it does. A graph built by hand may set `name` on a buffer and be asked the same way.
 
-A pair declares no format. **Both halves take the format the source declares on the half it
+**`pairs` are two textures or two buffers that trade places after every frame**, so a frame reads what
+the last one wrote. `{ read, write, size }` is a pair of textures and `{ read, write, bytes }` a pair of
+buffers, which become the same thing on the graph: one `[handle, handle]` in `swap`. A pair of textures
+draws on both backends. A pair of buffers is WebGPU's alone, since WebGL 2 has no shader that writes one.
+Both halves of either start empty. `readBuffer` follows the trade, so the `write` name reads what the
+last frame wrote and the `read` name what that frame started from. `swap` on a graph built by hand takes
+two handles of one kind, and `validate` refuses by name a pair whose halves differ in size, format or
+length, a resource in two pairs or paired with itself, a depth texture, and a buffer that has contents or
+that a pass names in `timed`, `visible` or `indirect`.
+
+A pair of textures declares no format. **Both halves take the format the source declares on the half it
 stores into**, since a `texture_2d<f32>` names none. `pairs` is a list and each entry becomes
 one swap on the graph, so a frame may carry several pairs in different formats, and each pair
 trades places only with its own other half. On WebGPU the read half of an `r32float`,

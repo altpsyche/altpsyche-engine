@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 25, 26 and 32 to 37, planned and not worked.** Items 27 to 31 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 26 and 32 to 37, planned and not worked.** Items 25, 27 to 31 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -19,7 +19,7 @@ since an item keeps its number and the review put defects in front of features.
    refusals. **It is tagged and on npm as of 2026-12-17**, published by hand because GitHub starts no job while the
    account has a billing lock. So it carries no provenance attestation, and neither does `0.8.0`.
 2. **Making `refusal` true**: item 31, landed and not released. The items after it add refusals to the same place.
-3. **Features**: item 27, landed and not released. Next is item 25, then 26, then the decision in 37.
+3. **Features**: items 27 and 25, landed and not released. Next is item 26, then the decision in 37.
 4. **Reach**: items 32, 33 and 34. Step 1 of item 34 corrects the README and may go at any time.
 5. **Structure**: item 36, then item 35.
 
@@ -4333,7 +4333,7 @@ table, and the count is the first thing on it that is wrong.
 
 ## Item 25 — a swap takes textures only, its rules live in one backend, and WebGL 2 ignores it
 
-**Opened on 2026-12-17, reviewed and corrected the same day.** `FrameGraphCommon.swap` is how
+**Opened and landed on 2026-12-17, all four steps.** `FrameGraphCommon.swap` is how
 a field grows out of its own last state: two resources trade places every frame, so a pass reads one and writes the
 other.
 
@@ -4388,6 +4388,13 @@ may do its job.
    of item 27's `Done when`.
 4. **`declaredFrame` takes buffer names in `pairs`.** The measurement: a fixture whose buffer pair counts frames, read
    back through item 27's door in `gate:browser`.
+   **Landed on 2026-12-17.** An entry with `bytes` in place of `size` is a pair of buffers. In `node gates/surface.mjs`,
+   33 of 33 against 32, four draws of `fixtures/counter.ts`'s pair read 1, 2, 3, 4 through the name written and 0, 1, 2,
+   3 through the name read. **Seen and left out**: a half takes no `aliases`, and WGSL lets no vertex stage hold a buffer
+   it could write, so a vertex stage reads the frame before and not the one just written.
+
+**`gate:browser` was run once over the item on 2026-12-17**: 5 of 5, with 36 of 36 corpus draws and 7 WebGL 2 skips, 40
+of 40 in `agree`, 21 of 21 on the recording contract and 33 of 33 surface checks. **No card has read any of it.**
 
 ### Done when
 

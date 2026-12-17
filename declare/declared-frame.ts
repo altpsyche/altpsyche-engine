@@ -76,13 +76,19 @@ export interface DeclaredFrame {
      * are comes off the size rather than being declared. */
     mips?: 'generate';
   }[];
-  /** Two textures that trade places every frame, which is what a field growing
+  /** Two textures, or two buffers, that trade places every frame, which is what a field growing
    * out of its own last state needs: a shader cannot read the texture it is
    * writing. The source samples the first name and stores into the second, and
    * the backend hands it a different one of the pair each frame. One declaration
    * rather than two, because both halves are the same size and the same format
-   * and are used both ways, and saying that twice is saying it twice. */
-  pairs?: { read: string; write: string; size: DeclaredSize }[];
+   * and are used both ways, and saying that twice is saying it twice.
+   *
+   * An entry with `bytes` is a pair of buffers, each that long and starting empty. The
+   * source declares the first name as a storage buffer and the second as one it may
+   * write. `bufferNamed` finds either, and a name reads back what it meant in the frame
+   * just drawn. A name here takes no `aliases`, so a vertex stage, which may hold no
+   * buffer it could write, reads the first. */
+  pairs?: ({ read: string; write: string; size: DeclaredSize } | { read: string; write: string; bytes: DeclaredCount })[];
   /** Every block of bytes the frame owns, by the name its source binds it under.
    * How big it is is here because the type a source declares may be an array with
    * no length at all, and whether the shader may write into it is the source's, so

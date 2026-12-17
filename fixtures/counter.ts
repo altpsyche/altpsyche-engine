@@ -34,3 +34,31 @@ export const COUNTER = assembleFrame(
 );
 
 export const COUNTED = bufferNamed(COUNTER, 'counts');
+
+/**
+ * The same count held by two buffers that trade places (item 25). Each frame writes one
+ * more than the frame before left, so `NOW` reads the number of frames drawn and `WAS`
+ * one less. A pair that stood still reads 1 and 0 for ever.
+ */
+const TRADED_WGSL = `@group(0) @binding(0) var<storage, read> was: array<u32, 4>;
+@group(0) @binding(1) var<storage, read_write> now: array<u32, 4>;
+@compute @workgroup_size(1)
+fn plan() {
+  now[0] = was[0] + 1u;
+  now[1] = ~now[0];
+}
+@fragment
+fn shade() -> @location(0) vec4<f32> { return vec4<f32>(0.2, 0.3, 0.9, 1.0); }`;
+
+export const TRADED = assembleFrame(
+  'traded-counter',
+  declaredFrame('traded-counter', TRADED_WGSL, {
+    pairs: [{ read: 'was', write: 'now', bytes: 16 }],
+    passes: [{ pipeline: 'plan', groups: [1, 1, 1] }, { pipeline: 'shade' }],
+  }),
+  new Map([[WGSL_DOCUMENT, TRADED_WGSL]]),
+  new Map()
+);
+
+export const WAS = bufferNamed(TRADED, 'was');
+export const NOW = bufferNamed(TRADED, 'now');
