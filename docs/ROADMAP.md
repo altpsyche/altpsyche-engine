@@ -19,7 +19,7 @@ since an item keeps its number and the review put defects in front of features.
    refusals. **It is tagged and on npm as of 2026-12-17**, published by hand because GitHub starts no job while the
    account has a billing lock. So it carries no provenance attestation, and neither does `0.8.0`.
 2. **Making `refusal` true**: item 31, landed and not released. The items after it add refusals to the same place.
-   Item 39 belongs here, and no step of it is taken until Siva says go.
+   Item 39 belongs here and is being worked.
 3. **Features**: items 27, 25 and 26, landed and not released. Item 37 is closed, and what it asked about is not built.
 4. **Reach**: items 32, 33 and 34, landed and not released.
 5. **Structure**: items 36 and 35, landed and not released.
@@ -5215,7 +5215,7 @@ around that pipeline, and what the card then refuses is the draw, which is the c
 
 ## Item 39 — a surface does not say that the machine cannot draw its graph
 
-**Opened on 2026-12-17 by Siva's call, planned and not worked. No step is taken until Siva says go.** `openRenderer`
+**Opened on 2026-12-17 by Siva's call, and Siva said go the same day.** `openRenderer`
 asks `refusal` before it opens anything. `createSurface` does not, and neither does `setGraph`. So a graph that lacks a
 capability or goes past a limit is taken, and the build or the driver refuses it at the first draw or later, in words
 that may not name what is missing. Read off `host/surface.ts` and not run.
@@ -5239,6 +5239,15 @@ That keeps one meaning for null, and it is how a late refusal arrives today. The
 
 1. **Settle what `createSurface` answers**, and measure today first. No code lands. The measurement: what a caller
    hears now, on each backend, for a graph past a limit and for one missing a capability.
+   **Settled on 2026-12-17, Siva's call: the proposal above, `onRefused` or `onError` and a surface that draws nothing.**
+   Read in Chromium on the software renderer, the same from `createSurface` and `setGraph` but for where the third is heard:
+
+   | graph | `openRenderer` | a surface |
+   | --- | --- | --- |
+   | past a limit on WebGPU, nine storage buffers | refused by name | `onRefused` a moment later, in the driver's words |
+   | past a limit on WebGL 2, a texture 1,048,576 wide | refused by name | nothing at all |
+   | `requires` timestamps on a WebGPU device without them | refused by name | nothing at all |
+   | a compute stage on WebGL 2 | refused by name | the backend's own sentence at the draw, naming one need of two |
 2. **`setGraph` asks `refusal`** and answers with its sentence, leaving the graph that was drawing in place. What the
    device has is read off `renderer.report()`, so no second list of limits is written. The measurement: node tests on
    both backends, with the refused graph never built.
