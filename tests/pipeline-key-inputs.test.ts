@@ -198,7 +198,7 @@ function unkeyed(frame: FrameGraph): { read: string[]; missed: string[] } {
     });
   });
   const gpu = createFakeGPU();
-  const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+  const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
   if (!backend) throw new Error('the fake canvas gave no WebGPU context');
   backend.resize(800, 600);
   backend.program(handed);

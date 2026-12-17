@@ -102,6 +102,13 @@ does not also reach the device's `uncapturederror`. A surface whose showing grap
 to the last one that was not, and leaves the picture alone where you have already moved on. WebGL 2
 answers from the call itself and never uses this.
 
+**Every frame is drawn on the canvas it was given, whatever kind of canvas that is**: one on the
+page, one not on it yet, or an `OffscreenCanvas` in a worker. **`RendererOptions.pixelsOnly: true`
+says you only read pixels**, so the canvas is left alone and `FrameRenderer.frame` hands back the
+same bytes. Say it when collecting WebGPU frames from a headless browser: one that draws in software
+may give back no pixels once a canvas has been drawn to, and the read is refused in a sentence naming
+this option. Both backends honour it.
+
 **`Surface.read(): Promise<Uint8Array | null>` gives back the pixels the surface is showing** —
 RGBA, top row first, the same bytes and the same order `FrameRenderer.frame` hands back, because
 that is what it calls. It draws one frame at the clock's current value and reads that one, so what

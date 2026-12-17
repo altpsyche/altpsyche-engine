@@ -71,7 +71,7 @@ describe('a render pipeline whose two stages are distinct WGSL documents', () =>
 
   it('draws, compiling a module from each document’s own text', () => {
     const gpu = createFakeGPU();
-    const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+    const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
     if (!backend) throw new Error('the fake canvas gave no WebGPU context');
     backend.resize(800, 600);
     backend.program(assembled()).draw();

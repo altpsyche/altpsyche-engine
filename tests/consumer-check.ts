@@ -68,7 +68,7 @@ async function main(): Promise<void> {
   };
 
   // A frame drawn through the door, on a device the consumer brought.
-  const gpu = createFakeGPU({ connected: true });
+  const gpu = createFakeGPU();
   const renderer = await createFrameRenderer(gpu.canvas, { backend: 'webgpu', device: gpu.device });
   if (!renderer) throw new Error('the door gave no renderer');
   renderer.resize(4, 3);

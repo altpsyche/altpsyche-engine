@@ -32,8 +32,8 @@ const device = (backend: DeviceCapabilities['backend'], has: Capability[]): Devi
 });
 
 function backendOver() {
-  const gpu = createFakeGPU({ connected: false });
-  const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+  const gpu = createFakeGPU();
+  const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
   if (!backend) throw new Error('the fake canvas gave no WebGPU context');
   backend.resize(800, 600);
   return { gpu, backend };
@@ -133,7 +133,7 @@ describe('the two pairs on the WebGPU backend', () => {
 /** A backend over a device that keeps every layout entry it is handed, since a
  * trace reads a sampled texture's entry as its kind alone. */
 function layoutsOver(features: string[]) {
-  const gpu = createFakeGPU({ connected: false });
+  const gpu = createFakeGPU();
   for (const feature of features) gpu.features.add(feature);
   const entries: GPUBindGroupLayoutEntry[][] = [];
   const device = new Proxy(gpu.device, {
@@ -148,7 +148,7 @@ function layoutsOver(features: string[]) {
       return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
     },
   });
-  const backend = createWebGPUBackend(gpu.canvas, device);
+  const backend = createWebGPUBackend(gpu.canvas, device, { pixelsOnly: true });
   if (!backend) throw new Error('the fake canvas gave no WebGPU context');
   backend.resize(800, 600);
   backend.program(assembled());

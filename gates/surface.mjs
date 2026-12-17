@@ -8,7 +8,7 @@
 // a lost context looks like a black rectangle, which is exactly what the
 // recovery path exists to prevent.
 import http from 'node:http';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { CHROME, bundleForPage, loadCorpus, loadFromRoot } from './lib.mjs';
 
@@ -137,6 +137,8 @@ const { bundle, staging } = bundleForPage({
   'host/surface': ['createSurface'],
   'gpu/webgpu-device': ['requestWebGPUDevice'],
   'gpu/webgpu': ['createWebGPUBackend'],
+  // What the worker check below draws with, since a surface wants an element.
+  'gpu/renderer': ['createFrameRenderer'],
   'toy/frame': ['frameOf'],
   // The same counting the thumbnail capture is refused by, so a frame with a
   // band of it missing is one reading here rather than two definitions of
@@ -403,9 +405,8 @@ const gpuResults = await gpuPage.evaluate(
     }
 
     // A WebGPU frame calls nothing this file can patch the way it patches
-    // `drawArrays`, and the canvas cannot be read back either: it is left out of
-    // the document on purpose, and a canvas configured for WebGPU here loses the
-    // device inside a second. What the backend draws into is a texture of its
+    // `drawArrays`, and the canvas cannot be read back either: it is left
+    // alone on purpose, since a canvas drawn to here spends the device. What the backend draws into is a texture of its
     // own carrying `COPY_SRC`, so remembering the last one made is what gives a
     // frame to read.
     /** @type {GPUTexture | null} */
@@ -444,6 +445,9 @@ const gpuResults = await gpuPage.evaluate(
     const surface = await window.createSurface(canvas, graph, {
       backend: 'webgpu',
       device,
+      // Every check here reads pixels back, which this browser refuses once a canvas
+      // has been drawn to.
+      pixelsOnly: true,
       uniforms: (elapsed) => {
         frames++;
         return { u_time: elapsed, u_resolution: [canvas.width, canvas.height] };
@@ -604,7 +608,7 @@ const gpuResults = await gpuPage.evaluate(
     const rewriteCanvas = document.createElement('canvas');
     rewriteCanvas.width = 200;
     rewriteCanvas.height = 100;
-    const rewriteBackend = window.createWebGPUBackend(rewriteCanvas, device);
+    const rewriteBackend = window.createWebGPUBackend(rewriteCanvas, device, { pixelsOnly: true });
     if (!rewriteBackend) {
       checks.push({ name: 'a buffer is rewritten while the surface runs', ok: false, detail: 'no webgpu context' });
     } else {
@@ -720,15 +724,107 @@ const gpuResults = await gpuPage.evaluate(
   }
 );
 
+/**
+ * An `OffscreenCanvas` drawn in a worker and read off the canvas itself (item 30).
+ *
+ * It belongs to no document, so a backend that asked the document whether to present
+ * drew every one of these blank and said nothing. The canvas is read through the bitmap
+ * it gives up, which is what a page shows, and not through `frame`, which reads the
+ * backend's own texture and was right all along. The second half is a caller that says
+ * it only reads: its pixels come back and its canvas is left blank, in that order,
+ * since under this software renderer a canvas that has been drawn to can be read no more.
+ *
+ * Each half has a worker and so a device of its own.
+ *
+ * **The browser is launched on software Vulkan and not as the one above is.** That one
+ * gives back 0,0,0,0 for any WebGPU canvas, read with no library in the path through a
+ * bitmap, a 2D draw and a blob, so it cannot tell a canvas drawn red from one drawn
+ * blank. This one gives back the colour through all three.
+ */
+const vulkan = await chromium.launch({
+  executablePath: CHROME,
+  args: [
+    '--enable-features=Vulkan',
+    '--use-vulkan=swiftshader',
+    '--use-angle=vulkan',
+    '--use-webgpu-adapter=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--enable-unsafe-webgpu',
+  ],
+});
+const workerPage = await vulkan.newPage();
+await workerPage.goto(`http://127.0.0.1:${PORT}/`);
+const workerResults = await workerPage.evaluate(
+  async ({ source, red }) => {
+    /** @param {boolean} pixelsOnly */
+    const drawn = async (pixelsOnly) => {
+      const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+      const worker = new Worker(url);
+      try {
+        return await new Promise((resolve) => {
+          setTimeout(() => resolve({ error: 'the worker said nothing in 20s' }), 20000);
+          worker.onerror = (event) => resolve({ error: event.message });
+          worker.onmessage = (event) => resolve(event.data);
+          worker.postMessage({ frame: red, pixelsOnly });
+        });
+      } finally {
+        worker.terminate();
+        URL.revokeObjectURL(url);
+      }
+    };
+    /** @param {any} answer */
+    const said = (answer) => answer.error ?? `canvas ${answer.canvas}, pixels ${answer.pixels}`;
+    const shown = await drawn(false);
+    const read = await drawn(true);
+    return [
+      {
+        name: 'an OffscreenCanvas in a worker shows the frame drawn on it',
+        ok: shown.canvas === '255,0,0,255',
+        detail: said(shown),
+      },
+      {
+        name: 'a caller that only reads pixels gets them and its canvas is left alone',
+        ok: read.pixels === '255,0,0,255' && read.canvas === '0,0,0,255',
+        detail: said(read),
+      },
+    ];
+  },
+  {
+    red: WGSL_RED,
+    source: `self.window = self;
+${readFileSync(bundle, 'utf8')}
+self.onmessage = async ({ data }) => {
+  try {
+    const device = await window.requestWebGPUDevice();
+    if (!device) throw new Error('no WebGPU adapter in the worker');
+    const canvas = new OffscreenCanvas(64, 48);
+    const renderer = await window.createFrameRenderer(canvas, { backend: 'webgpu', device, pixelsOnly: data.pixelsOnly });
+    const uniforms = { u_time: 0, u_resolution: [64, 48] };
+    const centre = (24 * 64 + 32) * 4;
+    let pixels = 'not read';
+    if (data.pixelsOnly) pixels = [...(await renderer.frame(data.frame, uniforms)).slice(centre, centre + 4)].join(',');
+    else renderer.draw(data.frame, uniforms);
+    const bitmap = canvas.transferToImageBitmap();
+    const flat = new OffscreenCanvas(64, 48).getContext('2d');
+    flat.drawImage(bitmap, 0, 0);
+    self.postMessage({ pixels, canvas: [...flat.getImageData(32, 24, 1, 1).data].join(',') });
+  } catch (e) {
+    self.postMessage({ error: String(e.message || e).slice(0, 300) });
+  }
+};`,
+  }
+);
+
+await vulkan.close();
 await card.close();
 server.close();
 rmSync(staging, { recursive: true, force: true });
 
 let failed = 0;
-for (const check of [...results, ...gpuResults]) {
+for (const check of [...results, ...gpuResults, ...workerResults]) {
   console.log(`${check.ok ? 'PASS' : 'FAIL'} ${check.name}  ${check.detail}`);
   if (!check.ok) failed++;
 }
-const total = results.length + gpuResults.length;
+const total = results.length + gpuResults.length + workerResults.length;
 console.log(`\n${total - failed} of ${total} checks pass`);
 process.exit(failed ? 1 : 0);

@@ -261,7 +261,7 @@ for (const { id, frame, values, entry } of corpus) {
       const refusals = [];
       device.addEventListener('uncapturederror', (event) => refusals.push(String(/** @type {any} */ (event).error.message)));
 
-      const backend = window.createWebGPUBackend(canvas, device);
+      const backend = window.createWebGPUBackend(canvas, device, { pixelsOnly: true });
       if (!backend) return { error: 'no webgpu context' };
       backend.resize(W, H);
 
@@ -522,7 +522,7 @@ fn shade() -> @location(0) vec4<f32> {
     const adapter = await navigator.gpu?.requestAdapter();
     if (!adapter) return { error: 'no adapter' };
     const device = await adapter.requestDevice();
-    const renderer = await window.createFrameRenderer(canvas, { backend: 'webgpu', device });
+    const renderer = await window.createFrameRenderer(canvas, { backend: 'webgpu', device, pixelsOnly: true });
     if (!renderer) return { error: 'no renderer' };
 
     /** Lit pixels either side of the centre line, which is how the picture is
@@ -919,7 +919,7 @@ const compareBothWays = async ({ id, description, code, block, bytesArrays, valu
       // The WebGPU half, on the card.
       const device = await window.requestWebGPUDevice();
       if (!device) return { error: 'no WebGPU device on the card' };
-      const gpu = window.createWebGPUBackend(canvasOf(W, H), device);
+      const gpu = window.createWebGPUBackend(canvasOf(W, H), device, { pixelsOnly: true });
       if (!gpu) return { error: 'no webgpu context' };
       gpu.resize(W, H);
       let fromGPU;
@@ -1215,7 +1215,7 @@ if (timed) {
       canvas.height = H;
       const device = await window.requestWebGPUDevice();
       if (!device) return { error: 'no WebGPU device on the card' };
-      const backend = window.createWebGPUBackend(canvas, device);
+      const backend = window.createWebGPUBackend(canvas, device, { pixelsOnly: true });
       if (!backend) return { error: 'no webgpu context' };
       backend.resize(W, H);
       const frame = window.frameOf(id, description, { wgsl: code }, block, undefined, generated);

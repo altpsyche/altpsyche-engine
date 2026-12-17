@@ -31,7 +31,7 @@ const workgroup = () => {
 
 function drawn(): { gpu: ReturnType<typeof createFakeGPU>; frame: FrameGraph } {
   const gpu = createFakeGPU();
-  const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+  const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
   if (!backend) throw new Error('the fake canvas gave no WebGPU context');
   const frame = frameOf(
     'core-compute',
@@ -73,7 +73,7 @@ describe('the compute preset the build wrote', () => {
     // covering a new size is a fresh frame the page hands over, not the backend's
     // to derive. The property that would break is a backend that recounted here.
     const gpu = createFakeGPU();
-    const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+    const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
     if (!backend) throw new Error('the fake canvas gave no WebGPU context');
     const frame = frameOf('core-compute', description, { wgsl: code }, [
       { name: 'u_time', offset: 0, size: 4 },

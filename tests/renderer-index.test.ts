@@ -31,9 +31,9 @@ const graph = (over: { id?: string; code?: string } = {}): FrameGraph =>
   wgslFrame(over.id ?? 'fixture', over.code ?? CODE, BLOCK);
 
 /** A renderer over a recording device, with the trace it writes to. */
-async function rendererOver({ connected = false } = {}) {
-  const gpu = createFakeGPU({ connected });
-  const renderer = await createFrameRenderer(gpu.canvas, { backend: 'webgpu', device: gpu.device });
+async function rendererOver({ pixelsOnly = true } = {}) {
+  const gpu = createFakeGPU();
+  const renderer = await createFrameRenderer(gpu.canvas, { backend: 'webgpu', device: gpu.device, pixelsOnly });
   if (!renderer) throw new Error('the fake canvas gave no renderer');
   return { gpu, renderer };
 }
@@ -305,6 +305,18 @@ describe('drawing against reading', () => {
     expect(gpu.calls('copyTextureToBuffer')[0]!.from).toBe('capture');
     expect(pixels).toHaveLength(4 * 3 * 4);
     expect([...pixels.slice(0, 16)]).toEqual(Array(16).fill(1));
+  });
+
+  it('draws on a canvas that belongs to no document, and on none for a caller that only reads', async () => {
+    const shown = await rendererOver({ pixelsOnly: false });
+    expect('isConnected' in shown.gpu.canvas).toBe(false);
+    shown.renderer.draw(graph(), { u_time: 1 });
+    expect(shown.gpu.calls('copyTextureToTexture').map((call) => call.to)).toEqual(['canvas']);
+
+    const read = await rendererOver({ pixelsOnly: true });
+    read.renderer.draw(graph(), { u_time: 1 });
+    expect(read.gpu.calls('copyTextureToTexture')).toHaveLength(0);
+    expect(read.gpu.context.configured).toBe(0);
   });
 
   it('writes the values it was handed before it draws', async () => {

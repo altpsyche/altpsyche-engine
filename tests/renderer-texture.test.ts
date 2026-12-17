@@ -44,7 +44,7 @@ const HEIGHT = 600;
 
 function drawn(): ReturnType<typeof createFakeGPU> {
   const gpu = createFakeGPU();
-  const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+  const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
   if (!backend) throw new Error('the fake canvas gave no WebGPU context');
   const frame: FrameGraph = frameOf(
     'core-texture',

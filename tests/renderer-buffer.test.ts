@@ -57,9 +57,9 @@ const holding = (over: Partial<WgslFrameGraph> = {}): FrameGraph => ({
   ...over,
 });
 
-function backendOver({ connected = false } = {}) {
-  const gpu = createFakeGPU({ connected });
-  const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+function backendOver({ pixelsOnly = true } = {}) {
+  const gpu = createFakeGPU();
+  const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly });
   if (!backend) throw new Error('the fake canvas gave no WebGPU context');
   backend.resize(800, 600);
   return { gpu, backend };
@@ -272,7 +272,7 @@ describe('the words a caller reads back', () => {
  */
 describe('a word readback refused by a browser that has spent its device', () => {
   it('names the drawable where this backend has taken one', async () => {
-    const { gpu, backend } = backendOver({ connected: true });
+    const { gpu, backend } = backendOver({ pixelsOnly: false });
     const program = backend.program(holding());
     program.draw();
     gpu.mapRefusal = new Error('A valid external Instance reference no longer exists');

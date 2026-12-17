@@ -101,8 +101,8 @@ function glFigure(mark: number, over: { bytes?: number } = {}): { frame: FrameGr
 
 describe('refilling a WebGPU program from a later frame', () => {
   it('writes the new bytes into the buffer the program already built', () => {
-    const gpu = createFakeGPU({ connected: false });
-    const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+    const gpu = createFakeGPU();
+    const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
     if (!backend) throw new Error('the fake canvas gave no WebGPU context');
     backend.resize(200, 100);
     const program = backend.program(figure(1).frame);
@@ -126,8 +126,8 @@ describe('refilling a WebGPU program from a later frame', () => {
   });
 
   it('refuses geometry whose length moved, rather than writing part of it', () => {
-    const gpu = createFakeGPU({ connected: false });
-    const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+    const gpu = createFakeGPU();
+    const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
     if (!backend) throw new Error('the fake canvas gave no WebGPU context');
     backend.resize(200, 100);
     const program = backend.program(figure(1).frame);

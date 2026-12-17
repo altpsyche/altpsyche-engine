@@ -879,6 +879,18 @@ describe('a graph of more than one pass (item 46)', () => {
     ]);
   });
 
+  it('leaves the canvas alone for a caller that only reads pixels, and reads the same surface', async () => {
+    const gl = createFakeGL();
+    const backend = createWebGL2Backend(gl.canvas, { pixelsOnly: true })!;
+    backend.program(twoPass()).draw();
+    expect(gl.of('blitFramebuffer')).toHaveLength(0);
+
+    await backend.readPixels();
+    // The last two read bindings are the read's own: the surface, and then undone.
+    const read = gl.of('bindFramebuffer').filter((entry) => entry.target === READ_FRAMEBUFFER);
+    expect(read.at(-2)!.bound).not.toBe('canvas');
+  });
+
   it('turns the scissor test off before presenting, since a blit is clipped by it (item 20)', () => {
     const SCISSOR_TEST = 0x0c11;
     const { gl, backend } = backendOver();

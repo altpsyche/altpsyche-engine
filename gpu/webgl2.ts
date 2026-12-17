@@ -36,6 +36,7 @@ import {
   perDrawBinding,
   resourceOf,
 } from '../graph/types.js';
+import type { RendererOptions } from './renderer.js';
 import type { ResourceHandle, TextureHandle, VertexHandle } from '../graph/handles.js';
 import { indexOf } from '../graph/handles.js';
 
@@ -285,7 +286,10 @@ const CEILINGS = [
   'UNIFORM_BUFFER_OFFSET_ALIGNMENT',
 ];
 
-export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas): Backend | null {
+export function createWebGL2Backend(
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  { pixelsOnly = false }: Pick<RendererOptions, 'pixelsOnly'> = {}
+): Backend | null {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false }) as WebGL2RenderingContext | null;
   if (!gl) return null;
 
@@ -1934,8 +1938,9 @@ export function createWebGL2Backend(canvas: HTMLCanvasElement | OffscreenCanvas)
             }
           }
           // The presentation step (item 20): whatever the frame did, the surface
-          // now holds it and this is the one place it reaches the screen.
-          present(onto);
+          // now holds it and this is the one place it reaches the screen. A caller
+          // that only reads pixels reads the surface, so its canvas is left alone.
+          if (!pixelsOnly) present(onto);
         },
 
         dispose() {

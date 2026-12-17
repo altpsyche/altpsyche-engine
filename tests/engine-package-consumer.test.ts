@@ -23,7 +23,7 @@ const graph = (): FrameGraph => wgslFrame('consumer-fixture', CODE, BLOCK);
 
 describe('a consumer reaches the engine through its one entry point', () => {
   it('builds a renderer and draws a frame through the package door', async () => {
-    const gpu = createFakeGPU({ connected: true });
+    const gpu = createFakeGPU();
     const renderer = await createFrameRenderer(gpu.canvas, { backend: 'webgpu', device: gpu.device });
     if (!renderer) throw new Error('the package gave no renderer');
 

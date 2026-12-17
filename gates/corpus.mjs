@@ -204,7 +204,7 @@ for (const { id, frame, values, entry, description, bytes, code } of corpus) {
       const refusals = [];
       device.addEventListener('uncapturederror', (event) => refusals.push(String(/** @type {any} */ (event).error.message)));
 
-      const backend = window.createWebGPUBackend(canvas, device);
+      const backend = window.createWebGPUBackend(canvas, device, { pixelsOnly: true });
       if (!backend) return { error: 'no webgpu context' };
 
       backend.resize(W, H);
@@ -396,7 +396,7 @@ if (!counting) {
         const canvas = document.createElement('canvas');
         canvas.width = W;
         canvas.height = H;
-        const backend = window.createWebGPUBackend(canvas, device);
+        const backend = window.createWebGPUBackend(canvas, device, { pixelsOnly: true });
         if (!backend) throw new Error('no webgpu context');
         backend.resize(W, H);
         const program = backend.program(frame);
@@ -467,7 +467,7 @@ if (!paired) {
       const canvas = document.createElement('canvas');
       canvas.width = W;
       canvas.height = H;
-      const backend = window.createWebGPUBackend(canvas, device);
+      const backend = window.createWebGPUBackend(canvas, device, { pixelsOnly: true });
       if (!backend) return { error: 'no webgpu context' };
       backend.resize(W, H);
       /** @type {{ half: number, full: number }[]} */
@@ -561,7 +561,7 @@ const shownPair = await page.evaluate(
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
-    const backend = window.createWebGPUBackend(canvas, device);
+    const backend = window.createWebGPUBackend(canvas, device, { pixelsOnly: true });
     if (!backend) return { error: 'no webgpu context' };
     backend.resize(W, H);
     /** @type {number[]} */

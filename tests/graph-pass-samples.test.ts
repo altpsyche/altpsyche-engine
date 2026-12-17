@@ -162,8 +162,8 @@ describe('every attachment of one pass keeps the count its pipeline was built at
   });
 
   it('gives the WebGPU backend the same sentence, word for word', () => {
-    const gpu = createFakeGPU({ connected: false });
-    const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+    const gpu = createFakeGPU();
+    const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
     if (!backend) throw new Error('the fake canvas gave no WebGPU context');
     backend.resize(800, 600);
     expect(() => backend.program(mismatched)).toThrow(

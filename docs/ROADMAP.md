@@ -15,7 +15,7 @@ consuming site recorded as its D118 and which put this file here in the first pl
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
-1. **Defects**: item 30 from its step 3, with 28 and 29 landed. Each draws something wrong or fails without saying so. They change no name on the
+1. **Defects**: item 30's step 4, with 28 and 29 landed. Each draws something wrong or fails without saying so. They change no name on the
    door, so they could ship as a fix release, which is Siva's call.
 2. **Making `refusal` true**: item 31. The items after it add refusals to the same place.
 3. **Features**: item 27, then 25, then 26, then the decision in 37.
@@ -4575,7 +4575,7 @@ caller gets none.
 
 ## Item 30 — the WebGPU path assumes the frame's size and format, and the clock counts time nobody saw
 
-**Opened on 2026-12-17. Steps 1 and 2 landed the same day, and steps 3 and 4 are not worked.** Four defects of one size, read off the source, the first also on the
+**Opened on 2026-12-17. Steps 1 to 3 landed the same day, and step 4 is not worked.** Four defects of one size, read off the source, the first also on the
 recording double.
 
 - **A presented pair copies from a texture that cannot be copied.** Only the half `present` names is made with
@@ -4603,6 +4603,10 @@ recording double.
    with, and a texture handed in as `into` is refused at the draw where it is smaller than the frame or another format.
 3. **An `OffscreenCanvas` is presented to.** A caller that only reads pixels says so, rather than the backend guessing
    it from the document. The measurement: a node test, and a worker drawing one in `gate:browser`.
+   **Landed on 2026-12-17.** An `OffscreenCanvas` in a worker, drawn red, showed 0,0,0 and shows 255,0,0. The caller
+   says `pixelsOnly: true`, a new optional field of `RendererOptions` both backends honour. **It changes what a caller
+   already reading pixels must write**: a headless run over WebGPU that drew into a canvas off the page was left alone
+   without asking, and its read may be refused now until it says so.
 4. **A long gap moves the clock by one frame's worth.** The most a gap may add is settled in the step and written
    where it is decided. The measurement: a node test with a gap of a minute.
 

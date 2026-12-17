@@ -101,19 +101,18 @@ export function installGPUConstants(): void {
 }
 
 /** A canvas the backend can ask for a WebGPU context, which jsdom answers with
- * null for. `connected` is what decides whether the backend treats it as a
- * surface a reader can see.
+ * null for.
  *
  * The context records itself rather than going through `wrapDevice`, because a
- * canvas is not part of a device and the browser gate draws on a detached one,
- * where none of these three calls happens on either side. */
-function fakeCanvas(state: FakeGPU, connected: boolean, over?: HTMLCanvasElement): HTMLCanvasElement {
+ * canvas is not part of a device and the browser gate only reads pixels, so
+ * none of these three calls happens on either side. */
+function fakeCanvas(state: FakeGPU, over?: HTMLCanvasElement): HTMLCanvasElement {
   const getContext = (kind: string) => {
     state.trace.push({ call: 'getContext', kind });
     return kind === 'webgpu' ? context : null;
   };
 
-  const canvas = { width: 800, height: 600, isConnected: connected, getContext };
+  const canvas = { width: 800, height: 600, getContext };
 
   const context = {
     configure(config: GPUCanvasConfiguration) {
@@ -143,16 +142,8 @@ function fakeCanvas(state: FakeGPU, connected: boolean, over?: HTMLCanvasElement
 }
 
 /**
- * A device, a canvas and the trace of everything the backend did to them.
- *
- * `connected` is the one thing a caller usually varies, because a detached
- * canvas is the case a run collecting pixels uses and an attached one is the
- * case a page uses, and the backend behaves differently for each.
- */
-export function createFakeGPU({
-  connected = false,
-  over,
-}: { connected?: boolean; over?: HTMLCanvasElement } = {}): FakeGPU {
+ * A device, a canvas and the trace of everything the backend did to them. */
+export function createFakeGPU({ over }: { over?: HTMLCanvasElement } = {}): FakeGPU {
   installGPUConstants();
 
   const trace: TraceEntry[] = [];
@@ -358,7 +349,7 @@ export function createFakeGPU({
   };
 
   state.device = wrapDevice(bare as unknown as GPUDevice, trace, lifetimes);
-  state.canvas = fakeCanvas(state, connected, over);
+  state.canvas = fakeCanvas(state, over);
   state.calls = (name: string) => trace.filter((entry) => entry.call === name);
   state.written = () => {
     const writes = trace.filter((entry) => entry.call === 'writeBuffer');

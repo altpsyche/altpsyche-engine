@@ -26,14 +26,14 @@
 // across frames is invisible to a contract that draws one, which was measured by
 // making the double's texture report a width of 0 and getting agreement back,
 // because the backend reads that width when it decides whether to rebuild the
-// target and one draw never asks twice. The mutation that does show is the double
-// claiming a canvas a reader can see, which puts a copyTextureToTexture in the
+// target and one draw never asks twice. The mutation that does show is the double's
+// run leaving `pixelsOnly` out, which puts a copyTextureToTexture in the
 // trace the device never makes.
 //
-// The canvas is detached on both sides. A page that configures a canvas for
-// WebGPU can no longer wait on the card in this browser, so a run collecting
-// pixels must not configure one, and a detached canvas is what the double reports
-// as well, so the two agree about a call neither of them makes.
+// Both sides only read pixels. A page that draws on a canvas through WebGPU can no
+// longer wait on the card in this browser, so a run collecting pixels says
+// `pixelsOnly`, and so does the one over the double, so the two agree about a call
+// neither of them makes.
 import http from 'node:http';
 import { rmSync } from 'node:fs';
 import { chromium } from 'playwright';
@@ -65,9 +65,9 @@ const SOFTWARE_ARGS = [
  * @param {Record<string, number | number[]>} values
  */
 async function traceOffTheDouble(engine, backends, fake, frame, values) {
-  const gpu = fake.createFakeGPU({ connected: false });
+  const gpu = fake.createFakeGPU();
   gpu.mapped = fake.paddedFrame(W, H);
-  const backend = backends.createWebGPUBackend(gpu.canvas, gpu.device);
+  const backend = backends.createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
   if (!backend) throw new Error('the double gave no backend');
 
   backend.resize(W, H);
@@ -129,7 +129,7 @@ async function main() {
         canvas.width = W;
         canvas.height = H;
 
-        const backend = window.createWebGPUBackend(canvas, recorded);
+        const backend = window.createWebGPUBackend(canvas, recorded, { pixelsOnly: true });
         if (!backend) return { error: 'no webgpu context' };
 
         backend.resize(W, H);

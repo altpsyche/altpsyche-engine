@@ -98,10 +98,9 @@ function elapsedNanos(pair) {
   return close - open;
 }
 
-// The recording double, detached: a run here reaches the fake device, not a card.
-const CONNECTED = false;
-const gpu = createFakeGPU({ connected: CONNECTED });
-const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+// The recording double: a run here reaches the fake device, not a card.
+const gpu = createFakeGPU();
+const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
 if (!backend) throw new Error('the fake canvas gave no WebGPU context');
 backend.resize(W, H);
 
@@ -135,11 +134,9 @@ if (!timed) {
     console.log(`${label.padEnd(labelWidth)}  | ${String(nanos)} ns`);
   }
   console.log('');
-  if (!CONNECTED) {
-    console.log(
-      'note: drawn against the recording double, which moves no bytes on resolve — a real card fills these in.\n'
-    );
-  }
+  console.log(
+    'note: drawn against the recording double, which moves no bytes on resolve — a real card fills these in.\n'
+  );
 }
 
 program.dispose();

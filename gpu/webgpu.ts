@@ -43,6 +43,7 @@ import {
   uniformResourceOf,
 } from '../graph/types.js';
 import type { FrameTraffic } from '../graph/types.js';
+import type { RendererOptions } from './renderer.js';
 import type { BufferHandle, ModuleHandle, VertexHandle } from '../graph/handles.js';
 import { indexOf } from '../graph/handles.js';
 import { followsFrame, sizeAt, sizeKey } from '../graph/refs.js';
@@ -175,7 +176,7 @@ async function mapForReading(buffer: GPUBuffer, presented: boolean): Promise<voi
     throw new Error(
       `the readback was refused on a device whose canvas drawable has been taken: ${said} ` +
         'A browser whose software renderer spends the device at its first drawable refuses every ' +
-        'map after it, so a run collecting pixels must draw into a canvas nothing has presented.',
+        'map after it, so a run that only collects pixels says so with `pixelsOnly: true`, which leaves the canvas alone.',
       { cause }
     );
   }
@@ -184,7 +185,7 @@ async function mapForReading(buffer: GPUBuffer, presented: boolean): Promise<voi
 export function createWebGPUBackend(
   canvas: HTMLCanvasElement | OffscreenCanvas,
   device: GPUDevice,
-  onRefused?: (message: string, frame: FrameGraph) => void
+  { onRefused, pixelsOnly = false }: Pick<RendererOptions, 'onRefused' | 'pixelsOnly'> = {}
 ): Backend | null {
   const context = canvas.getContext('webgpu') as GPUCanvasContext | null;
   if (!context) return null;
@@ -342,7 +343,7 @@ export function createWebGPUBackend(
   // that maps fine, so what is spent is the device and not the page.
   //
   // **It is the software renderer's defect and not the API's**, which is why the
-  // guard below is about what a reader can see rather than a rule against
+  // guard below is a caller's to ask for rather than a rule against
   // presenting. The same five cases run headed on this machine, adapter
   // `nvidia / blackwell`, abort on none of them, and the library's own path reads
   // the drawn colour back there with the canvas on the page — which is what
@@ -369,10 +370,6 @@ export function createWebGPUBackend(
     return made;
   };
 
-  /** Only a canvas someone can see is worth copying a frame into. A detached one
-   * shows nobody anything, and configuring it would cost the reads above. */
-  const onScreen = () => 'isConnected' in canvas && canvas.isConnected;
-
   const surface = () => {
     if (!target || target.width !== width || target.height !== height) {
       const make = () =>
@@ -396,13 +393,13 @@ export function createWebGPUBackend(
   };
 
   /** Where a finished frame meets the canvas, handed to the executor so `submit/`
-   * names no DOM object of its own. On a canvas someone can see, the target is
+   * names no DOM object of its own. The canvas is
    * configured once and the picture copied onto the current drawable, on the same
-   * encoder the frame was recorded on so it is still submitted once; a detached
-   * canvas is left alone, which is what keeps the pixel-reading path from taking
-   * a drawable and paying the reads that costs on the software renderer. */
+   * encoder the frame was recorded on so it is still submitted once. A caller that
+   * said it only reads pixels has its canvas left alone, which is what keeps that path
+   * from taking a drawable and paying the reads that costs on the software renderer. */
   const composite = (encoder: GPUCommandEncoder, source: GPUTexture): void => {
-    if (!onScreen()) return;
+    if (pixelsOnly) return;
     if (!configured) {
       context.configure({
         device,

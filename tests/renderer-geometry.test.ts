@@ -73,8 +73,8 @@ const gridFrame = (over: Partial<WgslFrameGraph> = {}): FrameGraph => ({
 });
 
 function backendOver() {
-  const gpu = createFakeGPU({ connected: false });
-  const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+  const gpu = createFakeGPU();
+  const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
   if (!backend) throw new Error('the fake canvas gave no WebGPU context');
   backend.resize(800, 600);
   return { gpu, backend };

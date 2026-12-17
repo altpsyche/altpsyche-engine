@@ -43,9 +43,9 @@ const graph = (
 ): FrameGraph => wgslFrame('fixture', over.code ?? CODE, over.uniformBlock ?? BLOCK, over.constants);
 
 /** A backend over a recording device, with the trace it writes to. */
-function backendOver({ connected = false } = {}) {
-  const gpu = createFakeGPU({ connected });
-  const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+function backendOver({ pixelsOnly = true } = {}) {
+  const gpu = createFakeGPU();
+  const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly });
   if (!backend) throw new Error('the fake canvas gave no WebGPU context');
   return { gpu, backend };
 }
@@ -116,7 +116,7 @@ describe('the pipeline it builds', () => {
       { type: 'warning', message: 'unused', lineNum: 9, linePos: 1 },
     ] as unknown as GPUCompilationMessage[];
 
-    const backend = createWebGPUBackend(gpu.canvas, gpu.device, refused);
+    const backend = createWebGPUBackend(gpu.canvas, gpu.device, { onRefused: refused, pixelsOnly: true });
     const frame = graph();
     backend!.program(frame);
     await Promise.resolve();
@@ -132,7 +132,7 @@ describe('the pipeline it builds', () => {
       { type: 'warning', message: 'unused', lineNum: 9, linePos: 1 },
     ] as unknown as GPUCompilationMessage[];
 
-    createWebGPUBackend(gpu.canvas, gpu.device, refused)!.program(graph());
+    createWebGPUBackend(gpu.canvas, gpu.device, { onRefused: refused, pixelsOnly: true })!.program(graph());
     await Promise.resolve();
     await Promise.resolve();
 
@@ -352,16 +352,16 @@ describe('the frame it draws', () => {
 });
 
 describe('the canvas it shows a frame on', () => {
-  it('leaves a canvas nobody can see unconfigured, because configuring one costs a read', () => {
-    const { gpu, backend } = backendOver({ connected: false });
+  it('leaves the canvas alone for a caller that only reads pixels', () => {
+    const { gpu, backend } = backendOver({ pixelsOnly: true });
     backend.program(graph()).draw();
 
     expect(gpu.context.configured).toBe(0);
     expect(gpu.calls('copyTextureToTexture')).toHaveLength(0);
   });
 
-  it('configures a canvas a reader can see once, and copies every frame to it', () => {
-    const { gpu, backend } = backendOver({ connected: true });
+  it('configures any other canvas once and copies every frame to it, in a document or not', () => {
+    const { gpu, backend } = backendOver({ pixelsOnly: false });
     const program = backend.program(graph());
     program.draw();
     program.draw();
@@ -491,7 +491,7 @@ describe('a frame captured into a caller-supplied texture', () => {
   });
 
   it('leaves the frame out of any caller texture when none is given', () => {
-    const { gpu, backend } = backendOver({ connected: true });
+    const { gpu, backend } = backendOver({ pixelsOnly: false });
     backend.resize(4, 3);
     backend.program(graph()).draw();
 
@@ -511,7 +511,7 @@ describe('what it gives back when it is done', () => {
   });
 
   it('destroys its texture and unconfigures a canvas it had configured', () => {
-    const { gpu, backend } = backendOver({ connected: true });
+    const { gpu, backend } = backendOver({ pixelsOnly: false });
     backend.program(graph()).draw();
     backend.dispose();
 
@@ -520,7 +520,7 @@ describe('what it gives back when it is done', () => {
   });
 
   it('unconfigures nothing where nothing was ever shown', () => {
-    const { gpu, backend } = backendOver({ connected: false });
+    const { gpu, backend } = backendOver({ pixelsOnly: true });
     backend.program(graph()).draw();
     backend.dispose();
 
@@ -726,7 +726,7 @@ describe('the compute pass it runs', () => {
   });
 
   it('copies the picture into the target a read comes out of', () => {
-    const { gpu, backend } = backendOver({ connected: false });
+    const { gpu, backend } = backendOver({ pixelsOnly: true });
     backend.program(computeFrame()).draw();
 
     expect(gpu.calls('copyTextureToTexture')).toEqual([expect.objectContaining({ from: 'texture1', to: 'frame' })]);
@@ -1003,7 +1003,7 @@ describe('a readback refused by a browser that has spent its device', () => {
   const spent = () => new Error('A valid external Instance reference no longer exists');
 
   it('names the drawable, keeps what the browser said and keeps it as the cause', async () => {
-    const { gpu, backend } = backendOver({ connected: true });
+    const { gpu, backend } = backendOver({ pixelsOnly: false });
     backend.resize(4, 3);
     backend.program(graph()).draw();
     gpu.mapRefusal = spent();
@@ -1012,13 +1012,13 @@ describe('a readback refused by a browser that has spent its device', () => {
     await expect(backend.readPixels()).rejects.toThrow(/A valid external Instance reference no longer exists/);
     // The sentence says what a caller can do instead, which is the whole reason
     // for replacing the browser's message rather than only logging it.
-    await expect(backend.readPixels()).rejects.toThrow(/must draw into a canvas nothing has presented/);
+    await expect(backend.readPixels()).rejects.toThrow(/says so with `pixelsOnly: true`/);
     const raised = await backend.readPixels().catch((error: unknown) => error);
     expect((raised as { cause?: unknown }).cause).toBeInstanceOf(Error);
   });
 
   it('leaves a refusal alone where no drawable was ever taken', async () => {
-    // A detached canvas is never presented to, so a refused map here is some other
+    // This caller only reads pixels, so its canvas was never drawn to and a refused map here is some other
     // refusal — a destroyed buffer, a lost device — and dressing it up as this one
     // would send a reader after a cause that is not theirs.
     const { gpu, backend } = backendOver();
@@ -1031,7 +1031,7 @@ describe('a readback refused by a browser that has spent its device', () => {
   });
 
   it('says nothing new while the device still maps', async () => {
-    const { gpu, backend } = backendOver({ connected: true });
+    const { gpu, backend } = backendOver({ pixelsOnly: false });
     backend.resize(4, 3);
     gpu.mapped = paddedFrame(4, 3);
     backend.program(graph()).draw();

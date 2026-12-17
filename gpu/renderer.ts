@@ -94,6 +94,21 @@ export function submit(
 }
 
 export interface RendererOptions {
+  /** That this renderer is read and never looked at, so its canvas is left alone:
+   * `frame` hands back the same pixels and nothing is drawn on the canvas. Absent,
+   * every frame is drawn on the canvas, whatever kind it is and wherever it is.
+   *
+   * **A run collecting pixels from a headless browser over WebGPU has to say it**, since
+   * a browser drawing in software may give back no pixels once a canvas has been drawn to,
+   * and the read is refused in a sentence that names this option. Elsewhere it saves a
+   * copy a frame.
+   *
+   * It is asked for and not worked out (item 30). WebGPU used to leave alone any canvas
+   * the document did not hold, which every `OffscreenCanvas` is, so one drawn in a worker
+   * stayed blank and said nothing, where WebGL 2 drew it. **To reverse**: ask the canvas
+   * for `isConnected` in `gpu/webgpu.ts`. **What would change the answer**: a canvas that
+   * could say whether anybody reads it. */
+  pixelsOnly?: boolean;
   /** Names the backend to use instead of the one that would be picked. It exists
    * so a measurement can compare the two, and so a problem found after release
    * can be switched off in one commit. */
@@ -197,10 +212,10 @@ export async function createFrameRenderer(
   if (options.backend === 'webgpu') {
     if (!options.device) return null;
     const { createWebGPUBackend } = await import('./webgpu.js');
-    backend = createWebGPUBackend(canvas, options.device, options.onRefused);
+    backend = createWebGPUBackend(canvas, options.device, { onRefused: options.onRefused, pixelsOnly: options.pixelsOnly });
   } else {
     const { createWebGL2Backend } = await import('./webgl2.js');
-    backend = createWebGL2Backend(canvas);
+    backend = createWebGL2Backend(canvas, { pixelsOnly: options.pixelsOnly });
   }
   if (!backend) return null;
 

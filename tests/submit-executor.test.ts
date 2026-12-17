@@ -46,7 +46,7 @@ const glsl = (): FrameGraph => glslFrame('fixture', VERTEX, FRAGMENT);
 describe('every WebGPU draw goes through submit/execute', () => {
   it('submits the frame the executor recorded, once', () => {
     const gpu = createFakeGPU();
-    const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+    const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
     if (!backend) throw new Error('the fake canvas gave no WebGPU context');
 
     backend.program(wgsl()).draw();

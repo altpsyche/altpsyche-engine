@@ -27,7 +27,7 @@ function webgl2Over(setup: (gl: ReturnType<typeof createFakeGL>) => void = () =>
 function webgpuOver(setup: (gpu: ReturnType<typeof createFakeGPU>) => void = () => {}) {
   const gpu = createFakeGPU();
   setup(gpu);
-  const backend = createWebGPUBackend(gpu.canvas, gpu.device);
+  const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
   if (!backend) throw new Error('the fake canvas gave no WebGPU context');
   return { gpu, backend };
 }

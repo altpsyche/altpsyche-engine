@@ -37,7 +37,7 @@ describe('disposing a renderer and building another over the same canvas', () =>
   });
 
   it('works on WebGPU, because unconfigure is reversible and the second build configures again', () => {
-    const gpu = createFakeGPU({ connected: true });
+    const gpu = createFakeGPU();
     const first = createWebGPUBackend(gpu.canvas, gpu.device);
     if (!first) throw new Error('the fake canvas gave no WebGPU context');
 
@@ -59,7 +59,7 @@ describe('disposing a renderer and building another over the same canvas', () =>
   });
 
   it('unconfigures the context it configured on WebGPU, which is that backend’s half', () => {
-    const gpu = createFakeGPU({ connected: true });
+    const gpu = createFakeGPU();
     const backend = createWebGPUBackend(gpu.canvas, gpu.device);
     if (!backend) throw new Error('the fake canvas gave no WebGPU context');
 
