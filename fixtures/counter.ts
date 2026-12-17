@@ -83,3 +83,7 @@ export const TRADED = assembleFrame(
 
 export const WAS = bufferNamed(TRADED, 'was');
 export const NOW = bufferNamed(TRADED, 'now');
+
+/** The counter going round five times a frame, so its first word is five a frame drawn
+ * (item 26). */
+export const ROUND = { ...COUNTER, id: 'counter-round', repeat: [{ from: 0, to: 0, count: 5 }] };

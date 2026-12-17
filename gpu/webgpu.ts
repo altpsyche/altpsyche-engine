@@ -46,6 +46,7 @@ import type { FrameTraffic } from '../graph/types.js';
 import type { RendererOptions } from './renderer.js';
 import type { BufferHandle, ModuleHandle, VertexHandle } from '../graph/handles.js';
 import { indexOf } from '../graph/handles.js';
+import { passOrder, repeatCounts } from '../graph/repeats.js';
 import { turnsOf } from '../graph/turns.js';
 import { followsFrame, readsOf, sizeAt } from '../graph/refs.js';
 import { Arena } from '../resource/arena.js';
@@ -56,6 +57,7 @@ import type { DrawnGeometry, FramePlan } from '../submit/plan.js';
 import { runFrame, issueDraws } from '../submit/execute.js';
 import type { ResolvedGeometry, ResolvedRun } from '../submit/execute.js';
 import { frameStores, mergeGroups } from '../graph/attachments.js';
+import type { PassStore } from '../graph/attachments.js';
 import { bytesPerPixel } from '../graph/cost.js';
 import { blockWords, writeUniform } from '../graph/uniforms.js';
 import { reflect } from '../toy/reflect.js';
@@ -530,6 +532,26 @@ export function createWebGPUBackend(
       // the bundles are — after a resize remakes the textures, and after a pass
       // change re-plans the frame — because both change what a name resolves to.
       let resolved: { runs: ResolvedRun[]; picture: GPUTexture | undefined }[] = [];
+
+      // The same list for a time round a repeated run that another follows, which keeps
+      // what the last time throws away (item 26). Empty where nothing repeats. `heads` says
+      // which entry of either list a pass opens, for a pass that opens one.
+      let resolvedAgain: typeof resolved = [];
+      let heads = new Map<number, number>();
+      const counts = repeatCounts(frame, {});
+
+      /** What one frame runs on a turn, with each repeated run in as often as it goes round. */
+      const runsOn = (on: number): ResolvedRun[] => {
+        const last = resolved[on]!.runs;
+        if (!frame.repeat) return last;
+        const again = resolvedAgain[on]!.runs;
+        const played: ResolvedRun[] = [];
+        for (const step of passOrder(frame, counts)) {
+          const head = heads.get(step.pass);
+          if (head !== undefined) played.push((step.again ? again : last)[head]!);
+        }
+        return played;
+      };
 
       // Which passes the frame runs, held in a variable rather than a const so a
       // runtime pass change can reassign it and the draw below reads the new list
@@ -1147,10 +1169,10 @@ export function createWebGPUBackend(
           // which texture a name resolves to, not whether the name is read again
           // or whether two passes share a render pass.
           const current: FrameGraph = { ...frame, passes: runs.map((run) => run.pass) };
-          const stores = frameStores(current);
           const passGroups = mergeGroups(current);
+          heads = new Map(passGroups.map((group, entry) => [group[0]!, entry]));
 
-          resolved = groups.map((bound, turnIndex) => {
+          const resolveWith = (stores: PassStore[]): typeof resolved => groups.map((bound, turnIndex) => {
             const recorded = bundles[turnIndex] ?? new Map<number, GPURenderBundle>();
             const turnRuns = runs.map((run, index): ResolvedRun => {
               const { pass, spec, drawn, depth, colour } = run;
@@ -1159,7 +1181,7 @@ export function createWebGPUBackend(
               const bands = bound.get(pipe);
               if (!pipeline || !bands) throw new Error(`the frame names a pipeline ${pipe} it does not carry`);
               const render = isRenderPass(pass) && spec.kind === 'render';
-              const kept = stores[index] as { colour: boolean[]; depth: boolean; stencil: boolean };
+              const kept = stores[index]!;
               const timesSet = pass.timed === undefined ? undefined : times.get(indexOf(pass.timed));
               const timedInto =
                 pass.timed !== undefined && timesSet ? (buffers.get(indexOf(pass.timed)) as GPUBuffer) : undefined;
@@ -1241,11 +1263,7 @@ export function createWebGPUBackend(
             const mergedRuns = passGroups.map((group): ResolvedRun => {
               if (group.length === 1) return turnRuns[group[0] as number] as ResolvedRun;
               const first = turnRuns[group[0] as number] as ResolvedRun;
-              const lastKept = stores[group[group.length - 1] as number] as {
-                colour: boolean[];
-                depth: boolean;
-                stencil: boolean;
-              };
+              const lastKept = stores[group[group.length - 1] as number]!;
               return {
                 ...first,
                 bundle: group.flatMap((index) => turnRuns[index]?.bundle ?? []),
@@ -1260,6 +1278,8 @@ export function createWebGPUBackend(
               shownIndex === undefined ? undefined : (textures.get(turns.at(shownIndex, turnIndex)) as GPUTexture);
             return { runs: mergedRuns, picture };
           });
+          resolved = resolveWith(frameStores(current));
+          resolvedAgain = frame.repeat ? resolveWith(frameStores(current, true)) : [];
         };
         resolveTurns();
 
@@ -1331,7 +1351,8 @@ export function createWebGPUBackend(
           resolveTurns();
         }
         drawnOn = turn;
-        const current = resolved[turn] as { runs: ResolvedRun[]; picture: GPUTexture | undefined };
+        const playing = runsOn(turn);
+        const { picture } = resolved[turn]!;
         if (turns.count === 2) turn = turn === 0 ? 1 : 0;
         // The executor takes it from here: the passes this program already
         // resolved to their resources become one encoder, submitted once. Flushing
@@ -1343,10 +1364,10 @@ export function createWebGPUBackend(
         runFrame({
           device,
           flush: () => arena.flush(),
-          runs: current.runs,
+          runs: playing,
           target: texture,
           viewOf,
-          picture: current.picture,
+          picture,
           width,
           height,
           composite,

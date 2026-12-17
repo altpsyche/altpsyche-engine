@@ -17,7 +17,7 @@ const PORT = Number(process.env.PORT ?? 3161);
 // The descriptions are built by the library's own builders, so a probe of the live
 // surface cannot pass against a shape only it makes.
 const { glslFrame, wgslFrame } = await loadFromRoot('toy/frame.ts');
-const { COUNTER, COUNTED, TRADED, WAS, NOW } = /** @type {typeof import('../fixtures/counter.js')} */ (await loadFromRoot('fixtures/counter.ts'));
+const { COUNTER, COUNTED, ROUND, TRADED, WAS, NOW } = /** @type {typeof import('../fixtures/counter.js')} */ (await loadFromRoot('fixtures/counter.ts'));
 const corpus = await loadCorpus();
 /** @param {string} id */
 const fixture = (id) => {
@@ -409,7 +409,7 @@ await gpuPage.goto(`http://127.0.0.1:${PORT}/`);
 await gpuPage.addScriptTag({ path: bundle });
 
 const gpuResults = await gpuPage.evaluate(
-  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw, counter, counted, traded, handed, held }) => {
+  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw, counter, counted, round, traded, handed, held }) => {
     /** @param {number} ms */
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const canvas = document.createElement('canvas');
@@ -757,6 +757,26 @@ const gpuResults = await gpuPage.evaluate(
       trading.dispose();
     }
 
+    // A dispatch that goes round five times a frame, each time adding one to what the time
+    // before left in the buffer (item 26).
+    const rounding = await window.createFrameRenderer(document.createElement('canvas'), { backend: 'webgpu', device, pixelsOnly: true });
+    if (!rounding) {
+      checks.push({ name: 'a repeated dispatch adds to its buffer every time round', ok: false, detail: 'no webgpu context' });
+    } else {
+      rounding.resize(64, 32);
+      const sums = [];
+      for (let at = 1; at <= 4; at++) {
+        rounding.draw(round, { u_time: at });
+        sums.push(new Uint32Array((await rounding.readBuffer(round, counted))?.bytes ?? new ArrayBuffer(4))[0]);
+      }
+      checks.push({
+        name: 'a repeated dispatch adds to its buffer every time round',
+        ok: `${sums}` === '5,10,15,20',
+        detail: `${sums} after four frames of five`,
+      });
+      rounding.dispose();
+    }
+
     // A buffer's contents replaced while the page runs, which is a runtime write
     // the way feeding the uniform block is, done here on a renderer of its own so
     // the surface checks above keep the numbers they recorded. The per-draw preset
@@ -849,6 +869,7 @@ const gpuResults = await gpuPage.evaluate(
     state: STATE,
     counter: COUNTER,
     counted: COUNTED,
+    round: ROUND,
     traded: { frame: TRADED, was: WAS, now: NOW },
     handed: /** @type {any} */ (HANDED),
     held: /** @type {import('../graph/handles.js').BufferHandle} */ (0),

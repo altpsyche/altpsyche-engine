@@ -4464,6 +4464,11 @@ caller writes that today by copying the passes N times into the graph, and to ch
 3. **WebGPU runs a fixed count.** The measurement: a drawn fixture that loads its target and adds to it N times, read
    as pixels, and a computed one that adds 1 to a buffer, read back. The drawn one is what would catch step 2 being
    wrong.
+   **Landed on 2026-12-17.** A dispatch that goes round five times a frame reads 5, 10, 15, 20 after four frames, in
+   `node gates/surface.mjs`, 35 of 35 from 34. The drawn frames are in `fixtures/agreement.ts`, landed with step 4
+   because that gate draws both backends: 50, 60 and 50 on WebGPU. With each time round storing what the last one
+   stores, the second and the third read 10 and 10. **The plan's own drawn fixture did not catch that**: a target a
+   later pass reads is kept anyway, so the first frame read 50 either way and the other two were added.
 4. **WebGL 2 repeats drawn passes.** The measurement: the drawn fixture reading the same on both backends. WebGL 2
    never discards an attachment, so agreement between the two is the check.
 5. **The count is read from the feed.** The measurement: both fixtures given a different count on each of four frames,

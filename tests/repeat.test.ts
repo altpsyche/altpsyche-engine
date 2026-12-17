@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { pipelineHandle, texture } from '../graph/handles';
+import { buffer, pipelineHandle, texture } from '../graph/handles';
 import type { GlslFrameGraph, PassRepeat, PassSpec, RenderPipelineSpec, WgslFrameGraph } from '../graph/types';
 import { validate } from '../graph/validate';
 import { frameStores, mergeGroups } from '../graph/attachments';
 import { cost } from '../graph/cost';
 import { passOrder, repeatCounts } from '../graph/repeats';
+import { createWebGPUBackend } from '../gpu/webgpu';
+import { createFakeGPU } from './support/fake-gpu';
 import { frameOf, glslFrameOf } from '../toy/frame';
 
 /** A run of passes that goes round several times in one frame (item 26). */
@@ -181,5 +183,41 @@ describe('how many times a run goes round', () => {
   it.each([[NaN], [Infinity], [[2, 3]]])('is refused where what was fed is %s', (value) => {
     expect(() => counted(value as number)).toThrow(RangeError);
     expect(() => counted(value as number)).toThrow('repeats passes 1 to 1 as many times as "u_steps" says');
+  });
+});
+
+describe('a repeat on WebGPU', () => {
+  const played = (frame: WgslFrameGraph) => {
+    const gpu = createFakeGPU();
+    const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true })!;
+    backend.resize(16, 16);
+    backend.program(frame).draw();
+    return gpu;
+  };
+  const ops = (gpu: ReturnType<typeof createFakeGPU>) =>
+    gpu.calls('beginRenderPass').map((call) => (call.colour as { loadOp: string; storeOp: string }[]).map((one) => `${one.loadOp} ${one.storeOp}`).join());
+
+  it('opens the pass every time round, and throws its target away on the last alone', () => {
+    const gpu = played(adding());
+    expect(ops(gpu)).toEqual(['clear store', 'load store', 'load store', 'load discard']);
+    expect(ops(played(writtenOut(bouncing())))).toEqual(ops(played(bouncing())));
+    // One frame is one submission, however many times round.
+    expect(gpu.calls('submit')).toHaveLength(1);
+  });
+
+  it('plays two passes that share a render pass as one, every time round', () => {
+    const gpu = played({ ...four({ from: 1, to: 2, count: 3 }), passes: [pass(0), pass(0, true), pass(0, true), pass(1)] });
+    expect(ops(gpu)).toEqual(['clear store', 'load store', 'load store', 'load discard', 'clear discard']);
+    expect(gpu.calls('executeBundles').map((call) => (call.bundles as unknown[]).length)).toEqual([1, 2, 2, 2, 1]);
+  });
+
+  it('writes a timed and counted pass\'s answers every time, so the last one stays', () => {
+    const frame = adding();
+    const gpu = played({
+      ...frame,
+      resources: [...frame.resources, { kind: 'buffer', bytes: 16, access: 'read' }, { kind: 'buffer', bytes: 8, access: 'read' }],
+      passes: [frame.passes[0]!, { ...frame.passes[1]!, timed: buffer(2), visible: buffer(3) } as PassSpec],
+    });
+    expect(gpu.calls('resolveQuerySet').map((call) => call.into)).toEqual(['buffer2', 'buffer3', 'buffer2', 'buffer3', 'buffer2', 'buffer3']);
   });
 });
