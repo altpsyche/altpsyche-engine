@@ -1,18 +1,19 @@
 // Draw one small frame on both backends and hold each to the colour it has to be.
 //
-//   node gates/agree.mjs
+//   node gates/agree.mjs          the software renderer, one of the browser gates
+//   node gates/agree.mjs --card   the graphics card, in a window, the second half of gate:card
 //
 // `refusal` answering null means both backends draw the frame, and that is worth
 // something only where they draw the same one. Each frame in `fixtures/agreement.ts` is
 // one the two once drew differently. The middle pixel is compared with a written value
 // rather than with the other backend, so two that are wrong together still fail.
 //
-// What it cannot see: this is the software renderer, whose drivers accept things a real
-// one refuses, and one pixel of a flat picture says nothing about its edges.
+// What it cannot see: one pixel of a flat picture says nothing about its edges, and the
+// software renderer accepts things a real driver refuses, which is what `--card` is for.
 import http from 'node:http';
 import { rmSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { CHROME, bundleForPage, loadFromRoot } from './lib.mjs';
+import { CARD_ARGS, CHROME, bundleForPage, loadFromRoot } from './lib.mjs';
 
 const PORT = Number(process.env.PORT ?? 3167);
 
@@ -28,9 +29,11 @@ const { bundle, staging } = bundleForPage({
   'toy/frame': ['glslFrameOf'],
 });
 
+const onCard = process.argv.includes('--card');
 const browser = await chromium.launch({
   executablePath: CHROME,
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-unsafe-webgpu'],
+  headless: !onCard,
+  args: onCard ? CARD_ARGS : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-unsafe-webgpu'],
 });
 // Served rather than written in, since a written page is not a secure origin and gets no
 // adapter.
@@ -44,6 +47,18 @@ await page.goto(`http://127.0.0.1:${PORT}/`);
 await page.addScriptTag({ path: bundle });
 
 let failures = 0;
+if (onCard) {
+  const named = await page.evaluate(async () => {
+    const info = (await navigator.gpu?.requestAdapter())?.info;
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const says = gl?.getExtension('WEBGL_debug_renderer_info');
+    return { webgpu: `${info?.vendor} / ${info?.architecture}`, webgl2: says ? String(gl?.getParameter(says.UNMASKED_RENDERER_WEBGL)) : 'not reported' };
+  });
+  const soft = /swiftshader|undefined|not reported/i.test(`${named.webgpu} ${named.webgl2}`);
+  if (soft) failures++;
+  console.log(`${soft ? 'FAIL' : 'PASS'} both backends are on the card  ${named.webgpu}, ${named.webgl2}`);
+}
+let wrong = 0;
 for (const { name, before, frame, feeds, expect } of AGREEMENTS) {
   // Bytes do not cross into a page, so each resource's contents go as an array.
   const contents = frame.resources.map((resource) => ('data' in resource && resource.data ? [...resource.data] : null));
@@ -109,7 +124,7 @@ for (const { name, before, frame, feeds, expect } of AGREEMENTS) {
     const right = pixels?.every((/** @type {number[]} */ pixel, /** @type {number} */ turn) =>
       pixel.every((byte, i) => Math.abs(byte - (wanted[turn]?.[i] ?? NaN)) <= TOLERANCE)
     );
-    if (!right) failures++;
+    if (!right) wrong++;
     console.log(`${right ? 'PASS' : 'FAIL'} ${name} ${backend}  ${got.error ?? `${pixels.join(' ')} for ${wanted.join(' ')}`}`);
   }
 }
@@ -117,5 +132,5 @@ for (const { name, before, frame, feeds, expect } of AGREEMENTS) {
 await browser.close();
 host.close();
 rmSync(staging, { recursive: true, force: true });
-console.log(`\n${AGREEMENTS.length * 2 - failures} of ${AGREEMENTS.length * 2} readings right over ${AGREEMENTS.length} frames`);
-process.exitCode = failures === 0 ? 0 : 1;
+console.log(`\n${AGREEMENTS.length * 2 - wrong} of ${AGREEMENTS.length * 2} readings right over ${AGREEMENTS.length} frames`);
+process.exitCode = failures + wrong === 0 ? 0 : 1;

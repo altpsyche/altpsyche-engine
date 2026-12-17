@@ -49,7 +49,7 @@
     "bench:times": "node gates/times.mjs",
     "prepack": "npm run build",
     "gate:browser": "node gates/all.mjs",
-    "gate:card": "node gates/card.mjs",
+    "gate:card": "node gates/card.mjs && node gates/agree.mjs --card",
     "gate:pack": "bash gates/pack.sh"
   },
   "devDependencies": {

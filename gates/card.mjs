@@ -44,7 +44,7 @@ const PORT = Number(process.env.PORT ?? 3163);
 const TOLERANCE = 8;
 
 const corpus = await loadCorpus();
-const { COUNTER, COUNTED } = /** @type {typeof import('../fixtures/counter.js')} */ (await loadFromRoot('fixtures/counter.ts'));
+const { COUNTER, COUNTED, TRADED, WAS, NOW } = /** @type {typeof import('../fixtures/counter.js')} */ (await loadFromRoot('fixtures/counter.ts'));
 
 const { bundle, staging } = bundleForPage({
   'gpu/webgpu': ['createWebGPUBackend'],
@@ -804,6 +804,40 @@ const bufferRead = await page.evaluate(
   },
   { counter: COUNTER, counted: COUNTED, W, H }
 );
+
+// Two buffers and two textures that trade places, each half read through both its names
+// (item 25). A driver sees each bound the other way round on every second frame, which is
+// the half the software renderer has nothing to say about.
+const traded = await page.evaluate(
+  async ({ frame, now, was }) => {
+    const device = await window.requestWebGPUDevice();
+    if (!device) return { error: 'no WebGPU device' };
+    /** @type {string[]} */
+    const refused = [];
+    device.addEventListener('uncapturederror', (event) => refused.push(String(/** @type {any} */ (event).error.message)));
+    const canvas = Object.assign(document.createElement('canvas'), { width: 16, height: 16 });
+    const renderer = await window.createFrameRenderer(canvas, { backend: 'webgpu', device, pixelsOnly: true, onRefused: (said) => refused.push(said) });
+    if (!renderer) return { error: 'no webgpu context' };
+    renderer.resize(16, 16);
+    const read = [];
+    for (let at = 1; at <= 4; at++) {
+      const pixels = await renderer.frame(frame, {});
+      const word = async (/** @type {typeof now} */ half) => new Uint32Array((await renderer.readBuffer(frame, half))?.bytes ?? new ArrayBuffer(4))[0];
+      read.push([await word(now), await word(was), pixels[0], pixels[1]].join('/'));
+    }
+    renderer.dispose();
+    return { read, refused };
+  },
+  { frame: TRADED, now: NOW, was: WAS }
+);
+{
+  const read = traded.read?.join(', ') ?? 'nothing';
+  const said = traded.error ?? traded.refused?.[0]?.replace(/\s+/g, ' ').slice(0, 300);
+  say(
+    !said && read === '1/0/10/10, 2/1/20/20, 3/2/30/30, 4/3/40/40',
+    `pairs of buffers and textures trade places over four frames  written/read/red/green ${read}${said ? `  ${said}` : ''}`
+  );
+}
 if (bufferRead.error) {
   say(false, `a showing surface reads a buffer back every frame  ${bufferRead.error}`);
 } else {

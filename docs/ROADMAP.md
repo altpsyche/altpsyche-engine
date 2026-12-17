@@ -4396,7 +4396,14 @@ may do its job.
    and a fragment stage reading the texture each draw 10, 20, 30, 40 over four frames.
 
 **`gate:browser` was run once over the item on 2026-12-17**: 5 of 5, with 36 of 36 corpus draws and 7 WebGL 2 skips, 40
-of 40 in `agree`, 21 of 21 on the recording contract and 33 of 33 surface checks. **No card has read any of it.**
+of 40 in `agree`, 21 of 21 on the recording contract and 33 of 33 surface checks.
+
+**The card read the item on 2026-12-17, with Siva present**, in one run over the tree that gave `gate:card` a second
+half: 81 PASS and 0 FAIL on `nvidia / blackwell`, 40 in `gates/card.mjs` and 41 in `gates/agree.mjs --card`. The three
+frames with a texture pair read 10, 20, 30, 40 on both backends, and the pair of buffers read 1, 2, 3, 4 through the
+name written and 0, 1, 2, 3 through the name read, in the same four draws. The corpus alone has no pair in it, so the
+card gate draws `fixtures/agreement.ts` as well now. **What it cannot say**: it is one card, one driver and one vendor,
+and four frames. Reversed by taking `--card` out of `package.json`'s `gate:card`.
 
 ### Done when
 
@@ -4539,8 +4546,8 @@ time does not show, and a large read was not tried. The window withheld 2 or 3 f
 
 **`gate:browser` was run once over the batch on 2026-12-17**, at step 4's tree and with item 31's blend fix in it: 5 of 5,
 with 36 of 36 corpus draws and 7 WebGL 2 skips, 34 of 34 in `agree`, 21 of 21 on the recording contract and 32 of 32
-surface checks. **No card has read steps 3 and 4.** Step 3 removed fields from both backends, so a release wants a
-fresh `gate:card`.
+surface checks. Step 3 removed fields from both backends, so the card was asked again after step 4: 81 PASS and 0 FAIL
+on 2026-12-17, in the run item 25 describes, with 60 of 60 reads holding the count of the frame they name.
 
 ### Done when
 
@@ -4767,7 +4774,8 @@ names, whole numbers and the shared rules are gone, each in its own commit.
 FAIL on `nvidia / blackwell`. Of the eleven presets drawn on both backends, nine read 0 of 1,440,000 channels differing,
 `core-texture` 51 and `core-target` 1, both at worst 1. Those are the counts the `0.9.0` tree read that day, so nothing
 step 4 changed moved a preset on this card. **What it could not see**: the gate draws the corpus and none of the small
-frames in `fixtures/agreement.ts`, so the differences this item closed have been read on the software renderer alone.
+frames in `fixtures/agreement.ts`, so the differences this item closed had been read on the software renderer alone. **Closed the same day**: `gate:card`
+draws those frames too, and all 40 readings over 20 frames were right on the card, the blend pair below among them.
 
 **Landed after it on 2026-12-17: a frame turns off the blend, depth test and mask it turned on.** A program that names
 none of them touches none of them, so on WebGL 2 one drawn after a frame that blended was mixed by that frame's blend.
