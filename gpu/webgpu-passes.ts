@@ -42,6 +42,9 @@ interface ResolvedTurn {
 type Bundles = Map<number, GPURenderBundle>;
 
 export interface FramePasses {
+  /** Plans another frame of the same program, whose draws have other numbers. It comes
+   * before `record`. */
+  take(frame: FrameGraph, plan: FramePlan): void;
   /** Records the draws of every pass that can be replayed again, against the groups as they
    * now stand. */
   record(): void;
@@ -52,8 +55,9 @@ export interface FramePasses {
   on(turn: number, counts: number[]): ResolvedTurn;
 }
 
-export function framePasses(parts: PassParts): FramePasses {
-  const { frame } = parts;
+export function framePasses(made: PassParts): FramePasses {
+  // What the passes are planned from now, which is the frame last handed over.
+  let parts = made;
   let bundles: Bundles[] = [];
 
   // The passes resolved to the resources they draw with, one list per turn.
@@ -72,6 +76,10 @@ export function framePasses(parts: PassParts): FramePasses {
   let heads = new Map<number, number>();
 
   return {
+    take(frame, plan) {
+      parts = { ...parts, frame, plan };
+    },
+
     record() {
       bundles = parts.groups.map((_, turn) => recordBundles(parts, turn));
     },
@@ -82,6 +90,7 @@ export function framePasses(parts: PassParts): FramePasses {
       // flags and grouped runs below (item 1). Both are turn-independent: a swap moves
       // which texture a name resolves to, not whether the name is read again
       // or whether two passes share a render pass.
+      const { frame } = parts;
       const merged = mergeGroups(frame);
       heads = new Map(merged.map((group, entry) => [group[0]!, entry]));
       const resolveWith = (stores: PassStore[]) =>
@@ -91,6 +100,7 @@ export function framePasses(parts: PassParts): FramePasses {
     },
 
     on(turn, counts) {
+      const { frame } = parts;
       const last = resolved[turn]!;
       if (!frame.repeat) return last;
       const again = resolvedAgain[turn]!.runs;

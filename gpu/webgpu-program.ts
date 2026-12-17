@@ -9,6 +9,7 @@ import type { Backend, FrameGraph } from '../graph/types.js';
 import type { BufferHandle } from '../graph/handles.js';
 import { indexOf } from '../graph/handles.js';
 import { repeatCounts } from '../graph/repeats.js';
+import { fedNumbers } from '../graph/fed.js';
 import { turnsOf } from '../graph/turns.js';
 import type { Arena } from '../resource/arena.js';
 import { refillContents } from '../resource/refill.js';
@@ -45,7 +46,8 @@ export interface ProgramHost {
 type Refused = ProgramHost['onRefused'];
 
 /**
- * Watches the calls one program's build and first draw make, and tells the caller in a
+ * Watches the calls one program's build and first draw make, and the first of each frame
+ * that moves its numbers, and tells the caller in a
  * sentence what the card found invalid in them (item 29).
  *
  * WebGPU takes an invalid call and reports it through the device afterwards, so without
@@ -67,7 +69,7 @@ function watchRefusals(
   device: GPUDevice,
   frame: FrameGraph,
   onRefused?: (message: string, frame: FrameGraph) => void
-): { compiling: Promise<boolean>[]; during: <R>(run: () => R) => R } {
+): { compiled(refused: Promise<boolean>[]): void; during: <R>(run: () => R) => R } {
   /** Whether each module was refused in the compiler's own words. */
   const compiling: Promise<boolean>[] = [];
   let told = false;
@@ -98,7 +100,7 @@ function watchRefusals(
     }
   };
 
-  return { compiling, during };
+  return { compiled: (refused) => void compiling.push(...refused), during };
 }
 
 /** Everything a program owns is made once, here, and handed to the per-frame
@@ -106,7 +108,7 @@ function watchRefusals(
  * that remakes any of it, and the draw calls the builders it hands back to do
  * that. Separating the two is what lets a later description change the frame
  * without remaking the card resources under it. */
-function buildProgram(host: ProgramHost, held: Holdings, frame: FrameGraph, compiling: Promise<boolean>[], onRefused: Refused) {
+function buildProgram(host: ProgramHost, held: Holdings, frame: FrameGraph) {
   const { device, fullscreen, size } = host;
   const uniforms = uniformBlock(held, frame);
   const { buffers, refillable, times, counting } = frameBuffers(held, frame);
@@ -127,7 +129,7 @@ function buildProgram(host: ProgramHost, held: Holdings, frame: FrameGraph, comp
   // structure keys to is compiled once across every program that carries it and
   // this program compiles none the cache already holds; the bound on that cache
   // is what keeps the sharing from growing card memory without end.
-  const pipelines = buildPipelines(device, frame, geometryOf, fullscreen, host.pipelines, compiling, onRefused);
+  const { pipelines, compiled } = buildPipelines(device, frame, geometryOf, fullscreen, host.pipelines);
   const groups = bindGroups(device, pipelines, turns, { samplers, textures, buffers, uniforms: uniforms.buffer });
   pictures.build(size, false);
   groups.wire();
@@ -145,6 +147,15 @@ function buildProgram(host: ProgramHost, held: Holdings, frame: FrameGraph, comp
     refillable,
     turns,
     passes,
+    compiled,
+
+    /** Draws with another frame's numbers from here on. The plan is made first, which is
+     * where `validate` refuses a frame, so one it refuses leaves the last as it was. */
+    take(next: FrameGraph) {
+      passes.take(next, planFramePasses(next, geometryIn(next)));
+      passes.record();
+      passes.resolve();
+    },
 
     /** Remakes what follows the frame's size, where that has changed since. */
     follow() {
@@ -213,14 +224,14 @@ export function createProgram(host: ProgramHost, frame: FrameGraph): ReturnType<
       for (const spec of frame.pipelines) host.pipelines.forget(pipelineStructureOf(frame, spec));
       onRefused(message, refused);
     });
-  const watch = watchRefusals(device, frame, heardRefusal);
+  let watch = watchRefusals(device, frame, heardRefusal);
   const hasArea = () => size.width > 0 && size.height > 0;
   let judged = false;
   // How many times each repeated run goes round next.
   let counts = repeatCounts(frame, {});
 
   const held = holdingsOf(device, arena);
-  const build = () => buildProgram(host, held, frame, watch.compiling, heardRefusal);
+  const build = () => buildProgram(host, held, frame);
   let built: ReturnType<typeof build>;
   try {
     built = hasArea() ? watch.during(build) : build();
@@ -229,6 +240,9 @@ export function createProgram(host: ProgramHost, frame: FrameGraph): ReturnType<
     throw cause;
   }
   const { uniforms, buffers, refillable, turns, passes } = built;
+  watch.compiled(built.compiled(frame, heardRefusal));
+  // The numbers the passes are recorded with.
+  let numbers = fedNumbers(frame);
 
   // Which turn the next frame runs on. A pair with nothing to swap never leaves the
   // first turn, so a frame with no pair makes exactly the calls it made before any of
@@ -268,7 +282,26 @@ export function createProgram(host: ProgramHost, frame: FrameGraph): ReturnType<
   };
 
   return {
-    refill(next) {
+    refill(next, quiet = false) {
+      const moved = fedNumbers(next);
+      if (moved !== numbers) {
+        // A number can be one the card refuses, so this frame is judged as a new program
+        // is: what it records and what it draws first. One the caller has been told of
+        // already is not.
+        const watching = !quiet && hasArea();
+        const before = watch;
+        watch = watchRefusals(device, next, heardRefusal);
+        try {
+          if (watching) watch.during(() => built.take(next));
+          else built.take(next);
+        } catch (cause) {
+          watch = before;
+          throw cause;
+        }
+        if (!quiet) watch.compiled(built.compiled(next, heardRefusal));
+        judged = quiet;
+        numbers = moved;
+      }
       return refillContents(next, refillable, arena);
     },
 

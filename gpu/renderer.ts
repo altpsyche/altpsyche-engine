@@ -20,6 +20,7 @@ import type { BufferHandle } from '../graph/handles.js';
 import { bytesToRead } from '../graph/reading.js';
 import type { BufferReading } from '../graph/reading.js';
 import { heldFrameKey } from '../pipeline/cache.js';
+import { fedNumbers } from '../graph/fed.js';
 import type { Range } from '../resource/arena.js';
 
 /** How many compiled programs one renderer keeps warm at once. A program owns
@@ -60,6 +61,10 @@ export interface FrameRenderer {
    * The bytes a buffer of `shader` held after the last frame that drew it, and which
    * frame that was. It draws nothing. The copy is asked for during the call, so frames
    * drawn while you wait for it are not in it.
+   *
+   * A graph that differs from a later one only in what is fed, the numbers of its draws
+   * among it, shares that one's buffers, so once the later one is drawn with other numbers
+   * a read of the earlier rejects.
    *
    * `buffer` is the handle the graph names it by; `bufferNamed` finds one for a graph
    * `declaredFrame` made. `range` is in bytes and whole fours, and absent is all of it.
@@ -288,8 +293,9 @@ export async function createFrameRenderer(
   // key at the front where eviction takes it. So the current shader, drawn every
   // frame, can never be the one thrown out.
   //
-  // Each is held with the frame it was built from, whether the card refused it and the
-  // number of the last frame it drew, 0 for none.
+  // Each is held with the frame whose numbers it last took, which the one it was built from
+  // is until another moves them, whether the card refused that and the number of the last
+  // frame it drew, 0 for none.
   const programs = new Map<
     string,
     { program: ReturnType<Backend['program']>; from: FrameGraph; refused: boolean; drew: number }
@@ -350,8 +356,15 @@ export async function createFrameRenderer(
       // whose geometry moved hits here — and a hit that drew the compiled frame's
       // geometry would be the silent false hit the key used to prevent by missing.
       // `refill` writes only the arrays that are not already in the buffers, so a
-      // page that does not move pays nothing for this line.
-      cached.program.refill(shader);
+      // page that does not move pays nothing for this line. The numbers its draws go by
+      // come the same way (item 35), and a frame the card has refused for one of them is
+      // known to be refused when it is drawn again.
+      const again = told.has(shader);
+      cached.program.refill(shader, again);
+      if (fedNumbers(cached.from) !== fedNumbers(shader)) {
+        cached.from = shader;
+        cached.refused = again;
+      }
       return cached;
     }
     const program = backend.program(shader);
@@ -393,8 +406,9 @@ export async function createFrameRenderer(
       if (disposed) return null;
       const wanted = bytesToRead(shader, buffer, range);
       const held = programs.get(heldFrameKey(shader));
-      // A refused program drew nothing, and its zeros would read as an answer.
-      if (!held || held.refused || held.drew === 0) {
+      // A refused program drew nothing, and its zeros would read as an answer. One that has
+      // since drawn other numbers holds what those left and not what this graph did.
+      if (!held || held.refused || held.drew === 0 || fedNumbers(held.from) !== fedNumbers(shader)) {
         throw new Error(
           `the graph "${shader.id}" was asked for the bytes of buffer ${buffer}, and ${
             held?.refused ? 'the graphics card refused it' : 'this renderer holds no frame of it drawn'

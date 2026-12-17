@@ -35,7 +35,7 @@ import type {
 } from '../graph/types.js';
 import type { ModuleHandle } from '../graph/handles.js';
 import { moduleOf, resourceOf } from '../graph/types.js';
-import { fedTextures } from '../graph/fed.js';
+import { fedNumbers, fedTextures, passMadeFrom } from '../graph/fed.js';
 
 /** The brand that stops a plain number being passed where a pipeline handle is
  * wanted. Erased at runtime — a handle is an index — and there only so the
@@ -369,6 +369,9 @@ function canonical(value: unknown): string {
  * stays. A texture a pass writes or that trades places is the exception and keeps its
  * bytes, since they are what the program starts from.
  *
+ * **Nor are the numbers of a draw, since item 35 step 4.** A scene that drew one more
+ * object was another program, with every buffer made again at the length it had.
+ *
  * **A note that used to sit here has been removed rather than carried forward.**
  * It said that "when items 13 and 15 move resource and pipeline ownership out of
  * `createProgram`" this composite key would move with them. Those were the *old*
@@ -432,6 +435,15 @@ export function heldFrameKey(frame: FrameGraph): string {
   return built;
 }
 
+/** Which picture a frame is, contents aside: its program and the numbers it draws with.
+ *
+ * A surface goes back to the graph before a refused one, and the card may refuse a frame for
+ * a number alone. By the program those two would be one graph, and there would be nothing
+ * to go back to (item 35 step 4). */
+export function heldPictureKey(frame: FrameGraph): string {
+  return `${heldFrameKey(frame)}\n${fedNumbers(frame)}`;
+}
+
 export function frameKey(frame: FrameGraph): string {
   const pipelines = frame.pipelines.map((spec) => structureKey(pipelineStructureOf(frame, spec)));
   // One canonical serialisation over an array, rather than joined field strings,
@@ -443,7 +455,7 @@ export function frameKey(frame: FrameGraph): string {
     frame.modules,
     pipelines,
     keyableResources(frame),
-    frame.passes,
+    frame.passes.map(passMadeFrom),
     frame.present ?? null,
     frame.swap ?? null,
     // Last, and only where a frame has it, so every other frame keeps the key it had.

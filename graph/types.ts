@@ -1143,9 +1143,17 @@ export interface Backend {
      * (item 35). Contents a pass goes on to change are what the program starts from, so
      * those still identify one. `graph/fed.ts` says which is which.
      *
+     * **The numbers of its draws come with it** (item 35 step 4): a frame that draws more
+     * copies, or another part of its geometry, is the same program. It is held to every
+     * rule a new one is, and one that breaks a rule throws here and leaves the program
+     * drawing what it drew before.
+     *
+     * `quiet` says the caller has been told already that the card refuses this frame, so
+     * what the card says of it is not listened for.
+     *
      * @returns how many resources were written.
      */
-    refill(next: FrameGraph): number;
+    refill(next: FrameGraph, quiet?: boolean): number;
     /** Feeds uniforms by name. A value is written as the type the shader declares, so a
      * whole number reaches an integer as one, and a matrix is its columns in order with
      * no padding: nine numbers for a three by three. */

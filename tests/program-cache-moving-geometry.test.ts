@@ -58,8 +58,9 @@ const FRAMES = 60;
  * string.
  *
  * **1,350 since 2026-12-17**: item 28 put the topology in the pipeline's part of the
- * key, and the 31 characters are that field and its value as they are escaped there. */
-const KEY_LENGTH = 1_350;
+ * key, and the 31 characters are that field and its value as they are escaped there.
+ * **1,345 since item 35**, which left the count of the one draw out of it. */
+const KEY_LENGTH = 1_345;
 const CARRIED_BYTES = 7_696;
 /** What the key was before the bytes came out of it, kept so the assertion below
  * is a comparison rather than a number on its own. */

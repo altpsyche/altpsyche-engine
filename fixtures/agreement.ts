@@ -535,8 +535,8 @@ const culled = (): Agreement[] => {
   ];
 };
 
-/** Frames that differ from the first in what one texture holds, drawn by the program the
- * first one made (item 35 step 2). The ladder is read at its smallest level, so one left
+/** Frames that differ from the first in what one texture holds or in what their draws
+ * cover, drawn by the program the first one made (item 35). The ladder is read at its smallest level, so one left
  * over from the contents before shows. */
 const rewritten = (): Agreement[] => {
   const lit = (column: number): FrameGraph =>
@@ -564,7 +564,21 @@ const rewritten = (): Agreement[] => {
       ],
       passes: [{ pipeline: at(0), draws: COVER }],
     });
+  // The same three triangles, with the numbers of the draws moved and nothing else.
+  const [first, ...moves] = [
+    ranged('', 'moved', 'uint16', [half(0, 3), half(3, 3, 2)], [0, 128, 64]),
+    ranged('', 'moved', 'uint16', [half(0, 3), half(3, 3, 3)], [0, 192, 64]),
+    ranged('', 'moved', 'uint16', [half(6, 3), half(3, 3)], [64, 64, 0]),
+    ranged('', 'moved', 'uint16', [{ instances: 2 }, half(0, 3)], [255, 128, 192]),
+  ] as [Agreement, ...Agreement[]];
   return [
+    {
+      name: 'draws handed other counts and ranges draw those',
+      frame: first.frame,
+      later: moves.map((one) => one.frame),
+      feeds: [{}, {}, {}, {}],
+      expect: [first, ...moves].map((one) => one.expect as Pixel),
+    },
     {
       name: 'a texture handed other contents is read with them',
       frame: lit(0),

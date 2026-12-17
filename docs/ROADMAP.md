@@ -4941,7 +4941,7 @@ backends is true of the fixtures here.
 
 ## Item 35 — a program owns every resource, so a count that changes rebuilds them all
 
-**Opened on 2026-12-17, and planned the same day. Siva said go on 2026-12-17.** Steps 1 to 3 have landed.
+**Opened on 2026-12-17, and planned the same day. Siva said go on 2026-12-17.** Steps 1 to 4 have landed.
 
 A cached program holds its pipelines and also every buffer and texture its graph names, and its key includes the
 passes. A scene that grew from 1 object to 20, one a frame, made 60 buffers and 41 shader modules on the recording
@@ -5012,7 +5012,10 @@ hold a large texture with the same contents.
    when one moved and WebGL 2 reads them as it draws. `validate` holds a range to its geometry and an offset to its
    buffer, and runs once for each program now, so those rules have to run when a number moves or a bad one reaches the
    card. The measurement: the second row, 20 programs before and 1 after, 80 buffers before and 4 after, with the first
-   row unchanged, and a range past the end still refused by name on a program already built.
+   row unchanged, and a range past the end still refused by name on a program already built. **Landed on 2026-12-17**:
+   20 programs to 1 and 80 buffers to 4, the first row's 260 calls unchanged, and the bundle recorded twenty times as
+   before. A surface goes back to the graph before one the card refuses late, and it told them apart by the key, so it
+   compares the numbers as well now. A moved number is watched as a new program's is.
 5. **A buffer filled from `data` may change length.** It is made again at the new length, with the bind groups that name
    it and nothing else. It is bound at the length of its contents, so `arrayLength` in the shader answers for what was
    handed over. Whether it is made with room to spare is settled in the step by counting. The measurement: the third row,
@@ -5707,7 +5710,12 @@ slice's green, and WebGL 2 drew black and the context raised 0x502. `refusal` wa
 to keep a slice to one stage until this is fixed. **What would settle it** is every block carrying the tag bound to
 its point, and a frame of it in `fixtures/agreement.ts`.
 
-### One candidate left on 2026-12-17 by item 35, a defect and read off the code
+### Two candidates left on 2026-12-17 by item 35, one a defect and both read off the code
+
+- **The group counts of a compute pass are still in the key.** A caller that adds particles and dispatches over them
+  hands over another count, and that is another program with empty buffers. It is the number of a draw by another name
+  and the plan of item 35 does not list it. Feeding it is one line beside the draws in `graph/fed.ts`, and the backend
+  looks it up again already.
 
 - **WebGPU's `traffic()` leaves out a texture's first contents.** WebGL 2 counts them in `written`, and so does WebGPU for
   every buffer. `gpu/webgpu-resources.ts` uploads a texture with no call to `arena.wrote`. A texture written again is

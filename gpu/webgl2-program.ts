@@ -11,13 +11,14 @@ import { indexOf } from '../graph/handles.js';
 import { FRAME_CLEAR } from '../graph/attachments.js';
 import { bufferPurposes } from '../graph/purposes.js';
 import { passOrder, repeatCounts } from '../graph/repeats.js';
+import { fedNumbers } from '../graph/fed.js';
 import { turnsOf } from '../graph/turns.js';
 import { validate } from '../graph/validate.js';
 import type { Arena, Handle } from '../resource/arena.js';
 import { refillContents } from '../resource/refill.js';
 import type { Refillable } from '../resource/refill.js';
 import { drawGL2Frame } from '../submit/gl2.js';
-import { planPasses } from './webgl2-passes.js';
+import { planPasses, takeNumbers } from './webgl2-passes.js';
 import type { PassPlan } from './webgl2-passes.js';
 import { pipelinesOf, setLoose } from './webgl2-pipelines.js';
 import { blockBuffers, frameSamplers, frameTargets, freeingOnThrow, geometryIn, refuseUnkept, uniformBlock } from './webgl2-resources.js';
@@ -155,7 +156,7 @@ function drawPass({ host, targets, state, named, topFirst }: Drawing, plan: Pass
     ...(named.scissor ? { scissor: plan.scissor } : {}),
     framebufferTopFirst: topFirst,
     ...(plan.geometry ? { geometry: plan.geometry } : {}),
-    ...(plan.perDraw ? { perDraw: plan.perDraw } : {}),
+    ...(plan.perDraw ? { perDraw: { ...plan.perDraw, offsets: plan.offsets } } : {}),
   });
   // A pass drawing a multisample attachment averages its samples into the
   // single-sample resolve target by blitting the multisample framebuffer
@@ -325,9 +326,17 @@ export function createProgram(host: ProgramHost, frame: FrameGraph): ReturnType<
     const drawing: Drawing = { host, targets, state, named, topFirst };
     let counts = repeatCounts(frame, {});
     let turn = 0;
+    // The numbers the plans draw with.
+    let numbers = fedNumbers(frame);
 
     return {
       refill(next: FrameGraph) {
+        const moved = fedNumbers(next);
+        if (moved !== numbers) {
+          validate(next);
+          takeNumbers(plans, next, perDrawAlignment);
+          numbers = moved;
+        }
         return refillContents(next, refillable, arena);
       },
 

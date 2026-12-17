@@ -84,6 +84,10 @@ function documentsOf(frame: FrameGraph): FrameDocument[] {
   return [...documents.values()];
 }
 
+/** Tells the caller what the compiler said of the documents a program runs, for one frame
+ * it draws, and answers whether each was refused. */
+export type CompilerSaid = (frame: FrameGraph, onRefused?: (message: string, frame: FrameGraph) => void) => Promise<boolean>[];
+
 /** Tells the caller what the compiler said of each document, and answers whether it
  * refused each.
  *
@@ -136,10 +140,8 @@ export function buildPipelines(
   frame: FrameGraph,
   geometryOf: (handle: VertexHandle) => DrawnGeometry,
   fullscreen: GPUShaderModule,
-  cache: PipelineCache<CachedPipeline>,
-  compiling: Promise<boolean>[],
-  onRefused?: (message: string, frame: FrameGraph) => void
-): WiredPipeline[] {
+  cache: PipelineCache<CachedPipeline>
+): { pipelines: WiredPipeline[]; compiled: CompilerSaid } {
   const documents = documentsOf(frame);
   // The modules this build has compiled, by their text, so that two pipelines of one
   // frame sharing a document compile it once. **A module is made where a pipeline is**
@@ -400,8 +402,7 @@ export function buildPipelines(
     held.push(cached);
     return { index, pipeline: cached.pipeline, layouts: cached.layouts, bands: cached.bands };
   });
-  compiling.push(...reportDocuments(frame, documents, held, onRefused));
-  return wired;
+  return { pipelines: wired, compiled: (shown, onRefused) => reportDocuments(shown, documents, held, onRefused) };
 }
 
 /** What a binding may point at, each by its resource's index. */

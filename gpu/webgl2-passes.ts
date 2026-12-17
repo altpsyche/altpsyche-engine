@@ -43,18 +43,26 @@ interface DepthPlan extends DepthTest {
   fbos: Handle[];
 }
 
-export interface PassPlan {
+/** The numbers of a pass's draws, one entry a draw in each list. They are the part of a plan
+ * a later frame may change (item 35 step 4). */
+interface DrawNumbers {
+  /** The corner count of a draw of the frame's own corners, and 0 for any other. */
+  vertices: number[];
+  /** How many copies it covers, undefined for a plain draw of one (item 28). */
+  instances: (number | undefined)[];
+  /** The part of the geometry it covers, undefined where that is all of it (item 33). */
+  ranges: ({ first: number; count: number } | undefined)[];
+  /** Where its own record starts in a buffer read a slice a draw (item 27). */
+  offsets: number[];
+}
+
+export interface PassPlan extends DrawNumbers {
   program: WebGLProgram;
   loose: Map<string, Loose>;
   attribute: number;
   /** The rectangle this pass may write into, from the top-left of its
    * attachment, or null where it may write the whole of it (item 16). */
   scissor: ScissorRect | null;
-  vertices: number[];
-  instances: (number | undefined)[];
-  // The part of the geometry each draw covers, aligned the same way and undefined
-  // where it covers all of it (item 33).
-  ranges: ({ first: number; count: number } | undefined)[];
   // The colours this pass writes, in the fragment stage's output order:
   // empty for a pass drawing the canvas, one for a single attachment, several
   // for multiple render targets (item 47). `clear` is what each is emptied
@@ -77,9 +85,9 @@ export interface PassPlan {
   // The per-draw uniform buffer this pass slices, one record a draw bound by
   // `bindBufferRange` at the offset the draw names (item 27); null for a pass
   // whose draws read the same records. It carries the resolved GL buffer, the
-  // point its block is bound to, one record's width, and the offset each draw
-  // reads its slice from.
-  perDraw: GL2PerDraw | null;
+  // point its block is bound to and one record's width. Where each draw's slice
+  // starts is in `offsets`.
+  perDraw: Omit<GL2PerDraw, 'offsets'> | null;
   // The read-only storage buffers this pass binds whole before its draw
   // (item 92): each the resolved GL buffer and the point its uniform-block
   // form is bound to with `bindBufferBase`, so the shader reads its record out
@@ -274,27 +282,45 @@ function depthOf(
 
 /**
  * The per-draw slice a pass binds a range of before each draw (item 27): the resolved GL
- * buffer, the point its block was bound to, one record's width, and the byte offset each
- * draw reads its record from.
+ * buffer, the point its block was bound to and one record's width.
+ */
+function perDrawOf({ slices }: PassParts, spec: RenderPipelineSpec): PassPlan['perDraw'] {
+  const slice = perDrawBinding(spec);
+  if (!slice?.perDraw) return null;
+  const buffer = slices.get(indexOf(slice.resource)) as WebGLBuffer;
+  return { buffer, binding: PER_DRAW_POINT, size: slice.perDraw.size };
+}
+
+/**
+ * The numbers one pass draws with (items 26 and 28).
  *
  * Each offset is a whole number of the device's alignment or `bindBufferRange` would refuse
  * it, so an offset this device cannot honour is refused by name here rather than dropped
  * silently. `validate` has already checked the offsets against core WebGPU's 256, which
  * every device's alignment divides, so this fires only where a device reports a coarser one.
  */
-function perDrawOf({ frame, slices, perDrawAlignment }: PassParts, pass: RenderPassSpec, spec: RenderPipelineSpec): GL2PerDraw | null {
-  const slice = perDrawBinding(spec);
-  if (!slice?.perDraw) return null;
-  const buffer = slices.get(indexOf(slice.resource)) as WebGLBuffer;
-  const offsets = pass.draws.map((draw) => (draw as { perDraw?: number }).perDraw ?? 0);
+function numbersOf(frame: FrameGraph, pass: RenderPassSpec, alignment: number): DrawNumbers {
+  const offsets = pass.draws.map((draw) => draw.perDraw ?? 0);
   for (const offset of offsets) {
-    if (offset % perDrawAlignment !== 0) {
+    if (offset % alignment !== 0) {
       throw new Error(
-        `the frame for "${frame.id}" reads a per-draw slice at offset ${offset}, which this device's ${perDrawAlignment}-byte alignment does not allow`
+        `the frame for "${frame.id}" reads a per-draw slice at offset ${offset}, which this device's ${alignment}-byte alignment does not allow`
       );
     }
   }
-  return { buffer, binding: PER_DRAW_POINT, size: slice.perDraw.size, offsets };
+  return {
+    vertices: pass.draws.map((draw) => ('vertices' in draw ? draw.vertices : 0)),
+    instances: pass.draws.map((draw) => ('instances' in draw ? draw.instances : undefined)),
+    ranges: pass.draws.map((draw) => ('range' in draw ? draw.range : undefined)),
+    offsets,
+  };
+}
+
+/** Has passes already planned draw with another frame's numbers. Every pass is read before
+ * any is changed, so a frame refused here leaves the last one as it was. */
+export function takeNumbers(plans: PassPlan[], frame: FrameGraph, alignment: number): void {
+  const taken = frame.passes.map((pass) => numbersOf(frame, pass as RenderPassSpec, alignment));
+  for (const [index, numbers] of taken.entries()) Object.assign(plans[index]!, numbers);
 }
 
 /** One pass resolved, with the program it was resolved from. */
@@ -322,18 +348,12 @@ function planPass(parts: PassParts, pass: RenderPassSpec, spec: RenderPipelineSp
     program: linked.program,
     loose: linked.loose,
     attribute: linked.attribute,
-    // The corner count of each draw the pass carries, one draw apiece (item
-    // 26), and the instance count aligned to it (item 28): a draw covering
-    // many instances is one `drawArraysInstanced`, one covering a single
-    // instance a plain `drawArrays`.
-    vertices: pass.draws.map((draw) => (draw as { vertices?: number }).vertices ?? 0),
-    instances: pass.draws.map((draw) => (draw as { instances?: number }).instances),
-    ranges: pass.draws.map((draw) => ('range' in draw ? draw.range : undefined)),
+    ...numbersOf(frame, pass, parts.perDrawAlignment),
     targets,
     ownFbos,
     sampled,
     depth,
-    perDraw: perDrawOf(parts, pass, spec),
+    perDraw: perDrawOf(parts, spec),
     // Each read-only storage buffer resolved to its GL buffer and the point
     // `resolveBlocks` bound its uniform-block form to at compile — the same points
     // `storageBindings` derives here, so the two steps agree.

@@ -12,7 +12,7 @@
 import type { BufferHandle } from '../graph/handles.js';
 import type { BufferReading } from '../graph/reading.js';
 import type { BackendName, FrameGraph, UniformValue } from '../graph/types.js';
-import { heldFrameKey } from '../pipeline/cache.js';
+import { heldPictureKey } from '../pipeline/cache.js';
 import { createFrameRenderer, handedInAgain, PROGRAM_CACHE_LIMIT, submit, type FrameRenderer, type RendererOptions } from '../gpu/renderer.js';
 import type { Range } from '../resource/arena.js';
 
@@ -224,7 +224,7 @@ export async function createSurface(
   //
   // **It is a list and not the one graph before, since a refusal can arrive after a
   // second swap** (item 29). With one held, B refused after C was taken put C back to
-  // B, the refused one. Graphs are one entry where they are one program, so a figure
+  // B, the refused one. Graphs are one entry where they differ in contents alone, so a figure
   // handed over as a fresh graph every tick does not push out what came before it. The
   // list is as long as a renderer keeps programs, past which going back recompiles.
   // **To reverse**: hold one graph. **What would change the answer**: a backend that
@@ -232,12 +232,12 @@ export async function createSurface(
   const earlier: FrameGraph[] = [];
   const forget = (key: string) => {
     for (let at = earlier.length - 1; at >= 0; at--) {
-      if (heldFrameKey(earlier[at] as FrameGraph) === key) earlier.splice(at, 1);
+      if (heldPictureKey(earlier[at] as FrameGraph) === key) earlier.splice(at, 1);
     }
   };
   const take = (next: FrameGraph) => {
-    const leaving = heldFrameKey(current);
-    if (heldFrameKey(next) !== leaving) {
+    const leaving = heldPictureKey(current);
+    if (heldPictureKey(next) !== leaving) {
       forget(leaving);
       earlier.push(current);
       if (earlier.length > PROGRAM_CACHE_LIMIT) earlier.shift();
@@ -255,9 +255,9 @@ export async function createSurface(
   // list so a later refusal cannot land on it. A paused surface redraws, because the
   // refused draw left its canvas blank and no tick is coming to fill it.
   const onRefusedLate = (message: string, refused: FrameGraph) => {
-    const key = heldFrameKey(refused);
+    const key = heldPictureKey(refused);
     forget(key);
-    if (heldFrameKey(current) === key) {
+    if (heldPictureKey(current) === key) {
       const back = earlier.pop();
       if (back) {
         current = back;
