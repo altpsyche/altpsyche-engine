@@ -40,7 +40,7 @@ const FRAMES = 60;
  *
  * **The key was 31,335 characters over those 7,696 bytes and is now 1,319** — it
  * went from four times the geometry to a sixth of it, because the bytes are gone
- * and only their lengths remain.
+ * and only their lengths remained, until item 35 took those out as well.
  *
  * **The key is four times the geometry, and the reason was counted rather than
  * guessed.** `canonical` writes each byte as a latin1 character inside a JSON
@@ -59,8 +59,9 @@ const FRAMES = 60;
  *
  * **1,350 since 2026-12-17**: item 28 put the topology in the pipeline's part of the
  * key, and the 31 characters are that field and its value as they are escaped there.
- * **1,345 since item 35**, which left the count of the one draw out of it. */
-const KEY_LENGTH = 1_345;
+ * **1,308 since item 35**, which left out the count of the one draw, 5 characters, and
+ * then how long each buffer is and how much it holds. */
+const KEY_LENGTH = 1_308;
 const CARRIED_BYTES = 7_696;
 /** What the key was before the bytes came out of it, kept so the assertion below
  * is a comparison rather than a number on its own. */
@@ -167,23 +168,23 @@ describe('a picture whose geometry moves, against the program cache (item 18)', 
     expect(gl.of('bufferSubData')).toHaveLength(0);
   });
 
-  it('still separates two figures whose geometry is a different length', async () => {
+  it('draws a figure that grew with the program it has', async () => {
     const gl = createFakeGL();
     const renderer = await createFrameRenderer(gl.canvas, { backend: 'webgl2' });
     if (!renderer) throw new Error('the fake canvas gave no WebGL 2 renderer');
 
     submit(renderer, figureFrame(0), {});
+    const made = gl.of('createBuffer').length;
     submit(renderer, figureFrame(0, { grid: 8 }), {});
 
-    // A buffer is allocated for a size, so a figure that grew is a different
-    // program and has to *miss* rather than hit and be refused: a miss
-    // recompiles, which is correct, where a throw would turn resizing a figure
-    // into an error the page never asked for. The lengths stay in the key for
-    // exactly this.
-    expect(gl.of('linkProgram')).toHaveLength(2);
+    // Two programs until item 35 step 5, which took the length out of the key.
+    expect(gl.of('linkProgram')).toHaveLength(1);
+    expect(gl.of('createBuffer')).toHaveLength(made);
+    const counts = [16, 8].map((side) => GEOMETRY_PRIMITIVE['quad-grid'].bytes(side, side).indexCount);
+    expect(gl.of('drawElementsInstanced').map((call) => call.count)).toEqual(counts);
   });
 
-  it('carries the geometry as a length rather than as bytes', () => {
+  it('carries neither the geometry nor how long it is', () => {
     const grid = GEOMETRY_PRIMITIVE['quad-grid'];
     const made = grid.bytes(16, 16);
     const key = frameKey(figureFrame(1));
@@ -195,8 +196,6 @@ describe('a picture whose geometry moves, against the program cache (item 18)', 
     // is the per-tick serialisation this step removed.
     expect(key.length).toBeLessThan(carried);
     expect(key.length).toBeLessThan(KEY_LENGTH_BEFORE / 20);
-    // The lengths themselves are still in it, which is what keeps a figure that
-    // grew from hitting a buffer built for the smaller one.
-    expect(key).toContain(String(made.vertices.byteLength));
+    expect(key).not.toContain(String(made.vertices.byteLength));
   });
 });

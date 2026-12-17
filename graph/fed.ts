@@ -37,6 +37,24 @@ export function fedTextures(frame: Pick<FrameGraph, 'resources' | 'swap'>): Set<
   return fed;
 }
 
+/**
+ * The buffers and geometry whose length is fed with their contents, by their index in
+ * `resources` (item 35 step 5): each one a caller fills and no pass writes.
+ *
+ * **What a pass writes keeps its length in the key.** Making such a buffer longer means
+ * making another, and that throws away what the card put in this one.
+ */
+export function fedLengths(frame: Pick<FrameGraph, 'resources' | 'passes'>): Set<number> {
+  const answers = new Set<number | undefined>(frame.passes.flatMap((pass) => [pass.timed, isRenderPass(pass) ? pass.visible : undefined]));
+  const fed = new Set<number>();
+  for (const [index, resource] of frame.resources.entries()) {
+    if (resource.kind !== 'vertices' && resource.kind !== 'indices' && resource.kind !== 'buffer') continue;
+    if (!resource.data || (resource.kind === 'buffer' && resource.access !== 'read') || answers.has(index)) continue;
+    fed.add(index);
+  }
+  return fed;
+}
+
 /** What kind of draw one is, which is what a program is made for: a corners draw, a draw of
  * the pipeline's geometry, or one whose counts are in a buffer, and then which. */
 const formOf = (draw: DrawSpec) =>
@@ -51,8 +69,9 @@ export const passMadeFrom = (pass: PassSpec): unknown =>
 const heldNumbers = new WeakMap<object, string>();
 
 /**
- * The numbers of every draw a frame makes, as one string: how many corners and copies, which
- * part of the geometry, and where in a buffer its own slice starts (item 35 step 4).
+ * The numbers a frame draws with, as one string: for each draw how many corners and copies,
+ * which part of the geometry, and where in a buffer its own slice starts (item 35 step 4),
+ * and how long each buffer is whose length is fed (step 5).
  *
  * A program compares this with the last it was handed, so a frame in which none of them
  * moved records nothing again and is not judged again. It is a string and held for the
@@ -61,16 +80,19 @@ const heldNumbers = new WeakMap<object, string>();
 export function fedNumbers(frame: FrameGraph): string {
   const held = heldNumbers.get(frame);
   if (held !== undefined) return held;
-  const numbers = JSON.stringify(
-    frame.passes.map((pass) =>
-      isRenderPass(pass)
-        ? pass.draws.map((draw) => {
-            const { vertices, instances, perDraw, range } = draw as { vertices?: number; instances?: number; perDraw?: number; range?: object };
-            return { vertices, instances, perDraw, range };
-          })
-        : null
-    )
+  const draws = frame.passes.map((pass) =>
+    isRenderPass(pass)
+      ? pass.draws.map((draw) => {
+          const { vertices, instances, perDraw, range } = draw as { vertices?: number; instances?: number; perDraw?: number; range?: object };
+          return { vertices, instances, perDraw, range };
+        })
+      : null
   );
+  const lengths = [...fedLengths(frame)].map((index) => {
+    const { bytes, count, data } = frame.resources[index] as { bytes?: number; count?: number; data: Uint8Array };
+    return { bytes, count, data: data.byteLength };
+  });
+  const numbers = JSON.stringify([draws, lengths]);
   heldNumbers.set(frame, numbers);
   return numbers;
 }

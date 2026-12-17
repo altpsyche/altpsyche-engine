@@ -4941,7 +4941,7 @@ backends is true of the fixtures here.
 
 ## Item 35 — a program owns every resource, so a count that changes rebuilds them all
 
-**Opened on 2026-12-17, and planned the same day. Siva said go on 2026-12-17.** Steps 1 to 4 have landed.
+**Opened on 2026-12-17, and planned the same day. Siva said go on 2026-12-17.** Steps 1 to 5 have landed.
 
 A cached program holds its pipelines and also every buffer and texture its graph names, and its key includes the
 passes. A scene that grew from 1 object to 20, one a frame, made 60 buffers and 41 shader modules on the recording
@@ -5019,7 +5019,13 @@ hold a large texture with the same contents.
 5. **A buffer filled from `data` may change length.** It is made again at the new length, with the bind groups that name
    it and nothing else. It is bound at the length of its contents, so `arrayLength` in the shader answers for what was
    handed over. Whether it is made with room to spare is settled in the step by counting. The measurement: the third row,
-   20 programs before and 1 after, and a scene that shrinks drawn right by `node gates/agree.mjs`.
+   20 programs before and 1 after, and a scene that shrinks drawn right by `node gates/agree.mjs`. **Landed on
+   2026-12-17**: 20 programs to 1, 80 buffers to 23 and 485 calls to 431, whether the scene grows or shrinks, with the first
+   two rows as step 4 left them. `agree.mjs` reads 84 of 84 over 42 frames, two of them geometry that grows and shrinks,
+   and `surface.mjs` 43 of 43, one of them a list at four lengths whose shader says each length back. A buffer is made
+   with no room to spare: room saves no bind group, and the call it saves was not shown to cost anything.
+   Two geometries ordered by one resource of indices had a buffer of it each on WebGL 2, and only the last was written
+   again. They share one now.
 6. **What starts again is written down.** A pair's contents, a buffer the card wrote and a texture nothing clears are
    kept by a program, so they start again when the key changes. After step 5 that is an edit to a shader, a pass or a
    target's size, and no longer a count. The guide to the frame graph says so. The measurement: a test that changes each
@@ -5710,7 +5716,7 @@ slice's green, and WebGL 2 drew black and the context raised 0x502. `refusal` wa
 to keep a slice to one stage until this is fixed. **What would settle it** is every block carrying the tag bound to
 its point, and a frame of it in `fixtures/agreement.ts`.
 
-### Two candidates left on 2026-12-17 by item 35, one a defect and both read off the code
+### Three candidates left on 2026-12-17 by item 35, two of them defects
 
 - **The group counts of a compute pass are still in the key.** A caller that adds particles and dispatches over them
   hands over another count, and that is another program with empty buffers. It is the number of a draw by another name
@@ -5720,6 +5726,12 @@ its point, and a frame of it in `fixtures/agreement.ts`.
 - **WebGPU's `traffic()` leaves out a texture's first contents.** WebGL 2 counts them in `written`, and so does WebGPU for
   every buffer. `gpu/webgpu-resources.ts` uploads a texture with no call to `arena.wrote`. A texture written again is
   counted in `uploaded` on both.
+
+- **An odd number of `uint16` indices throws on WebGPU and draws on WebGL 2.** A write to a buffer is a multiple of four
+  bytes there, and three of them are six bytes. `node gates/agree.mjs` read it while step 5 landed: "Number of bytes to
+  write must be a multiple of 4". `refusal` says nothing and the sentence names no resource. Any list of triangles of an
+  odd count meets it. **What would settle it** is the upload padding the last two bytes, and a frame of it in
+  `fixtures/agreement.ts`.
 
 ### Four candidates left on 2026-12-17 by item 31, three of them ideas and one since landed
 

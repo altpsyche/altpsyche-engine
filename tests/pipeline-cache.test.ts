@@ -214,7 +214,7 @@ describe('the program key that supersedes item 2', () => {
     expect(frameKey(frame)).toBe(frameKey(frame));
   });
 
-  it('carries a resource’s byte length and not its bytes, so a figure that moves is one program', () => {
+  it('carries neither a resource’s bytes nor their length, so a figure that moves or grows is one program', () => {
     // **This test used to assert the opposite** — "carries a resource's bytes
     // exactly, so one byte apart is one key apart" — and it was right until
     // 2026-09-11. A byte a program uploaded into a buffer was part of what the
@@ -226,9 +226,8 @@ describe('the program key that supersedes item 2', () => {
     // bytes stopped identifying it. What the old rule cost was measured before it
     // changed — sixty ticks of one moving 16x16 quad grid linked sixty programs.
     //
-    // **The length is still exact**, which is the half that did not change: a
-    // buffer is allocated for a size, so a figure that grew must miss and
-    // recompile rather than hit a buffer built for the smaller one.
+    // Item 35 step 5 took the length out as well: a program makes that one buffer
+    // again and keeps the rest, where a figure that grew used to be another program.
     const withData = (byte: number, over: { length?: number } = {}) => {
       const frame = wgslFrame('bytes', CODE, BLOCK);
       return {
@@ -249,8 +248,7 @@ describe('the program key that supersedes item 2', () => {
     // Same length, different bytes: one program now, where it used to be two.
     expect(frameKey(withData(4))).toBe(frameKey(withData(5)));
     expect(frameKey(withData(4))).toBe(frameKey(withData(4)));
-    // Different length: still two, and the key is what separates them.
-    expect(frameKey(withData(4))).not.toBe(frameKey(withData(4, { length: 8 })));
+    expect(frameKey(withData(4))).toBe(frameKey(withData(4, { length: 8 })));
   });
 
   it('derives a pipeline structure from a frame that keys with the same string', () => {

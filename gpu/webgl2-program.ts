@@ -288,8 +288,9 @@ export function createProgram(host: ProgramHost, frame: FrameGraph): ReturnType<
       throw new Error(`the frame for "${frame.id}" describes no pass this backend can draw`);
     }
 
-    const slices = blockBuffers(building, purposes.slices);
-    const stores = blockBuffers(building, purposes.drawnFrom);
+    // One buffer for each resource, whichever of the two ways it is read or both, since a
+    // later frame's contents are written by the resource.
+    const blocks = blockBuffers(building, new Set([...purposes.slices, ...purposes.drawnFrom]));
     const { plans, block } = planPasses({
       gl,
       frame,
@@ -300,8 +301,7 @@ export function createProgram(host: ProgramHost, frame: FrameGraph): ReturnType<
       link: pipelinesOf(gl, frame, translated, frees),
       samplerOf,
       geometryOf: geometryIn(building),
-      slices,
-      stores,
+      blocks,
       perDrawAlignment,
     });
     const writeBlock = block && uniformBlock(building, block);
@@ -390,7 +390,7 @@ export function createProgram(host: ProgramHost, frame: FrameGraph): ReturnType<
         // with, and one that was handed nothing reads as zeros. That is what WebGPU
         // answers for a buffer no pass has written, such as one only `timed` names.
         const bytes = new ArrayBuffer(length);
-        const held = stores.get(indexOf(buffer));
+        const held = blocks.get(indexOf(buffer));
         const filled = refillable.get(indexOf(buffer))?.bytes ?? 0;
         const there = Math.min(length, filled - offset);
         if (held && there > 0) {

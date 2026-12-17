@@ -35,7 +35,7 @@ import type {
 } from '../graph/types.js';
 import type { ModuleHandle } from '../graph/handles.js';
 import { moduleOf, resourceOf } from '../graph/types.js';
-import { fedNumbers, fedTextures, passMadeFrom } from '../graph/fed.js';
+import { fedLengths, fedNumbers, fedTextures, passMadeFrom } from '../graph/fed.js';
 
 /** The brand that stops a plain number being passed where a pipeline handle is
  * wanted. Erased at runtime — a handle is an index — and there only so the
@@ -371,6 +371,7 @@ function canonical(value: unknown): string {
  *
  * **Nor are the numbers of a draw, since item 35 step 4.** A scene that drew one more
  * object was another program, with every buffer made again at the length it had.
+ * `graph/fed.ts` says all of what is fed.
  *
  * **A note that used to sit here has been removed rather than carried forward.**
  * It said that "when items 13 and 15 move resource and pipeline ownership out of
@@ -395,11 +396,11 @@ function canonical(value: unknown): string {
  * escapes anything below `0x20` to six characters. Float32 geometry is mostly
  * zero bytes.
  *
- * **Why the length stays.** A buffer is allocated for a size. Geometry that grew
- * is a different program, and it has to be a different *key* rather than a hit
- * that `refillContents` then refuses by name — a miss recompiles, which is
- * correct, where a throw would turn a resize of a figure into an error a page
- * never asked for.
+ * **Where the length stays, and where it went.** A buffer is allocated for a size, so a
+ * figure that grew used to be a different program. Since item 35 step 5 a program makes
+ * such a buffer again at the new length and keeps the rest. A texture's length stays
+ * because its size does, and so does the length of a buffer a pass writes, which cannot be
+ * made again without losing what is in it.
  *
  * **A texture a frame only samples is the same as a buffer, since item 35**, and
  * `graph/fed.ts` says which those are. One 1024 by 1024 `rgba8unorm` texture wrote a key
@@ -407,10 +408,16 @@ function canonical(value: unknown): string {
  */
 function keyableResources(frame: FrameGraph): unknown[] {
   const textures = fedTextures(frame);
+  const lengths = fedLengths(frame);
   return frame.resources.map((resource, index) => {
     if (resource.kind === 'uniform' || resource.kind === 'sampler' || !resource.data) return resource;
     if (resource.kind === 'texture' && !textures.has(index)) return resource;
     const { data, ...rest } = resource;
+    if (lengths.has(index)) {
+      // That it has contents is said and not how many, nor the count that goes with them.
+      const { bytes: _bytes, count: _count, ...made } = rest as { bytes?: number; count?: number };
+      return { ...made, $fed: true };
+    }
     // A named field rather than a bare number, so the length can never collide
     // with whatever another field of the same resource happens to serialise as.
     return { ...rest, $dataBytes: data.byteLength };

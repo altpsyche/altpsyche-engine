@@ -5,8 +5,11 @@ import type { Arena } from './arena.js';
  * and how this backend writes another. */
 export interface Refill {
   bytes: number;
-  last: Uint8Array<ArrayBuffer>;
+  /** Undefined where what holds it was made again and has nothing in it yet. */
+  last: Uint8Array<ArrayBuffer> | undefined;
   write(data: Uint8Array<ArrayBuffer>): void;
+  /** Writes contents of another length, where this backend can do that in place. */
+  lengthen?(data: Uint8Array<ArrayBuffer>): void;
 }
 
 /** Every one of them in a program, by the resource's index. */
@@ -33,10 +36,11 @@ export type Refillable = Map<number, Refill>;
  * the first frame happened to carry. Without it, dropping the bytes from the key
  * is exactly the false hit the key exists to prevent.
  *
- * **A length that changed is refused by name rather than written past.** A
- * buffer is allocated for a size. A frame whose geometry grew is a different
- * program however the key is written, and the honest answer is to say so where
- * it happens: a silent partial write is a picture with the end of its geometry
+ * **A length that changed is never written past.** A buffer is allocated for a size. One
+ * whose length is fed (`fedLengths` in `graph/fed.ts`) is made longer or shorter first:
+ * WebGL 2 does it here through `lengthen`, and WebGPU before this is called, since a new
+ * buffer there has to be bound again as well. Any other is a different program, and the
+ * honest answer is to say so where it happens: a silent partial write is a picture with the end of its geometry
  * missing, which reads as a modelling bug rather than as a cache bug and costs
  * whoever finds it a day.
  *
@@ -60,7 +64,7 @@ export type Refillable = Map<number, Refill>;
  *
  * @returns how many resources were written, which is what a test counts.
  */
-export function refillContents(next: FrameGraph, held: Refillable, arena: Pick<Arena<never>, 'sent'>): number {
+export function refillContents(next: FrameGraph, held: Refillable, arena: Pick<Arena<never>, 'sent' | 'wrote'>): number {
   let written = 0;
   for (const [index, resource] of next.resources.entries()) {
     const slot = held.get(index);
@@ -71,7 +75,8 @@ export function refillContents(next: FrameGraph, held: Refillable, arena: Pick<A
     // back.
     const data = 'data' in resource ? resource.data : undefined;
     if (!data) continue;
-    if (data.byteLength !== slot.bytes) {
+    const longer = data.byteLength !== slot.bytes;
+    if (longer && !slot.lengthen) {
       throw new Error(
         `resource ${index} on "${next.id}" came back with ${data.byteLength} bytes where the program was built for ${slot.bytes}. ` +
           'A buffer is allocated for a size, so contents that changed length are a different program and not a refill of this one.'
@@ -90,8 +95,13 @@ export function refillContents(next: FrameGraph, held: Refillable, arena: Pick<A
     // static frame re-submitted every tick refills zero buffers, so the cost this
     // item removes is not replaced by a smaller one charged to everybody.
     if (slot.last === data) continue;
-    slot.write(data);
-    arena.sent(data.byteLength);
+    const first = slot.last === undefined;
+    if (longer) slot.lengthen?.(data);
+    else slot.write(data);
+    slot.bytes = data.byteLength;
+    // What is put in a store just made is its first contents, as it is when a program is built.
+    if (longer || first) arena.wrote(data.byteLength);
+    else arena.sent(data.byteLength);
     slot.last = data;
     written++;
   }

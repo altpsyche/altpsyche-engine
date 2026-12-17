@@ -1134,10 +1134,9 @@ export interface Backend {
      * false hit the key exists to prevent — so the two go together and this one
      * comes first.
      *
-     * **A resource whose byte length moved is refused by name**, because a buffer
-     * is allocated for a size and geometry that grew is a different program
-     * however the key is written. The rule and its message are one rule for both
-     * backends, at `resource/refill.ts`.
+     * **A buffer whose contents changed length is made that long** (item 35 step 5), with
+     * whatever binds it and nothing else. A texture's length stands for its size, so one
+     * that moved is refused by name, at `resource/refill.ts`.
      *
      * **A texture the frame only samples is refilled too**, with its ladder made again
      * (item 35). Contents a pass goes on to change are what the program starts from, so

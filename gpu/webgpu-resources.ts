@@ -66,8 +66,8 @@ export interface Holdings {
   hold(make: () => GpuResource): Handle;
   /** The same, handing back the resource itself. */
   own<R extends GpuResource>(make: () => R): R;
-  /** Makes the texture at an index, in the place of the one that was there. */
-  texture(index: number, make: () => GPUTexture): GPUTexture;
+  /** Makes the resource at an index of the frame, in the place of the one that was there. */
+  at<R extends GpuResource>(index: number, make: () => R): R;
   /** Gives back everything this program allocated, which `dispose` runs and so does a
    * build that throws (item 29): a caller is handed no program by one, so nothing
    * outside it could free what it had made. `validate` runs through the pass plan,
@@ -78,13 +78,13 @@ export interface Holdings {
 
 /** Every resident resource this program allocates goes through the arena and
  * is freed through it on dispose. `own` covers the ones freed only then —
- * the uniform block, the geometry and storage buffers, the samplers and the
- * query sets — by collecting their handles here. A texture is freed on a
- * resize as well as on dispose, so its handle is kept by its index instead
- * and the resize frees the old before allocating the new. */
+ * the uniform block, the samplers and the query sets — by collecting their
+ * handles here. A texture is freed on a resize as well as on dispose, and a
+ * buffer where its contents change length, so each is kept by its index instead
+ * and making it again frees the old before allocating the new. */
 export function holdingsOf(device: GPUDevice, arena: Arena<GpuResource>): Holdings {
   const owned: Handle[] = [];
-  const textures = new Map<number, Handle>();
+  const placed = new Map<number, Handle>();
   const hold = (make: () => GpuResource): Handle => {
     const handle = arena.allocate(make);
     owned.push(handle);
@@ -95,21 +95,21 @@ export function holdingsOf(device: GPUDevice, arena: Arena<GpuResource>): Holdin
     arena,
     hold,
     own: <R extends GpuResource>(make: () => R): R => arena.resolve(hold(make)) as R,
-    texture(index, make) {
+    at<R extends GpuResource>(index: number, make: () => R): R {
       // A texture that follows the frame is freed and remade on every resize,
       // which is the arena's `resize`: the old slot's contents go with it and
       // the new handle is what the maps below read. The first build has no
       // prior handle for the index and allocates outright.
-      const prior = textures.get(index);
+      const prior = placed.get(index);
       const handle = prior === undefined ? arena.allocate(make) : arena.resize(prior, make);
-      textures.set(index, handle);
-      return arena.resolve(handle) as GPUTexture;
+      placed.set(index, handle);
+      return arena.resolve(handle) as R;
     },
     release() {
       for (const handle of owned) arena.free(handle);
       owned.length = 0;
-      for (const handle of textures.values()) arena.free(handle);
-      textures.clear();
+      for (const handle of placed.values()) arena.free(handle);
+      placed.clear();
     },
   };
 }
@@ -199,13 +199,16 @@ export interface FrameBuffers {
    * it was built from.** Geometry that moves gives a fresh `data` every
    * tick, and a program built from tick one holds tick one's bytes; the
    * length is kept beside the buffer because a buffer is allocated for a
-   * size, so a frame whose geometry *grew* is a different program however
-   * the key is written and has to be refused by name rather than written
-   * past the end of.
+   * size, so one that changed length goes through `fit` first and is never
+   * written past the end of.
    *
    * `frameTextures` adds the textures a frame only samples to the same map.
    */
   refillable: Refillable;
+  /** Makes every buffer again that another frame holds at another length, and says which
+   * (item 35 step 5). Each is empty until `refill` writes it, and whatever held the old one
+   * has to be made again. */
+  fit(next: FrameGraph): Set<number>;
 }
 
 /** The sets a pass's queries are answered into, each by the buffer it resolves to. */
@@ -215,7 +218,7 @@ export interface QuerySets {
 }
 
 export function frameBuffers(held: Holdings, frame: FrameGraph): FrameBuffers & QuerySets {
-  const into: FrameBuffers = { buffers: new Map(), refillable: new Map() };
+  const into: Placing = { buffers: new Map(), refillable: new Map(), usages: new Map() };
   // What each buffer is for, which is what its usage flags are read off. That two
   // queries never share one, and that each is long enough for its answers, are rules
   // `validate` owns (item 19).
@@ -224,12 +227,51 @@ export function frameBuffers(held: Holdings, frame: FrameGraph): FrameBuffers & 
   const sets = querySets(held, frame);
   holdCounts(frame, purposes);
   storageBuffers(held, frame, purposes, into);
-  return { ...into, ...sets };
+  const { buffers, refillable } = into;
+  return {
+    buffers,
+    refillable,
+    ...sets,
+    // **At the length of the contents, with no room to spare.** A scene that adds an object
+    // a frame makes a buffer a frame this way, and room would save most of those. It would
+    // save none of the bind groups, because a group says how much of a buffer it binds and a
+    // shader reads that back as `arrayLength`. So room saves one of the two calls, holds
+    // memory nothing reads, and needs the length said wherever a buffer is bound. **To reverse**: make it longer than asked here, and bind each at its own
+    // length. **What would change the answer**: a card reading where making the buffer is
+    // what a frame waits on.
+    fit(next) {
+      const remade = new Set<number>();
+      for (const [index, slot] of refillable) {
+        const resource = next.resources[index]!;
+        const data = 'data' in resource ? resource.data : undefined;
+        const usage = into.usages.get(index);
+        if (!data || usage === undefined) continue;
+        const size = resource.kind === 'buffer' ? resource.bytes : data.byteLength;
+        if (data.byteLength === slot.bytes && size === buffers.get(index)!.size) continue;
+        place(held, into, index, size, usage);
+        slot.bytes = data.byteLength;
+        slot.last = undefined;
+        remade.add(index);
+      }
+      return remade;
+    },
+  };
+}
+
+/** The buffers while they are being made, with what each is allowed to be used for. */
+interface Placing extends Pick<FrameBuffers, 'buffers' | 'refillable'> {
+  usages: Map<number, GPUBufferUsageFlags>;
+}
+
+/** Makes the buffer at an index, in the place of the one that was there. */
+function place(held: Holdings, { buffers, usages }: Placing, index: number, size: number, usage: GPUBufferUsageFlags): void {
+  buffers.set(index, held.at(index, () => held.device.createBuffer({ label: `buffer${index}`, size, usage })));
+  usages.set(index, usage);
 }
 
 /** Writes a buffer's first contents, and keeps it as one a later frame may write again. */
-function fill({ device, arena }: Holdings, { refillable }: FrameBuffers, index: number, buffer: GPUBuffer, data: Uint8Array<ArrayBuffer>): void {
-  const write = (bytes: Uint8Array<ArrayBuffer>) => device.queue.writeBuffer(buffer, 0, bytes);
+function fill({ device, arena }: Holdings, { buffers, refillable }: Placing, index: number, data: Uint8Array<ArrayBuffer>): void {
+  const write = (bytes: Uint8Array<ArrayBuffer>) => device.queue.writeBuffer(buffers.get(index)!, 0, bytes);
   write(data);
   arena.wrote(data.byteLength);
   refillable.set(index, { bytes: data.byteLength, last: data, write });
@@ -238,24 +280,15 @@ function fill({ device, arena }: Holdings, { refillable }: FrameBuffers, index: 
 /** Every buffer of geometry the description names, filled once from the bytes
  * that came with it. Neither buffer follows the frame, since geometry is the
  * same shape however big the window is and what moves it is the vertex stage. */
-function geometryBuffers(held: Holdings, frame: FrameGraph, into: FrameBuffers): void {
-  const { device, own } = held;
+function geometryBuffers(held: Holdings, frame: FrameGraph, into: Placing): void {
   for (const [index, resource] of frame.resources.entries()) {
     if (resource.kind !== 'vertices' && resource.kind !== 'indices') continue;
     if (!resource.data) {
       throw new Error(`the frame for "${frame.id}" draws resource ${index} and carries no bytes for it`);
     }
-    const bytes = resource.data;
-    const built = own(() =>
-      device.createBuffer({
-        label: `buffer${index}`,
-        size: bytes.byteLength,
-        usage:
-          (resource.kind === 'vertices' ? GPUBufferUsage.VERTEX : GPUBufferUsage.INDEX) | GPUBufferUsage.COPY_DST,
-      })
-    );
-    into.buffers.set(index, built);
-    fill(held, into, index, built, bytes);
+    const usage = (resource.kind === 'vertices' ? GPUBufferUsage.VERTEX : GPUBufferUsage.INDEX) | GPUBufferUsage.COPY_DST;
+    place(held, into, index, resource.data.byteLength, usage);
+    fill(held, into, index, resource.data);
   }
 }
 
@@ -288,7 +321,7 @@ function querySets({ device, own }: Holdings, frame: FrameGraph): QuerySets {
 }
 
 /** Refuses counts read out of something that is no buffer, or is too short for them. */
-function holdCounts(frame: FrameGraph, purposes: BufferPurposes): void {
+export function holdCounts(frame: FrameGraph, purposes: BufferPurposes): void {
   for (const [index, needed] of purposes.counts) {
     const resource = frame.resources[index];
     if (!resource || resource.kind !== 'buffer') {
@@ -308,39 +341,38 @@ function holdCounts(frame: FrameGraph, purposes: BufferPurposes): void {
  * a new buffer, so a pass reading one before anything has written it reads
  * zeros rather than whatever the memory held, which is what lets a frame
  * whose first pass fills it be the same picture on every run. */
-function storageBuffers(held: Holdings, frame: FrameGraph, purposes: BufferPurposes, into: FrameBuffers): void {
+function storageBuffers(held: Holdings, frame: FrameGraph, purposes: BufferPurposes, into: Placing): void {
   for (const [index, resource] of frame.resources.entries()) {
     if (resource.kind !== 'buffer') continue;
     // That a buffer is a whole number of four-byte words, and that a buffer
     // a query resolves into is long enough to hold its answers, are rules the
     // graph carries on its own; both are checked once in `validate`, reached
     // through `planFramePasses` before any of this is drawn with (item 19).
-    const built = held.own(() =>
-      held.device.createBuffer({
-        label: `buffer${index}`,
-        size: resource.bytes,
-        // A buffer a pass reads its counts out of carries the flag for that as
-        // well as the one for the shader writing it, and a flag nothing asked
-        // for is a call the card refuses over a usage rather than over the name
-        // the description gave it. Every one of them may also be copied out of,
-        // because a number the card worked out for itself is a number a caller
-        // has no other way of seeing, and the copy is refused over a usage as
-        // well. A buffer the build filled is written into once here, so it
-        // carries the flag for that as the shader-written textures do.
-        usage: purposes.slices.has(index)
-          ? // A per-draw buffer is bound as a uniform and read one slice at a
-            // time by a dynamic offset, so it carries UNIFORM rather than the
-            // storage flags, and COPY_DST because its records arrive from this
-            // side (its first contents, and any the page replaces later).
-            GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
-          : GPUBufferUsage.STORAGE |
-            GPUBufferUsage.COPY_SRC |
-            (purposes.counts.has(index) ? GPUBufferUsage.INDIRECT : 0) |
-            (purposes.times.has(index) || purposes.samples.has(index) ? GPUBufferUsage.QUERY_RESOLVE : 0) |
-            (resource.data ? GPUBufferUsage.COPY_DST : 0),
-      })
+    place(
+      held,
+      into,
+      index,
+      resource.bytes,
+      // A buffer a pass reads its counts out of carries the flag for that as
+      // well as the one for the shader writing it, and a flag nothing asked
+      // for is a call the card refuses over a usage rather than over the name
+      // the description gave it. Every one of them may also be copied out of,
+      // because a number the card worked out for itself is a number a caller
+      // has no other way of seeing, and the copy is refused over a usage as
+      // well. A buffer the build filled is written into once here, so it
+      // carries the flag for that as the shader-written textures do.
+      purposes.slices.has(index)
+        ? // A per-draw buffer is bound as a uniform and read one slice at a
+          // time by a dynamic offset, so it carries UNIFORM rather than the
+          // storage flags, and COPY_DST because its records arrive from this
+          // side (its first contents, and any the page replaces later).
+          GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+        : GPUBufferUsage.STORAGE |
+          GPUBufferUsage.COPY_SRC |
+          (purposes.counts.has(index) ? GPUBufferUsage.INDIRECT : 0) |
+          (purposes.times.has(index) || purposes.samples.has(index) ? GPUBufferUsage.QUERY_RESOLVE : 0) |
+          (resource.data ? GPUBufferUsage.COPY_DST : 0)
     );
-    into.buffers.set(index, built);
     // The contents the build wrote, uploaded once before anything reads them,
     // which is what a copy of a pipeline carrying its own numbers is handed.
     //
@@ -353,7 +385,7 @@ function storageBuffers(held: Holdings, frame: FrameGraph, purposes: BufferPurpo
     // compiling at build, and a picture whose geometry moves compiled every
     // frame. Re-submitting the graph is still how a page changes a buffer;
     // what changed is that doing so no longer costs a program.
-    if (resource.data) fill(held, into, index, built, resource.data);
+    if (resource.data) fill(held, into, index, resource.data);
   }
 }
 
@@ -428,7 +460,7 @@ export function frameTextures(held: Holdings, frame: FrameGraph, turns: Turns, f
       if (following && !followsFrame(resource.size)) continue;
       const { width: across, height: down } = sizeAt(resource.size, size);
       const levels = resource.mips ? levelsOf(across, down) : 1;
-      const built = held.texture(index, () =>
+      const built = held.at(index, () =>
         held.device.createTexture({
           label: `texture${index}`,
           size: [across, down],

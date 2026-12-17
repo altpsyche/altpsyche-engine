@@ -121,18 +121,18 @@ describe('refilling a WebGPU program from a later frame', () => {
     expect((geometryWrites[0]?.data as Float32Array)[0]).toBe(1);
   });
 
-  it('refuses geometry whose length moved, rather than writing part of it', () => {
+  it('makes a buffer again at the length it is handed, and writes all of it', () => {
     const gpu = createFakeGPU();
     const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
     if (!backend) throw new Error('the fake canvas gave no WebGPU context');
     backend.resize(200, 100);
     const program = backend.program(figure(1).frame);
+    const before = gpu.calls('createBuffer').length;
+    const wrote = gpu.calls('writeBuffer').length;
 
-    // A buffer is allocated for a size, so this is a different program and not a
-    // refill of this one. The refusal names the resource and both lengths.
-    expect(() => program.refill(figure(2, { bytes: 64 }).frame)).toThrow(
-      /resource 1 on "figure" came back with 64 bytes where the program was built for/
-    );
+    program.refill(figure(2, { bytes: 64 }).frame);
+    expect(gpu.calls('createBuffer').slice(before).map((call) => call.size)).toEqual([64]);
+    expect(gpu.calls('writeBuffer')[wrote]?.data).toHaveLength(64);
   });
 });
 
@@ -159,14 +159,17 @@ describe('refilling a WebGL 2 program from a later frame', () => {
     expect(gl.of('bufferSubData')[0]?.offset).toBe(0);
   });
 
-  it('refuses geometry whose length moved', () => {
+  it('gives a buffer a store of the length it is handed', () => {
     const gl = createFakeGL();
     const backend = createWebGL2Backend(gl.canvas);
     if (!backend) throw new Error('the fake canvas gave no WebGL 2 context');
     backend.resize(200, 100);
     const program = backend.program(glFigure(1).frame);
+    const [made, stores] = [gl.of('createBuffer').length, gl.of('bufferData').length];
 
-    expect(() => program.refill(glFigure(2, { bytes: 64 }).frame)).toThrow(/came back with 64 bytes/);
+    program.refill(glFigure(2, { bytes: 64 }).frame);
+    expect(gl.of('createBuffer')).toHaveLength(made);
+    expect(gl.of('bufferData')).toHaveLength(stores + 1);
   });
 });
 

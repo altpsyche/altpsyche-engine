@@ -43,9 +43,10 @@ types `BufferReading`, `PassRepeat`, `DeviceLimits` and `DeviceCeilings`, and no
 - **A texture's changed bytes are a new array**, as a buffer's already were. A renderer used to read every
   byte of a texture to tell two graphs apart. It compares the arrays now, so writing into one you have
   already drawn changes nothing on the card.
-- **Two graphs that differ only in how much they draw are one program.** Changing a count, a range or a
-  `perDraw` offset used to build every buffer and texture again, so a pair in `swap` started over. It
-  keeps its contents now. Give two such graphs different ids to keep them apart.
+- **Two graphs that differ only in how much they draw are one program.** Changing a count, a range, a
+  `perDraw` offset or the length of a buffer's `data` used to build every buffer and texture again, so a
+  pair in `swap` started over. It keeps its contents now, and only the buffer that changed length is
+  made again. Give two such graphs different ids to keep them apart.
 
 ### Added: `readBuffer`, on a surface and on a renderer
 

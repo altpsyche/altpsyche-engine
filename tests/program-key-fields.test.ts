@@ -78,28 +78,14 @@ describe('every field the program key reads separates two frames', () => {
     expect(frameKey(run(2))).not.toBe(frameKey(run(3)));
   });
 
-  it('a resource’s byte length, which is what the bytes were replaced by', () => {
-    const withBytes = (length: number): FrameGraph => {
+  it('the length of a buffer a pass writes, which is made for one', () => {
+    const withBuffer = (bytes: number): FrameGraph => {
       const frame = base();
-      return {
-        ...frame,
-        resources: [
-          ...frame.resources,
-          {
-            kind: 'vertices' as const,
-            stride: 4,
-            count: 1,
-            topology: 'triangle-list' as const,
-            attributes: [{ location: 0, offset: 0, format: 'float32' as const }],
-            data: new Uint8Array(length),
-          },
-        ],
-      } as FrameGraph;
+      return { ...frame, resources: [...frame.resources, { kind: 'buffer', bytes, access: 'read-write' }] } as FrameGraph;
     };
-    // A buffer is allocated for a size, so this one has to stay in the key: a
-    // figure that grew must miss and recompile rather than hit a buffer built for
-    // the smaller one.
-    expect(frameKey(withBytes(4))).not.toBe(frameKey(withBytes(8)));
+    // Making it longer means making another, which loses what the card put in this one. A
+    // buffer a caller fills is fed its length instead (`tests/fed-frames.test.ts`).
+    expect(frameKey(withBuffer(4))).not.toBe(frameKey(withBuffer(8)));
   });
 });
 

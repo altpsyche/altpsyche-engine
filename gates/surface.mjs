@@ -17,7 +17,7 @@ const PORT = Number(process.env.PORT ?? 3161);
 // The descriptions are built by the library's own builders, so a probe of the live
 // surface cannot pass against a shape only it makes.
 const { glslFrame, glslFrameOf, wgslFrame } = await loadFromRoot('toy/frame.ts');
-const { COUNTER, COUNTED, FIRST, NINE, ROUND, TRADED, WAS, NOW } = /** @type {typeof import('../fixtures/counter.js')} */ (await loadFromRoot('fixtures/counter.ts'));
+const { COUNTER, COUNTED, FIRST, NINE, ROUND, TRADED, WAS, NOW, TALLY, LIST, TALLIED } = /** @type {typeof import('../fixtures/counter.js')} */ (await loadFromRoot('fixtures/counter.ts'));
 const { BY_PAIR, BY_TURNS, FIELD, stepping } = /** @type {typeof import('../fixtures/steps.js')} */ (await loadFromRoot('fixtures/steps.ts'));
 const { AGREEMENTS } = /** @type {typeof import('../fixtures/agreement.js')} */ (await loadFromRoot('fixtures/agreement.ts'));
 /** A drawn run that goes round as often as it is fed, in each backend's language. */
@@ -416,7 +416,7 @@ await gpuPage.goto(`http://127.0.0.1:${PORT}/`);
 await gpuPage.addScriptTag({ path: bundle });
 
 const gpuResults = await gpuPage.evaluate(
-  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw, counter, counted, round, adding, traded, stepped, nine, handed, held }) => {
+  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw, counter, counted, round, adding, traded, stepped, nine, handed, held, tally, list, tallied }) => {
     /** @param {number} ms */
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const canvas = document.createElement('canvas');
@@ -841,6 +841,30 @@ const gpuResults = await gpuPage.evaluate(
       trading.dispose();
     }
 
+    // A list of another length each frame, drawn by one program (item 35 step 5). The first
+    // word counts the frames that program has drawn, the second is what the shader says the
+    // length is, and the third adds the list up.
+    const listing = await window.createFrameRenderer(document.createElement('canvas'), { backend: 'webgpu', device, pixelsOnly: true });
+    if (!listing) {
+      checks.push({ name: 'a buffer handed at another length is read at that length', ok: false, detail: 'no webgpu context' });
+    } else {
+      listing.resize(16, 16);
+      const read = [];
+      const lists = [[1, 2, 3, 4], [5, 6, 7, 8, 9, 10, 11], [12], [13, 14]];
+      for (const words of lists) {
+        const data = new Uint8Array(new Uint32Array(words).buffer);
+        const frame = { ...tally, resources: tally.resources.map((one, at) => (at === Number(list) ? { ...one, bytes: data.byteLength, data } : one)) };
+        listing.draw(frame, {});
+        read.push([...new Uint32Array((await listing.readBuffer(frame, tallied))?.bytes ?? new ArrayBuffer(0))].slice(0, 3));
+      }
+      checks.push({
+        name: 'a buffer handed at another length is read at that length, by the program it had',
+        ok: `${read}` === `${lists.map((words, at) => [at + 1, words.length, words.reduce((sum, one) => sum + one)])}`,
+        detail: `frames/length/sum ${read.map((one) => one.join('/')).join(', ')}`,
+      });
+      listing.dispose();
+    }
+
     // A dispatch that goes round as often as it is fed, each time adding one to what the
     // time before left in the buffer (item 26). Drawn through a renderer and through a
     // surface, over what the two are fed, and neither may compile after the first frame.
@@ -1045,6 +1069,9 @@ const gpuResults = await gpuPage.evaluate(
     counter: COUNTER,
     counted: COUNTED,
     round: ROUND,
+    tally: TALLY,
+    list: LIST,
+    tallied: TALLIED,
     adding: { webgpu: ADDING, webgl2: /** @type {import('../graph/types.js').FrameGraph} */ (glslFrameOf(ADDING)) },
     traded: { frame: TRADED, was: WAS, now: NOW },
     stepped: { byPair: BY_PAIR, byTurns: BY_TURNS, side: FIELD, frames: [1, 2, 0, 5, 16, 3].map((steps) => ({ steps, fed: stepping(steps) })) },

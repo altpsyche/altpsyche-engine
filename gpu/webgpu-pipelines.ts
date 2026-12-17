@@ -415,10 +415,11 @@ export interface Bindable {
 }
 
 /** The bind groups of every pipeline by its index, one set for each turn. `wire` makes them
- * all again, for the textures a resize remade. */
+ * all again, for the textures a resize remade, or only those naming one of the resources it
+ * is handed, for buffers that changed length (item 35 step 5). */
 export interface BindGroups {
   byTurn: Map<number, GPUBindGroup[]>[];
-  wire(): void;
+  wire(remade?: ReadonlySet<number>): void;
 }
 
 /** One set of bind groups per turn rather than one rebuilt every frame. A
@@ -448,13 +449,15 @@ export function bindGroups(device: GPUDevice, pipelines: WiredPipeline[], turns:
     return { binding: at.binding, resource: bound ?? { buffer: stored ?? uniforms } };
   };
 
-  const wire = () => {
+  const wire = (remade?: ReadonlySet<number>) => {
     for (const [turn, made] of byTurn.entries()) {
-      made.clear();
       for (const { index, layouts, bands } of pipelines) {
+        const before = made.get(index);
+        const stands = (entries: BindingSpec[]) => remade && !entries.some((at) => remade.has(turns.at(indexOf(at.resource), turn)));
         made.set(
           index,
           bands.map((entries, band) =>
+            (stands(entries) && before?.[band]) ||
             device.createBindGroup({
               // Named for the pipeline and the turn, which is what lets a
               // trace say which way round a swapping pair was bound rather

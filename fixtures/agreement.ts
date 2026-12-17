@@ -227,18 +227,18 @@ const stacked = (format: GPUTextureFormat): Agreement => {
  * range at a time into a target that adds (item 33 step 3). With indices they are put in
  * the other order, so a range counted in vertices where it should be in indices shows.
  */
-const ranged = (name: string, id: string, indices: 'uint16' | 'uint32' | undefined, draws: DrawSpec[], expect: Pixel): Agreement => {
+const ranged = (name: string, id: string, indices: 'uint16' | 'uint32' | undefined, draws: DrawSpec[], expect: Pixel, triangles = 3): Agreement => {
   const STRIDE = 16;
-  const data = new Uint8Array(9 * STRIDE);
+  const data = new Uint8Array(triangles * 3 * STRIDE);
   const view = new DataView(data.buffer);
-  for (let vertex = 0; vertex < 9; vertex++) {
+  for (let vertex = 0; vertex < triangles * 3; vertex++) {
     const corner = vertex % 3;
     view.setFloat32(vertex * STRIDE, corner === 1 ? 3 : -1, true);
     view.setFloat32(vertex * STRIDE + 4, corner === 2 ? 3 : -1, true);
     view.setFloat32(vertex * STRIDE + 8, 0.5, true);
     data[vertex * STRIDE + 12 + Math.floor(vertex / 3)] = 64;
   }
-  const order = [6, 7, 8, 3, 4, 5, 0, 1, 2, 0, 1, 2];
+  const order = [6, 7, 8, 3, 4, 5, 0, 1, 2, 0, 1, 2].slice((3 - triangles) * 3);
   const bytes = indices === 'uint16' ? new Uint16Array(order).buffer : new Uint32Array(order).buffer;
   return {
     name,
@@ -252,7 +252,7 @@ const ranged = (name: string, id: string, indices: 'uint16' | 'uint32' | undefin
             { location: 1, offset: 12, format: 'unorm8x4' },
           ],
           topology: 'triangle-list',
-          count: 9,
+          count: triangles * 3,
           ...(indices ? { indices: indexHandle(2) } : {}),
           data,
         },
@@ -571,7 +571,21 @@ const rewritten = (): Agreement[] => {
     ranged('', 'moved', 'uint16', [half(6, 3), half(3, 3)], [64, 64, 0]),
     ranged('', 'moved', 'uint16', [{ instances: 2 }, half(0, 3)], [255, 128, 192]),
   ] as [Agreement, ...Agreement[]];
+  // More of it and less of it, each with a draw of all there is. The second list is ordered
+  // by indices, so two buffers change length at once.
+  const held = (indices: 'uint32' | undefined, draws: DrawSpec[], each: [number, Pixel][]): Omit<Agreement, 'name'> => {
+    const frames = each.map(([triangles, expect]) => ranged('', 'held', indices, draws, expect, triangles).frame);
+    return { frame: frames[0]!, later: frames.slice(1), feeds: frames.map(() => ({})), expect: each.map(([, expect]) => expect) };
+  };
   return [
+    {
+      name: 'geometry handed more and less of itself draws all it has',
+      ...held(undefined, [{ instances: 1 }], [[2, [64, 64, 0]], [3, [64, 64, 64]], [1, [64, 0, 0]], [2, [64, 64, 0]]]),
+    },
+    {
+      name: 'ordered geometry handed more and less of itself draws all it has',
+      ...held('uint32', [{ instances: 1 }, half(0, 3)], [[2, [128, 128, 0]], [3, [128, 64, 128]], [1, [192, 0, 0]], [2, [128, 128, 0]]]),
+    },
     {
       name: 'draws handed other counts and ranges draw those',
       frame: first.frame,

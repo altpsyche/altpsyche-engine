@@ -118,3 +118,32 @@ export const NINE = assembleFrame(
 );
 
 export const FIRST = bufferNamed(NINE, 'b0');
+
+/** A dispatch that reads a list it is handed, whatever length that is (item 35 step 5). It
+ * leaves how many dispatches this buffer has held, how long the shader says the list is and
+ * the list's sum, so a program made again, a length bound wrong and contents left behind each
+ * show in a word of their own. */
+const TALLY_WGSL = `@group(0) @binding(0) var<storage, read> list: array<u32>;
+@group(0) @binding(1) var<storage, read_write> tally: array<u32, 4>;
+@compute @workgroup_size(1)
+fn plan() {
+  tally[0] += 1u;
+  tally[1] = arrayLength(&list);
+  tally[2] = 0u;
+  for (var at = 0u; at < arrayLength(&list); at++) { tally[2] += list[at]; }
+}
+@fragment
+fn shade() -> @location(0) vec4<f32> { return vec4<f32>(0.9, 0.3, 0.2, 1.0); }`;
+
+export const TALLY = assembleFrame(
+  'tallied-list',
+  declaredFrame('tallied-list', TALLY_WGSL, {
+    buffers: [{ name: 'list', bytes: 16 }, { name: 'tally', bytes: 16 }],
+    passes: [{ pipeline: 'plan', groups: [1, 1, 1] }, { pipeline: 'shade' }],
+  }),
+  new Map([[WGSL_DOCUMENT, TALLY_WGSL]]),
+  new Map()
+);
+
+export const LIST = bufferNamed(TALLY, 'list');
+export const TALLIED = bufferNamed(TALLY, 'tally');

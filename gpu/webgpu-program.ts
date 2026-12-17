@@ -10,6 +10,7 @@ import type { BufferHandle } from '../graph/handles.js';
 import { indexOf } from '../graph/handles.js';
 import { repeatCounts } from '../graph/repeats.js';
 import { fedNumbers } from '../graph/fed.js';
+import { bufferPurposes } from '../graph/purposes.js';
 import { turnsOf } from '../graph/turns.js';
 import type { Arena } from '../resource/arena.js';
 import { refillContents } from '../resource/refill.js';
@@ -21,7 +22,7 @@ import type { FillLadder } from './webgpu-ladder.js';
 import { FORMAT, bindGroups, buildPipelines } from './webgpu-pipelines.js';
 import type { CachedPipeline } from './webgpu-pipelines.js';
 import { framePasses } from './webgpu-passes.js';
-import { frameBuffers, frameSamplers, frameTextures, geometryIn, holdingsOf, uniformBlock } from './webgpu-resources.js';
+import { frameBuffers, frameSamplers, frameTextures, geometryIn, holdCounts, holdingsOf, uniformBlock } from './webgpu-resources.js';
 import type { GpuResource, Holdings } from './webgpu-resources.js';
 
 /** What a program borrows from the backend it is made by, all of which outlives it. */
@@ -111,7 +112,7 @@ function watchRefusals(
 function buildProgram(host: ProgramHost, held: Holdings, frame: FrameGraph) {
   const { device, fullscreen, size } = host;
   const uniforms = uniformBlock(held, frame);
-  const { buffers, refillable, times, counting } = frameBuffers(held, frame);
+  const { buffers, refillable, times, counting, fit } = frameBuffers(held, frame);
   // Which resource each index trades places with, if any. A pair is written by
   // one pass and read by the next frame's, so the two textures swap between
   // frames and the shader is handed one to read and one to write without ever
@@ -149,10 +150,14 @@ function buildProgram(host: ProgramHost, held: Holdings, frame: FrameGraph) {
     passes,
     compiled,
 
-    /** Draws with another frame's numbers from here on. The plan is made first, which is
-     * where `validate` refuses a frame, so one it refuses leaves the last as it was. */
+    /** Draws with another frame's numbers from here on, and buffers of its lengths. Every
+     * rule is asked first, so a frame one of them refuses leaves the last as it was. */
     take(next: FrameGraph) {
-      passes.take(next, planFramePasses(next, geometryIn(next)));
+      const plan = planFramePasses(next, geometryIn(next));
+      holdCounts(next, bufferPurposes(next));
+      const remade = fit(next);
+      if (remade.size > 0) groups.wire(remade);
+      passes.take(next, plan);
       passes.record();
       passes.resolve();
     },

@@ -5,7 +5,7 @@
  * The frame loop reads these rather than the description (item 16's discipline).
  */
 import type { BindingSpec, FrameGraph, RenderPassSpec, RenderPipelineSpec, ScissorRect } from '../graph/types.js';
-import { drawsCorners, drawsIndirectly, isRenderPass, perDrawBinding } from '../graph/types.js';
+import { drawsCorners, drawsIndirectly, isRenderPass, perDrawBinding, resourceOf } from '../graph/types.js';
 import type { ResourceHandle, TextureHandle } from '../graph/handles.js';
 import { indexOf } from '../graph/handles.js';
 import { readsOf } from '../graph/refs.js';
@@ -121,8 +121,8 @@ export interface PassParts {
   link: (spec: RenderPipelineSpec) => LinkedProgram;
   samplerOf: SamplerOf;
   geometryOf: GeometryOf;
-  slices: ReadonlyMap<number, WebGLBuffer>;
-  stores: ReadonlyMap<number, WebGLBuffer>;
+  /** The buffers read as a uniform block, by the resource's index. */
+  blocks: ReadonlyMap<number, WebGLBuffer>;
   /** The alignment this device takes a dynamic offset at. */
   perDrawAlignment: number;
 }
@@ -284,10 +284,10 @@ function depthOf(
  * The per-draw slice a pass binds a range of before each draw (item 27): the resolved GL
  * buffer, the point its block was bound to and one record's width.
  */
-function perDrawOf({ slices }: PassParts, spec: RenderPipelineSpec): PassPlan['perDraw'] {
+function perDrawOf({ blocks }: PassParts, spec: RenderPipelineSpec): PassPlan['perDraw'] {
   const slice = perDrawBinding(spec);
   if (!slice?.perDraw) return null;
-  const buffer = slices.get(indexOf(slice.resource)) as WebGLBuffer;
+  const buffer = blocks.get(indexOf(slice.resource)) as WebGLBuffer;
   return { buffer, binding: PER_DRAW_POINT, size: slice.perDraw.size };
 }
 
@@ -320,12 +320,22 @@ function numbersOf(frame: FrameGraph, pass: RenderPassSpec, alignment: number): 
  * any is changed, so a frame refused here leaves the last one as it was. */
 export function takeNumbers(plans: PassPlan[], frame: FrameGraph, alignment: number): void {
   const taken = frame.passes.map((pass) => numbersOf(frame, pass as RenderPassSpec, alignment));
-  for (const [index, numbers] of taken.entries()) Object.assign(plans[index]!, numbers);
+  for (const [index, numbers] of taken.entries()) {
+    const plan = plans[index]!;
+    Object.assign(plan, numbers);
+    // How much geometry there is comes with its contents (item 35 step 5).
+    const spec = frame.pipelines[indexOf(frame.passes[index]!.pipeline)] as RenderPipelineSpec;
+    const vertices = spec.geometry === undefined ? undefined : resourceOf(frame, spec.geometry);
+    if (!plan.geometry || vertices?.kind !== 'vertices') continue;
+    plan.geometry.vertexCount = vertices.count;
+    const indices = vertices.indices === undefined ? undefined : resourceOf(frame, vertices.indices);
+    if (plan.geometry.index && indices?.kind === 'indices') plan.geometry.index.count = indices.count;
+  }
 }
 
 /** One pass resolved, with the program it was resolved from. */
 function planPass(parts: PassParts, pass: RenderPassSpec, spec: RenderPipelineSpec, targetLimit: number): { plan: PassPlan; linked: LinkedProgram } {
-  const { frame, state, stores } = parts;
+  const { frame, state, blocks } = parts;
   const geometryHandle = geometryDrawn(frame, pass, spec);
   const linked = parts.link(spec);
   // The colours this pass writes, in the fragment stage's output order: the
@@ -358,7 +368,7 @@ function planPass(parts: PassParts, pass: RenderPassSpec, spec: RenderPipelineSp
     // `resolveBlocks` bound its uniform-block form to at compile — the same points
     // `storageBindings` derives here, so the two steps agree.
     storage: storageBindings(spec, frame).map((storage) => ({
-      buffer: stores.get(storage.resource) as WebGLBuffer,
+      buffer: blocks.get(storage.resource) as WebGLBuffer,
       point: storage.tag.point,
     })),
     // The vertex buffer of the shader's own geometry, built once and shared by

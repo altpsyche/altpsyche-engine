@@ -641,9 +641,15 @@ function fill({ gl, arena, refillable }: Building, index: number, target: number
     write(next) {
       gl.bindBuffer(target, buffer);
       // `bufferSubData` rather than a second `bufferData`: the buffer is already the right
-      // size, since `refillContents` refuses a length that moved, and respecifying it
+      // size, since `refillContents` sends any other to `lengthen`, and respecifying it
       // would drop the store the driver has placed and ask for another.
       gl.bufferSubData(target, 0, next);
+    },
+    // The same buffer with a store of another length, so nothing that holds it has to be
+    // told (item 35 step 5).
+    lengthen(next) {
+      gl.bindBuffer(target, buffer);
+      gl.bufferData(target, next, gl.STATIC_DRAW);
     },
   });
 }
@@ -661,6 +667,9 @@ export type GeometryOf = (handle: VertexHandle) => GL2Geometry;
 export function geometryIn(building: Building): GeometryOf {
   const { gl, frame, arena, own } = building;
   const geometryPlans = new Map<number, GL2Geometry>();
+  // One buffer for each resource of indices, however many geometries it orders, since a later
+  // frame's contents are written by the resource and reach one buffer.
+  const ordered = new Map<number, WebGLBuffer>();
   return (handle) => {
     const key = indexOf(handle);
     const cached = geometryPlans.get(key);
@@ -678,9 +687,13 @@ export function geometryIn(building: Building): GeometryOf {
         throw new Error(`the geometry ${key} on "${frame.id}" orders itself by resource ${indexOf(vertices.indices)}, which it does not declare`);
       }
       if (!indices.data) throw new Error(`the geometry ${key} on "${frame.id}" arrived with no indices to order it`);
-      const indexHandle = own(arena, () => gl.createBuffer() as WebGLBuffer);
-      const indexBuffer = arena.resolve(indexHandle);
-      fill(building, indexOf(vertices.indices), gl.ELEMENT_ARRAY_BUFFER, indexBuffer, indices.data);
+      const at = indexOf(vertices.indices);
+      let indexBuffer = ordered.get(at);
+      if (!indexBuffer) {
+        indexBuffer = arena.resolve(own(arena, () => gl.createBuffer() as WebGLBuffer));
+        fill(building, at, gl.ELEMENT_ARRAY_BUFFER, indexBuffer, indices.data);
+        ordered.set(at, indexBuffer);
+      }
       index = {
         buffer: indexBuffer,
         type: indices.format === 'uint32' ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,

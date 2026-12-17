@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFrameRenderer, createSurface, submit, type DrawSpec, type FrameGraph } from '@altpsyche/engine';
-import { buffer, pipelineHandle, vertices } from '../graph/handles.js';
+import { buffer, indices, pipelineHandle, vertices } from '../graph/handles.js';
+import { createWebGL2Backend } from '../gpu/webgl2.js';
+import { createWebGPUBackend } from '../gpu/webgpu.js';
+import { frameKey } from '../pipeline/cache.js';
 import { createFakeGL } from './support/fake-gl';
 import { createFakeGPU } from './support/fake-gpu';
 
@@ -22,6 +25,7 @@ const WGSL = `struct Slice { at: vec4<f32> };
 const GL_VERTEX = '#version 300 es\nlayout(location=0) in vec2 position;\nvoid main(){gl_Position=vec4(position,0.0,1.0);}';
 const GL_FRAGMENT = '#version 300 es\nprecision highp float;\nout vec4 c;\nvoid main(){c=vec4(1.0);}';
 const RECORD = 16;
+const ELEMENT_ARRAY_BUFFER = 0x8893;
 
 interface Scene {
   draws?: DrawSpec[];
@@ -121,6 +125,110 @@ describe('twenty frames whose draws have other numbers', () => {
     expect(gpu.calls('setBindGroup').map((call) => call.dynamicOffsets).filter(Boolean)).toEqual([[0], [256], [512], [768]]);
     expect(gl.of('bindBufferRange').map((call) => call.offset)).toEqual([0, 256, 512, 768]);
   });
+});
+
+describe('twenty frames that each hold another number of objects', () => {
+  const grows = TWENTY.map((objects) => ({ objects, draws: [{ instances: objects }] }));
+  for (const [name, scenes] of [['more', grows], ['fewer', [...grows].reverse()]] as const) {
+    it(`are one program on WebGPU where each holds ${name}, and make again only what changed`, async () => {
+      const { gpu, draw } = await onGPU();
+      for (const each of scenes) draw(each);
+
+      expect(gpu.calls('createShaderModule')).toHaveLength(2);
+      // Four to start with, and the one of objects at each length after.
+      const made = gpu.calls('createBuffer').map((call) => [call.label, call.size]);
+      expect(made).toHaveLength(4 + 19);
+      expect(made.slice(4)).toEqual(scenes.slice(1).map(({ objects }) => ['buffer1', objects * RECORD]));
+      // The band of objects is bound again each time, and the one of records stands.
+      expect(gpu.calls('createBindGroup')).toHaveLength(2 + 19);
+      expect(gpu.calls('draw').map((call) => call.instances)).toEqual(scenes.map(({ objects }) => objects));
+      expect(gpu.lifetimes.leaked().filter((one) => `${one}`.includes('buffer1'))).toHaveLength(1);
+    });
+
+    it(`are one program on WebGL 2 where each holds ${name}, in the buffers it has`, async () => {
+      const { gl, draw } = await onGL();
+      draw(scenes[0]!);
+      const made = gl.of('createBuffer').length;
+      for (const each of scenes.slice(1)) draw(each);
+
+      expect(gl.of('linkProgram')).toHaveLength(1);
+      expect(gl.of('createBuffer')).toHaveLength(made);
+    });
+  }
+
+  it('count the bytes of a buffer made again as first contents, and of one written again as sent', () => {
+    const gpu = createFakeGPU();
+    for (const [language, backend] of [
+      ['wgsl', createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true })!],
+      ['glsl', createWebGL2Backend(createFakeGL().canvas)!],
+    ] as const) {
+      backend.resize(200, 100);
+      const program = backend.program(scene(language, { objects: 4 }));
+      const before = { ...backend.traffic() };
+      program.refill(scene(language, { objects: 9 }));
+      const after = backend.traffic();
+      expect(after.written - before.written).toBe(9 * RECORD);
+      // The triangle and the records are other arrays of the length they were.
+      expect(after.uploaded - before.uploaded).toBe(24 + 1024);
+    }
+  });
+
+  it('read back as many bytes as the last of them holds', async () => {
+    // WebGL 2 alone: the WebGPU double hands back the bytes a test set, and
+    // `gates/surface.mjs` reads a real one at four lengths.
+    const { renderer } = await onGL();
+    for (const objects of [4, 9, 2]) {
+      const frame = scene('glsl', { objects });
+      submit(renderer, frame, {});
+      expect((await renderer.readBuffer(frame, buffer(1)))?.bytes.byteLength).toBe(objects * RECORD);
+    }
+  });
+
+  it('are separate programs where a pass writes the buffer, since a longer one would lose what is in it', () => {
+    const written = (objects: number) => {
+      const frame = scene('wgsl', { objects });
+      return { ...frame, resources: frame.resources.map((one, at) => (at === 1 ? { ...one, access: 'read-write' } : one)) } as FrameGraph;
+    };
+    expect(frameKey(written(4))).not.toBe(frameKey(written(5)));
+    expect(frameKey(scene('wgsl', { objects: 4 }))).toBe(frameKey(scene('wgsl', { objects: 5 })));
+  });
+
+  it('are refused where a shorter buffer leaves a draw past its end, and the frame before still draws', async () => {
+    const shorter = (language: 'wgsl' | 'glsl') => {
+      const frame = scene(language, { draws: [{ instances: 1, perDraw: 512 }] });
+      return { ...frame, resources: frame.resources.map((one, at) => (at === 2 ? { ...one, bytes: 256, data: new Uint8Array(256) } : one)) } as FrameGraph;
+    };
+    const [{ gpu, renderer: onCard }, { gl, renderer: inGL }] = [await onGPU(), await onGL()];
+    for (const [language, renderer] of [['wgsl', onCard], ['glsl', inGL]] as const) {
+      const good = scene(language, { draws: [{ instances: 1, perDraw: 512 }] });
+      submit(renderer, good, {});
+      const made = [gpu.calls('createBuffer').length, gl.of('bufferData').length];
+      expect(() => submit(renderer, shorter(language), {})).toThrow(/at offset 512 from resource 2, which holds 256/);
+      expect([gpu.calls('createBuffer').length, gl.of('bufferData').length]).toEqual(made);
+      submit(renderer, good, {});
+    }
+  });
+});
+
+it('two geometries ordered by one resource of indices share its buffer on WebGL 2', async () => {
+  const gl = createFakeGL();
+  const renderer = (await createFrameRenderer(gl.canvas, { backend: 'webgl2' }))!;
+  const shared = (mark: number): FrameGraph => {
+    const frame = scene('glsl');
+    const [corners, objects, records] = frame.resources as [object, object, object];
+    const ordered = { ...corners, indices: indices(3) };
+    const order = { kind: 'indices', format: 'uint16', count: 3, data: new Uint8Array(6).fill(mark) };
+    const [pipeline] = frame.pipelines;
+    return {
+      ...frame,
+      resources: [ordered, objects, records, order, ordered],
+      pipelines: [pipeline, { ...pipeline, geometry: vertices(4) }],
+      passes: [0, 1].map((at) => ({ pipeline: pipelineHandle(at), draws: [{ instances: 1 }] })),
+    } as unknown as FrameGraph;
+  };
+  submit(renderer, shared(0), {});
+  const order = () => gl.of('bufferData').filter((call) => call.target === ELEMENT_ARRAY_BUFFER);
+  expect(order()).toHaveLength(1);
 });
 
 describe('a frame with a number that breaks a rule, where its program is held already', () => {

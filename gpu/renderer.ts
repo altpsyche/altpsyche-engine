@@ -320,8 +320,8 @@ export async function createFrameRenderer(
   // **Since item 18 two frames differing only in a resource's bulk bytes share a
   // key deliberately**, and that is not a false hit: they are the same program,
   // and `refill` above hands the cached one the bytes of the frame it is being
-  // drawn with. The lengths are still in the key, so geometry that *grew* still
-  // misses and recompiles, which is correct — the buffer is the wrong size. What
+  // drawn with. Since item 35 how long a buffer is and the numbers of each draw are
+  // fed the same way, and `graph/fed.ts` says all of what is. What
   // the old key cost is measured: sixty ticks of one moving 16x16 quad grid linked
   // sixty programs, and the key was 31,335 characters over 7,696 bytes of
   // geometry.
