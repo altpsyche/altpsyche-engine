@@ -98,6 +98,13 @@ describe('every WebGL 2 draw goes through submit/gl2', () => {
     expect(gl.of('viewport').at(-1)).toMatchObject({ x: 0, y: 0, width: 320, height: 180 });
   });
 
+  it('touches no attribute where the program declares no position', () => {
+    const gl = createFakeGL();
+    const context = gl.canvas.getContext('webgl2', {}) as unknown as WebGL2RenderingContext;
+    drawGL2Frame({ gl: context, program: {}, quad: {} as WebGLBuffer, attribute: -1, vertices: [3], width: 4, height: 4 });
+    expect(gl.calls.map((call) => call.call)).toEqual(['getContext', 'useProgram', 'viewport', 'drawArrays']);
+  });
+
   it('reads a thousand distinct records from one buffer, a bindBufferRange before each draw', () => {
     const gl = createFakeGL();
     const context = gl.canvas.getContext('webgl2', {}) as unknown as WebGL2RenderingContext;

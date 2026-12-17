@@ -128,7 +128,10 @@ export function drawGL2Frame(exec: GL2FrameExecution): void {
       else gl.vertexAttribPointer(attr.location, attr.components, attr.type, attr.normalized, geometry.stride, attr.offset);
     }
     if (geometry.index) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, geometry.index.buffer);
-  } else {
+  } else if (attribute >= 0) {
+    // A vertex stage that works its corners out from the vertex number declares no
+    // `position`, and the context answers -1 for where that is. Enabling -1 is an
+    // error it raises on every draw, over a picture that is right.
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.enableVertexAttribArray(attribute);
     gl.vertexAttribPointer(attribute, 3, gl.FLOAT, false, 0, 0);
@@ -201,7 +204,7 @@ export function drawGL2Frame(exec: GL2FrameExecution): void {
   // context's own all-disabled initial state.
   if (geometry) {
     for (const attr of geometry.attributes) gl.disableVertexAttribArray(attr.location);
-  } else {
+  } else if (attribute >= 0) {
     gl.disableVertexAttribArray(attribute);
   }
 }

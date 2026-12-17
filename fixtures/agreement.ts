@@ -108,6 +108,19 @@ const through = (format: GPUTextureFormat): Agreement => ({
   expect: [128, 128, 64],
 });
 
+/** One pass reading a picture that arrived with contents, a pixel of it to a pixel. The
+ * shader is the one `through` reads with, so a value outside 0 to 1 shows. */
+const arriving = (format: GPUTextureFormat, side: number, data: Uint8Array<ArrayBuffer>, expect: Agreement['expect']): Agreement => ({
+  name: `${format} contents arrive as they were written`,
+  frame: frame(`agree-contents-${format}`, {
+    resources: [{ kind: 'texture', size: { width: side, height: side }, format, use: ['sample'], data }],
+    pipelines: [pipeline('float-target', 'cover', 'read', { bindings: [{ ...binds(0, texture(0)), reads: 'sample' }] })],
+    passes: [{ pipeline: at(0), draws: COVER }],
+  }),
+  feeds: [{}],
+  expect,
+});
+
 /** One draw fed from the block `fed.wgsl` declares. */
 const fed = (name: string, entry: string, feed: Record<string, UniformValue>, expect: Agreement['expect']): Agreement => ({
   name,
@@ -184,6 +197,25 @@ const stacked = (format: GPUTextureFormat): Agreement => {
 export const AGREEMENTS: Agreement[] = [
   through('rgba16float'),
   through('rgba32float'),
+  arriving('rgba32float', SIDE, new Uint8Array(new Float32Array(SIDE * SIDE * 4).map((_, i) => [2, -0.5, 0.25, 1][i % 4]!).buffer), [128, 128, 64]),
+  // An odd width, one byte a pixel: a row read as if it were padded to four shifts the
+  // lit column away from the middle.
+  arriving('r8unorm', SIDE + 1, new Uint8Array((SIDE + 1) ** 2).map((_, i) => (i % (SIDE + 1) === SIDE / 2 ? 255 : 0)), [64, 0, 0]),
+  {
+    name: 'an sRGB ladder averages light and not bytes',
+    frame: frame('agree-ladder', {
+      resources: [
+        { ...pair(255, 255, 255, 255, 0, 0, 0, 255), format: 'rgba8unorm-srgb', mips: 'generate' },
+        { kind: 'sampler', filter: 'linear', wrap: 'clamp' },
+      ],
+      pipelines: [
+        pipeline('ladder', 'cover', 'shade', { bindings: [{ ...binds(0, texture(0)), reads: 'sample' }, binds(1, sampler(1))] }),
+      ],
+      passes: [{ pipeline: at(0), draws: COVER }],
+    }),
+    feeds: [{}],
+    expect: [128, 128, 128],
+  },
   {
     name: 'an sRGB picture is shown as it was stored',
     frame: frame('agree-srgb', {
