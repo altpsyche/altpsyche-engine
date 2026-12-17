@@ -838,6 +838,29 @@ const gpuResults = await gpuPage.evaluate(
         ok: counts.every((one, frame) => one.red === (frame + 1) * 10 && one.green === (frame + 1) * 10),
         detail: `buffer in a vertex stage/texture ${counts.map((one) => `${one.red}/${one.green}`).join(', ')}`,
       });
+      // Another count of corners a frame is the same program, so the pair counts on. An
+      // edit to a shader is another, and starts it at one (item 35 step 6).
+      /** @type {(change: (graph: any) => void) => any} */
+      const changed = (change) => {
+        const graph = structuredClone(traded.frame);
+        change(graph);
+        return graph;
+      };
+      const carried = [];
+      for (const graph of [
+        ...[6, 9].map((vertices) => changed((one) => (one.passes[1].draws[0].vertices = vertices))),
+        changed((one) => one.pipelines.forEach((/** @type {any} */ spec) => {
+          for (const stage of Object.keys(spec.source?.wgsl ?? {})) spec.source.wgsl[stage] += '\n// edited';
+        })),
+      ]) {
+        trading.draw(graph, {});
+        carried.push(new Uint32Array((await trading.readBuffer(graph, traded.now))?.bytes ?? new ArrayBuffer(4))[0]);
+      }
+      checks.push({
+        name: 'a pair counts on through another count of corners, and starts again at an edited shader',
+        ok: `${carried}` === '5,6,1',
+        detail: `${carried} after four frames`,
+      });
       trading.dispose();
     }
 

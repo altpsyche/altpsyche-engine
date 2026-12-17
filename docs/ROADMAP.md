@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 35 and 39.** Item 36 landed all five steps the same day. Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: item 39.** Items 35 and 36 landed all their steps the same day. Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -22,7 +22,7 @@ since an item keeps its number and the review put defects in front of features.
    Item 39 belongs here, and no step of it is taken until Siva says go.
 3. **Features**: items 27, 25 and 26, landed and not released. Item 37 is closed, and what it asked about is not built.
 4. **Reach**: items 32, 33 and 34, landed and not released.
-5. **Structure**: item 36, landed and not released. Item 35 is being worked, and its steps say how far it is.
+5. **Structure**: items 36 and 35, landed and not released.
 
 Nothing is tagged until Siva says so.
 
@@ -4941,7 +4941,8 @@ backends is true of the fixtures here.
 
 ## Item 35 — a program owns every resource, so a count that changes rebuilds them all
 
-**Opened on 2026-12-17, and planned the same day. Siva said go on 2026-12-17.** Steps 1 to 5 have landed.
+**Opened, planned and landed on 2026-12-17, all six steps, on Siva's go.** What follows is the plan as written, with
+each step's reading beside it.
 
 A cached program holds its pipelines and also every buffer and texture its graph names, and its key includes the
 passes. A scene that grew from 1 object to 20, one a frame, made 60 buffers and 41 shader modules on the recording
@@ -5029,7 +5030,10 @@ hold a large texture with the same contents.
 6. **What starts again is written down.** A pair's contents, a buffer the card wrote and a texture nothing clears are
    kept by a program, so they start again when the key changes. After step 5 that is an edit to a shader, a pass or a
    target's size, and no longer a count. The guide to the frame graph says so. The measurement: a test that changes each
-   fact in the second table once and asserts which of them keep a pair's count.
+   fact in the second table once and asserts which of them keep a pair's count. **Landed on 2026-12-17.** 18 tests in
+   `tests/fed-frames.test.ts`, eight facts that keep it and ten that do not, on both recording doubles, where what is
+   counted is how often the pair is made. `node gates/surface.mjs` reads the count itself on WebGPU, 44 of 44: after four
+   frames, 5 and 6 through two other counts of corners and 1 at an edited shader.
 
 Steps 2 and 3 may go in either order. Step 5 needs step 4, since a buffer that grows comes with a count that does.
 Steps 2, 4 and 5 change `gpu/` on both backends, so the batch owes one `gate:browser` and a card reading before a tag.
@@ -5040,6 +5044,15 @@ Steps 2, 4 and 5 change `gpu/` on both backends, so the batch owes one `gate:bro
 - Twenty frames in which nothing but contents moves make the calls they make today.
 - No byte of a resource is in a program's key, but for the texture contents a pass goes on to change.
 - Every refusal a frame gets when its program is built, it gets when it is drawn with a program already held.
+
+**All four hold, and where each is held**: the first two in `tests/fed-frames.test.ts`, with the second counted at 260
+calls before the item and after it. The third in `pipeline/cache.ts`, where the contents of a buffer were already left
+out and a texture's go with `fedTextures`. The fourth because a moved number or length runs the plan again, which is
+where `validate` is, and the tests refuse a range, a slice and a shorter buffer on a program already drawn with.
+
+**The batch was read once over all of it.** `gate:browser` 5 of 5 on the software renderer. `gate:card` had no failure
+on an RTX 5080, `agree.mjs` 84 of 84 there, and its row is in [DEVICES.md](DEVICES.md). **What neither can say**: what
+the item saves in time. Every count of calls is off a recording double.
 
 ## Item 36 — each backend is one function, and the code the two share is written twice
 

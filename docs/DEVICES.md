@@ -45,6 +45,25 @@ field names are `probe()`'s. Both came from a software renderer: that machine's 
 card is reachable through WebGL 2 but not, headless, through a WebGPU adapter. This is exactly
 why the three-state reading and the SwiftShader assertion exist.
 
+### 2026-12-17, Linux, programs that keep their buffers are read on a card, and no count moved
+
+Taken over item 35, at the source of `ead87d6`, after any tag and before the next. One run, on the same
+machine and driver as the row below, 620.85.02.
+
+```
+PASS core-texture on both backends  hard jumps 0 against 0, worst 1, 51 of 1,440,000 channels differ
+PASS core-target on both backends  hard jumps 26856 against 26856, worst 1, 1 of 1,440,000 channels differ
+PASS both backends are on the card  nvidia / blackwell, ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5080/PCIe/SSE2, OpenGL 4.5.0)
+84 of 84 readings right over 42 frames
+```
+
+**40 PASS and 0 FAIL in `gates/card.mjs`, and 84 of 84 in `gates/agree.mjs --card`**, which draws geometry
+that grows and shrinks and textures handed other contents, each in the program it had.
+
+**What this row cannot say.** The cost of a read every frame came back as no number, because the window
+was withheld for 67 frames, so nothing is claimed for it. A list read by `arrayLength` at four lengths
+is in `gates/surface.mjs`, which has not been run on a card.
+
 ### 2026-12-17, Linux, the prepared `0.9.0` tree is read on a card, and two counts moved before it did
 
 Taken at `eb60826`, the commit that prepares `0.9.0`, before any tag. The gate was run twice there and

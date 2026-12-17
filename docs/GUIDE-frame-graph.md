@@ -519,6 +519,34 @@ alone, so both times read zero. Where the times are the point, add `requires: ['
 graph and the device is refused by name instead. `null` means the card has gone, and
 [API.md](API.md) lists what else a read may say.
 
+## What starts again when a graph changes
+
+Some of what a frame holds carries over to the next one: the two halves of a pair, a buffer a pass
+writes, and a texture that nothing clears. All of it belongs to the program a renderer builds for your
+graph. Hand over a graph that needs another program and all of it starts empty.
+
+Most of what you change every frame needs no other program, and everything carries on:
+
+- the contents of geometry, of a buffer, and of a texture the frame only samples
+- how long geometry or a buffer you fill is, so a scene may gain and lose objects
+- the numbers of a draw: `vertices`, `instances`, `range` and `perDraw`
+- every value you feed
+
+These need another program, and what was carried over starts again:
+
+- the shader text, what a pipeline binds, a format, or the `id` of the graph
+- which passes run, their order, how many draws a pass has, and the group counts of a dispatch
+- `swap`, `repeat` and `present`
+- the size of a texture, and the length of a buffer a pass writes
+- the first contents of a texture in a pair, or of one a pass draws over
+
+**A count that changes every frame goes in a place that is fed.** Draw more copies with `instances` and
+not with more draws, and change how often a run goes round by naming a uniform in `repeat`.
+
+**Going back to a graph carries on where it stopped**, for as long as the renderer still holds its
+program. It holds the 16 drawn most recently. Resizing is separate: it empties every texture sized as a
+`scale` of the frame, whatever the graph.
+
 ## Clipping a pass to a rectangle
 
 A pass may name the rectangle it is allowed to write into, which is `RenderPassSpec.scissor` on a

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFrameRenderer, createSurface, submit, type DrawSpec, type FrameGraph } from '@altpsyche/engine';
-import { buffer, indices, pipelineHandle, vertices } from '../graph/handles.js';
+import { buffer, indices, pipelineHandle, texture, vertices } from '../graph/handles.js';
 import { createWebGL2Backend } from '../gpu/webgl2.js';
 import { createWebGPUBackend } from '../gpu/webgpu.js';
 import { frameKey } from '../pipeline/cache.js';
@@ -318,4 +318,76 @@ describe('a surface handed a count the card refuses a moment later', () => {
     expect(refused).toHaveBeenCalledTimes(1);
     expect(gpu.calls('draw').at(-1)).toMatchObject({ instances: 4 });
   });
+});
+
+/**
+ * The table in ROADMAP item 35, a row at a time. A pair of textures is made once for a
+ * program, so a second making of it is a pair that has started again. What a real pair holds
+ * across a change is read by `gates/surface.mjs`.
+ */
+describe('what a pair keeps counting through, on both', () => {
+  type Parts = { [key: string]: any };
+  const paired = (language: 'wgsl' | 'glsl', change: (frame: Parts) => void = () => {}): FrameGraph => {
+    const frame = structuredClone(scene(language, { draws: [{ instances: 1, perDraw: 0 }] })) as Parts;
+    const half = { kind: 'texture', size: { width: 4, height: 4 }, format: 'rgba8unorm', use: ['attachment', 'sample'] };
+    const shown = { ...half, size: { scale: 1 } };
+    const picture = { ...half, use: ['sample'], data: new Uint8Array(64) };
+    const [corners, objects, records] = frame.resources;
+    frame.resources = [corners, objects, records, shown, { ...shown }, picture, { ...half, data: new Uint8Array(64) }, { ...half }];
+    frame.swap = [[texture(3), texture(4)], [texture(6), texture(7)]];
+    frame.passes = [
+      { pipeline: pipelineHandle(0), draws: [{ instances: 1, perDraw: 0 }], colour: [{ resource: texture(4), clear: [0, 0, 0, 1] }] },
+      { pipeline: pipelineHandle(0), draws: [{ instances: 1, perDraw: 0 }], colour: [{ resource: texture(7), clear: [0, 0, 0, 1] }] },
+    ];
+    frame.pipelines[0].targets = [{ format: 'rgba8unorm' }];
+    frame.present = texture(4);
+    change(frame);
+    return frame as unknown as FrameGraph;
+  };
+  const filled = (length: number) => new Uint8Array(length).fill(9);
+  const kept: [string, (frame: Parts) => void][] = [
+    ['contents of geometry', (f) => (f.resources[0].data = filled(24))],
+    ['contents of a buffer', (f) => (f.resources[1].data = filled(32 * RECORD))],
+    ['contents of a texture only sampled', (f) => (f.resources[5].data = filled(64))],
+    ['a count of copies', (f) => (f.passes[0].draws[0].instances = 2)],
+    ['a range', (f) => (f.passes[0].draws[0].range = { first: 0, count: 3 })],
+    ['an offset', (f) => (f.passes[0].draws[0].perDraw = 256)],
+    ['the length of geometry', (f) => Object.assign(f.resources[0], { count: 6, data: filled(48) })],
+    ['the length of a buffer', (f) => Object.assign(f.resources[1], { bytes: 64, data: filled(64) })],
+  ];
+  const begun: [string, (frame: Parts) => void][] = [
+    ['shader text', (f) => {
+      for (const pair of Object.values(f.pipelines[0].source) as Parts[]) pair.fragment += '\n// edited';
+    }],
+    ['a binding', (f) => (f.pipelines[0].bindings[0].visibility = ['vertex', 'fragment'])],
+    ['how many draws a pass has', (f) => f.passes[0].draws.push({ instances: 1, perDraw: 0 })],
+    ['the order of passes', (f) => f.passes.reverse()],
+    ['what trades places', (f) => f.swap.reverse()],
+    ['how often a run goes round', (f) => (f.repeat = [{ from: 0, to: 0, count: 2 }])],
+    ['what is presented', (f) => (f.present = texture(3))],
+    ['the size of a texture', (f) => Object.assign(f.resources[5], { size: { width: 2, height: 2 }, data: filled(16) })],
+    ['first contents of a half', (f) => (f.resources[6].data = filled(64))],
+    ['the id', (f) => (f.id = 'another')],
+  ];
+  const makings = async (language: 'wgsl' | 'glsl', change: (frame: Parts) => void) => {
+    const { renderer, textures } =
+      language === 'wgsl'
+        ? await onGPU().then(({ gpu, renderer }) => ({ renderer, textures: () => gpu.calls('createTexture').filter((call) => call.label === 'texture4').length }))
+        : await onGL().then(({ gl, renderer }) => ({ renderer, textures: () => gl.of('texImage2D').length }));
+    const start = textures();
+    submit(renderer, paired(language), {});
+    const once = textures() - start;
+    submit(renderer, paired(language, change), {});
+    return (textures() - start) / once;
+  };
+  for (const [name, change] of kept) {
+    it(`is kept through ${name}`, async () => {
+      expect([await makings('wgsl', change), await makings('glsl', change)]).toEqual([1, 1]);
+    });
+  }
+  for (const [name, change] of begun) {
+    it(`starts again at ${name}`, async () => {
+      expect([await makings('wgsl', change), await makings('glsl', change)]).toEqual([2, 2]);
+    });
+  }
 });
