@@ -786,19 +786,25 @@ export function createWebGL2Backend(
         // program is ever asked for (item 97). The capability model is the refusal
         // now; this throw is the unreachable backstop that guards a caller who built
         // without consulting it, rather than the load-bearing refusal item 92 left it
-        // as. A buffer no pipeline reads is refused too: this backend keeps only the
-        // buffers its draws read.
+        // as.
+        //
+        // **A buffer no pipeline reads is left alone** (item 31 step 4). A pass names one
+        // in `timed` for the two times it took, and that field promises the picture
+        // untimed where a device takes no times, which is every WebGL 2 one. It was
+        // refused here, so such a frame was answered null by `refusal` and then thrown on.
+        // The one unread buffer still refused is a pass's `visible`, whose count is the
+        // `occlusion` capability this backend does not have.
         if (resource.kind === 'buffer') {
           if (perDrawResources.has(index)) continue;
+          if (frame.passes.some((pass) => isRenderPass(pass) && pass.visible !== undefined && indexOf(pass.visible) === index)) {
+            throw new Error(`the frame for "${frame.id}" counts samples into resource ${index}, and this backend counts none`);
+          }
           if (resource.access === 'read-write') {
             throw new Error(
               `the frame for "${frame.id}" writes resource ${index} as a storage buffer, and this backend has no compute to fill one`
             );
           }
-          if (storageResources.has(index)) continue;
-          throw new Error(
-            `the frame for "${frame.id}" declares a buffer resource ${index} no pipeline reads, and this backend keeps only the buffers its draws read`
-          );
+          continue;
         }
         // Everything but a texture has been kept or refused by name above, so what
         // remains here is a texture the frame draws, samples or tests against — the

@@ -147,9 +147,9 @@ function namesDualSource(blend: GPUBlendState): boolean {
  *
  * These are not capabilities, because no device of that backend has them and a caller
  * has no feature to look for. What a caller can change is the graph, so each names the
- * resource or the pipeline that asks. Four of the five used to come back as a throw out
- * of the build, after `refusal` had answered null; a texture in a format the backend had
- * no row for was made as `RGBA8` and drawn wrong.
+ * resource or the pipeline that asks. Most used to come back as a throw out of the
+ * build, after `refusal` had answered null; a texture in a format the backend had no row
+ * for was made as `RGBA8` and drawn wrong.
  *
  * **To reverse one**, build it in `gpu/webgl2.ts` and drop its line. The depth test on
  * the frame itself is the likeliest: the frame is drawn into a framebuffer of the

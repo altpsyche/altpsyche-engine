@@ -162,8 +162,7 @@ never has to remember to put one in `requires`. Three are left for `requires`:
 - `depth-clamp`, because no field of a graph asks for it.
 - `storage-buffer`, because every device has it.
 - `timestamp`, because a pass that names `timed` is meant to draw untimed where the device takes no
-  times. Declare it where the times are the point. **WebGL 2 does not keep to that yet** and refuses
-  a timed pass when it is built.
+  times. The buffer is left as it was found. Declare it where the times are the point.
 
 The table is a summary. `webgpuCapabilities` and `webgl2Capabilities` are the authority, so
 read them in code when it matters.

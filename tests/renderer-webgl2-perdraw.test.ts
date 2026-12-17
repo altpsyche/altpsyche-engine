@@ -166,11 +166,9 @@ describe('a per-draw uniform slice on WebGL 2', () => {
     );
   });
 
-  it('still refuses a buffer no pipeline reads, by name', () => {
-    // A read-only buffer no binding names is one nothing draws through, refused by
-    // name — the per-draw path (item 27) and the storage-buffer raster path
-    // (item 92) each widened what a *bound* buffer may be, not opened the door to a
-    // buffer no pipeline reads.
+  it('leaves alone a buffer no pipeline reads, and refuses the one a pass counts samples into', () => {
+    // A pass names such a buffer in `timed`, which promises an untimed picture where
+    // nothing can time it (item 31 step 4). `visible` promises no such thing.
     const { backend } = backendOver();
     const frame: FrameGraph = {
       id: 'storage',
@@ -191,8 +189,13 @@ describe('a per-draw uniform slice on WebGL 2', () => {
       ],
       passes: [{ pipeline: pipelineHandle(0), draws: [{ vertices: 3 }] }],
     };
-    expect(() => backend.program(frame)).toThrow(
-      'declares a buffer resource 1 no pipeline reads, and this backend keeps only the buffers its draws read'
+    const naming = (field: 'timed' | 'visible'): FrameGraph => ({
+      ...frame,
+      passes: [{ pipeline: pipelineHandle(0), draws: [{ vertices: 3 }], [field]: buffer(1) }],
+    });
+    for (const unread of [frame, naming('timed')]) expect(() => backend.program(unread).draw()).not.toThrow();
+    expect(() => backend.program(naming('visible'))).toThrow(
+      'the frame for "storage" counts samples into resource 1, and this backend counts none'
     );
   });
 });
