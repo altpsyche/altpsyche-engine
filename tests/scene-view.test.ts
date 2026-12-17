@@ -314,37 +314,34 @@ describe('sceneView spans two pipelines in one graph, the producer deciding orde
   });
 });
 
-describe('sceneView holds its buffers in the arena across frames', () => {
-  it('reuses the same allocation while the world keeps its shape and reallocates when it changes', () => {
-    // The disposer runs on a free, which a resize does to the buffer it replaces, so
-    // counting disposals counts reallocations. First contents are `written`, a refill
-    // of a reused buffer is `uploaded` — the two categories the arena keeps apart.
+describe('sceneView counts its traffic in the arena and holds nothing there', () => {
+  it('counts first contents and refills apart, and never disposes a buffer a graph still carries', () => {
+    // A graph owns its bytes (item 28), so the disposer must never run: an arena made
+    // with `(bytes) => bytes.fill(0)` would otherwise blank a graph already handed
+    // out. First contents are `written`, the same length again is `uploaded`.
     let freed = 0;
     const arena = new Arena<Uint8Array>(() => {
       freed += 1;
     });
     const view = sceneView(arena, OPTIONS);
 
-    // First frame: both buffers allocated, both filled as first contents, nothing
-    // freed. Objects is two eighty-byte records, views is one sixty-four-byte matrix.
+    // First frame: both buffers are first contents. Objects is two eighty-byte records, views is one sixty-four-byte matrix.
     view.graph(TWO_PANELS, [CAMERA]);
     expect(freed).toBe(0);
     expect(arena.traffic()).toEqual({ written: 2 * OBJECT_BYTES + MODEL_BYTES, uploaded: 0 });
 
-    // A second frame of the same shape allocates nothing new — the resident buffers
-    // are reused and refilled, which is `uploaded` and not `written`, and frees none.
+    // A second frame of the same shape refills both, which is `uploaded`.
     arena.resetTraffic();
     view.graph(TWO_PANELS, [CAMERA]);
     expect(freed).toBe(0);
     expect(arena.traffic()).toEqual({ written: 0, uploaded: 2 * OBJECT_BYTES + MODEL_BYTES });
 
-    // A third frame with one fewer object resizes the objects buffer — one free and
-    // one fresh first-contents write — while the one-view buffer keeps its shape and
-    // is refilled.
+    // A third frame with one fewer object is a shorter objects buffer, so a new
+    // resource's first contents, while the one-view buffer is refilled.
     arena.resetTraffic();
     const onePanel: Scene = { entities: [TWO_PANELS.entities[0]!] };
     view.graph(onePanel, [CAMERA]);
-    expect(freed).toBe(1);
+    expect(freed).toBe(0);
     expect(arena.traffic()).toEqual({ written: OBJECT_BYTES, uploaded: MODEL_BYTES });
   });
 });

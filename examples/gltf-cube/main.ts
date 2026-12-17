@@ -22,8 +22,8 @@
  * **The mesh is drawn through the scene tier's producer** (`sceneView`, item 32): the
  * loaded cube is one object in a one-entity world, its per-object record and the
  * camera's view-projection baked into storage buffers, emitted as one instanced pass.
- * A rotation rebuilt each frame turns the cube — a new graph over the arena's reused
- * buffers, the honest cost of a producer whose output is data (item 32).
+ * A rotation rebuilt each frame turns the cube — a new graph carrying
+ * bytes of its own, the honest cost of a producer whose output is data (item 32).
  *
  * **"Both backends" is two authorings of one idea**, as in the scene examples: the
  * scene tier's storage buffers are WebGPU's today (WebGL 2 gains them in Phase 5), so
@@ -279,8 +279,8 @@ function camera(): Camera {
 
 /** The one-entity world, the cube spun by the clock so it turns once it appears. The
  * rotation is baked into the object buffer each frame, so a spinning cube is a new
- * graph over the arena's reused buffer (item 32) — and each rebuild re-uploads the
- * object bytes through item 11's queued path. */
+ * graph carrying its own bytes (item 32), which are written into the buffer the one
+ * compiled program already holds. */
 function spinning(theta: number): Scene {
   return {
     entities: [

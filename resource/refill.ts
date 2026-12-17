@@ -70,7 +70,8 @@ export function refillBuffers<Buffer>(
     // holds its key strings in a `WeakMap` against the frame object "because a
     // frame is a fresh object per edit and its fields never change after it is
     // made". A caller that mutates a `data` array in place has already broken
-    // that, and would see a stale key before it saw a stale buffer.
+    // that, and draws the first contents for ever: `sceneView` did exactly this until
+    // item 28. Changed bytes are a new array, and `docs/API.md` says so to a caller.
     //
     // **What this buys is that a page which does not move pays nothing.** A
     // static frame re-submitted every tick refills zero buffers, so the cost this

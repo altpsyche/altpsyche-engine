@@ -25,8 +25,8 @@
  * **The camera orbits by rebuilding the graph.** `sceneView` bakes each view's
  * matrix into a storage buffer rather than feeding it as a uniform, on purpose
  * (item 32), so a moving camera is a new graph each frame rather than a new
- * uniform — `surface.setGraph(build(theta))` on every animation frame, off one
- * arena whose resident buffers are reused while the world keeps its shape. That is
+ * uniform — `surface.setGraph(build(theta))` on every animation frame, each graph
+ * carrying bytes of its own into the one compiled program. That is
  * the honest cost of a producer whose output is data, and driving it here is what
  * the exit criterion is for: if it were painful the API would be wrong, and this
  * is the cheap moment to find out.
@@ -323,10 +323,8 @@ function orbit(theta: number): Camera {
   };
 }
 
-// One arena for every frame the WGSL scene builds: its resident buffers are
-// allocated once and refilled while the world keeps its shape, so an orbiting
-// camera is a new graph over reused buffers rather than a fresh pair each frame.
-// The scene holds only byte buffers, so there is nothing to dispose.
+// `sceneView` counts the bytes of every graph in this arena's `traffic()` and keeps
+// nothing in it, so there is nothing to dispose.
 const arena = new Arena<Uint8Array>(() => {});
 const scene = world();
 const producer = sceneView(arena, options);

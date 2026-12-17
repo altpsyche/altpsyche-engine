@@ -4518,6 +4518,9 @@ behind `createFrameRenderer`.
    every caller: changed bytes are a new array. The measurement: a test through `createFrameRenderer` on each double,
    where four draws with a moving camera write the views buffer four times, red before the change. `npm run example
    orbit-shadow` is looked at before and after, and the commit says what was seen.
+   **Landed on 2026-12-17.** The views buffer was written once over four draws on each double and is written four
+   times. The parameter stays for now, holding nothing and counting traffic, since removing it changes a signature;
+   **it is removed in the next release that may change one**.
 2. **Every input a pipeline is made from is in its key.** The measurement: a test each for `constants` and `topology`,
    red before the change, and one that holds the key to the fields the code that makes a pipeline reads.
 

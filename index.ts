@@ -311,11 +311,11 @@ export type {
   SceneViewOptions,
 } from './scene/scene-view.js';
 
-// The resident lifetime a producer is handed: the arena that allocates, resizes
-// and frees the byte buffers `sceneView` fills from the scene, addressing each by
-// a branded `Handle` a stale reference cannot forge. It is public because
-// `sceneView` takes one and a consumer authoring a scene must be able to build it
-// through the door rather than reaching a folder for it (item 35).
+// The resident lifetime: the arena that allocates, resizes and frees what a caller
+// keeps between frames, addressing each by a branded `Handle` a stale reference
+// cannot forge. It is public because `sceneView` takes one and a consumer authoring
+// a scene must be able to build it through the door rather than reaching a folder
+// for it (item 35).
 export { Arena } from './resource/arena.js';
 export type { Handle, Range } from './resource/arena.js';
 

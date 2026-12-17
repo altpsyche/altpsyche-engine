@@ -456,6 +456,14 @@ out. It packs each drawn object's record into a read-only storage buffer and the
 matrices into another, so the shader indexes by instance and the page does not re-upload a
 uniform per object.
 
+**Changed bytes are a new array.** A renderer uploads a resource's `data` again only when the
+graph you draw carries a different array from the one it last wrote. It compares the arrays by
+identity and never reads their contents, so writing into an array you have already submitted
+changes nothing on the card and reports nothing. This holds for every `vertices`, `indices` and
+`buffer` resource in any graph you build. `sceneView` keeps to it: each call to `graph` hands back
+new arrays, so a moved camera or object is drawn. The other half is that an array you hand back
+unchanged costs no upload, so keep one for geometry that does not move.
+
 ```ts
 import {
   Arena, buffer, mat4, sceneView, vec3, vertices,
@@ -494,8 +502,8 @@ const materials: Record<string, Material<Panel>> = {
   red: { pipeline: 'lit', values: { tint: [1, 0.2, 0.2] } },
 };
 
-// The arena owns the resident buffers. `disposeOf` is how one is handed back; plain
-// bytes need no freeing, so this one does nothing.
+// `sceneView` adds the bytes of each graph to this arena's `traffic()` and stores nothing in
+// it, so there is nothing for `disposeOf` to free.
 const arena = new Arena<Uint8Array>(() => {});
 
 const view = sceneView(arena, {
@@ -540,7 +548,7 @@ const camera: Camera = {
   far: 100,
 };
 
-// One frame's graph. Build it again next frame; the arena reuses its buffers.
+// One frame's graph. Build it again next frame; each one carries its own bytes.
 const graph = view.graph(scene, [camera]);
 ```
 
@@ -662,8 +670,7 @@ sent(bytes: number): void
 import { Arena } from '@altpsyche/engine';
 
 // The arena calls no graphics API itself: what a resource is, how it is thrown away and
-// how its bytes come back are handed in here. This one holds plain byte arrays, which is
-// what the scene tier's arena holds.
+// how its bytes come back are handed in here. This one holds plain byte arrays.
 const arena = new Arena<Uint8Array>((bytes) => bytes.fill(0));
 
 const handle = arena.allocate(() => new Uint8Array(1024));

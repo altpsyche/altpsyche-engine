@@ -31,11 +31,9 @@
  * and in [tests/scene-view.test.ts](../tests/scene-view.test.ts).
  */
 
-import type { Arena, Handle } from '../resource/arena.js';
-import { isResident } from '../graph/refs.js';
-import type { BufferRef } from '../graph/refs.js';
+import type { Arena } from '../resource/arena.js';
 import { pipelineHandle, texture } from '../graph/handles.js';
-import type { BufferHandle, TextureHandle } from '../graph/handles.js';
+import type { TextureHandle } from '../graph/handles.js';
 import type { Capability } from '../graph/capability.js';
 import { batchScene } from './material.js';
 import type { Material, MaterialDraw } from './material.js';
@@ -146,9 +144,8 @@ export interface SceneViewOptions<V> {
 }
 
 /** What `sceneView` returns: a `graph` that turns a world and its cameras into a
- * frame. It is stateful only in the arena sense — it holds the resident buffers it
- * allocated so a world of the same shape reuses them rather than leaking a fresh
- * pair every frame — and it touches no device to do so. */
+ * frame. Every graph carries bytes of its own, so one built earlier still holds the
+ * frame it was built for after a later one is made. */
 export interface SceneView {
   graph(world: Scene, views: readonly Camera[]): FrameGraph;
 }
@@ -161,8 +158,9 @@ function mat4Bytes(m: readonly number[]): Uint8Array {
 }
 
 /** One buffer's records end to end, in order, which is what an `array<T>` in a
- * storage buffer is: the nth object's record starts at n times the record size. */
-function concatBytes(records: readonly Uint8Array[]): Uint8Array {
+ * storage buffer is: the nth object's record starts at n times the record size.
+ * Always a new array, which `sceneView` relies on. */
+function concatBytes(records: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   const total = records.reduce((sum, one) => sum + one.byteLength, 0);
   const out = new Uint8Array(total);
   let at = 0;
@@ -174,19 +172,28 @@ function concatBytes(records: readonly Uint8Array[]): Uint8Array {
 }
 
 /**
- * A producer that turns a world and its cameras into a frame, holding the resident
- * buffers it fills from the scene between frames.
+ * A producer that turns a world and its cameras into a frame.
  *
- * The arena is the resident lifetime of §5: the per-object and per-view buffers
- * live across frames, allocated once and reused while the world keeps its shape,
- * reallocated only when the object or view count changes. It holds byte buffers
- * rather than device resources because a producer reaches no device — a backend
- * uploads these bytes to the card off the emitted frame's `data`, and the arena
- * here is the CPU-side resident store, its `written`/`uploaded` traffic the
- * resident-lifetime reading `cost()` deliberately does not carry (item 22).
+ * **Every graph carries new arrays** (item 28). A program is refilled from a later
+ * frame by `refillBuffers` ([resource/refill.ts](../resource/refill.ts)), which skips
+ * an array it has already written, by identity and not by contents. This function
+ * used to fill one array it kept and emit that one every time, so the card was told
+ * once and a moving scene drew its first frame for ever. The rule every caller is
+ * held to is that changed bytes are a new array, and it holds here too. The cost is
+ * one allocation per scene buffer per graph, which `concatBytes` was already making
+ * before the copy into the kept array.
+ *
+ * **`arena` holds nothing any more and is kept for its ledger alone**: the bytes of
+ * each graph are added to its `traffic()`, and nothing is allocated in it or freed
+ * from it. It stays a parameter because removing it breaks every call to this
+ * function and this is a repair, so it goes in a release that may change a signature.
+ *
+ * **To reverse**: keep one array per buffer and have `refillBuffers` compare contents
+ * rather than identity. **What would change the answer**: a measurement showing the
+ * allocation costs more than comparing every buffer's bytes on every draw.
  */
 export function sceneView<V>(arena: Arena<Uint8Array>, options: SceneViewOptions<V>): SceneView {
-  // Every scene buffer must carry a distinct name — one resident slot per name — so
+  // Every scene buffer must carry a distinct name — one length is kept per name — so
   // two pipeline groups naming one buffer, or a group naming the views buffer, would
   // have the second fill clobber the first's records within a frame: a silent wrong
   // picture, refused here by name where the options are fixed rather than left to
@@ -204,45 +211,17 @@ export function sceneView<V>(arena: Arena<Uint8Array>, options: SceneViewOptions
     throw new Error(`sceneView "${options.id}" names the buffer "${clash}" twice; each scene buffer needs its own name`);
   }
 
-  // The resident buffers, keyed by the authoring name each carries in the options —
-  // one per pipeline group's objects, plus the shared views buffer — held as graph
-  // refs so the producer names them the way the authoring layer does: a resident ref
-  // carrying the arena handle the buffer was allocated under. The authoring
-  // `BufferHandle` and the arena's runtime `Handle` are the same integer under two
-  // brands and meet at the one cast below, which is item 17's documented seam; they
-  // unify as resource names become handles in a later stage.
-  const slots = new Map<string, { ref: BufferRef; bytes: number }>();
+  // How long each named buffer was last time, which is all that is kept between
+  // graphs. A first fill or a changed length is `written` (first contents of a
+  // resource); the same length again is `uploaded` (new numbers into one already
+  // made) — the two categories decision 9 keeps apart.
+  const lengths = new Map<string, number>();
 
-  // The one seam item 17 documents: the authoring `BufferHandle` and the arena's
-  // runtime `Handle` are the same integer under two brands, so a resident ref is
-  // read back to the arena handle it carries — through `isResident`, the way
-  // `FrameResources` narrows one — at this single cast rather than anywhere else.
-  const handleOf = (ref: BufferRef): Handle => {
-    if (!isResident(ref)) throw new Error(`sceneView "${options.id}" holds a non-resident buffer ref`);
-    return ref.resident as unknown as Handle;
-  };
-
-  // Allocate the named buffer where its size changed and reuse it where it did not,
-  // then fill it with this frame's bytes. A first fill or a resize is `written`
-  // (first contents of a resource); refilling a reused buffer is `uploaded` (new
-  // numbers into one already made) — the two categories decision 9 keeps apart,
-  // recorded where the write is made.
-  const resident = (name: string, bytes: Uint8Array): BufferResource => {
-    const held = slots.get(name);
-    if (held === undefined || held.bytes !== bytes.byteLength) {
-      const make = (): Uint8Array => new Uint8Array(bytes.byteLength);
-      const handle = held === undefined ? arena.allocate(make) : arena.resize(handleOf(held.ref), make);
-      slots.set(name, { ref: { resident: handle as unknown as BufferHandle }, bytes: bytes.byteLength });
-      arena.wrote(bytes.byteLength);
-    } else {
-      arena.sent(bytes.byteLength);
-    }
-    // Resolve through the ref the way `FrameResources` does — a resident ref reaches
-    // the arena — so the emitted resource points at the arena's own live buffer
-    // rather than a copy of it.
-    const store = arena.resolve(handleOf(slots.get(name)!.ref));
-    store.set(bytes);
-    return { kind: 'buffer', bytes: bytes.byteLength, access: 'read', data: store as Uint8Array<ArrayBuffer> };
+  const filled = (name: string, data: Uint8Array<ArrayBuffer>): BufferResource => {
+    if (lengths.get(name) === data.byteLength) arena.sent(data.byteLength);
+    else arena.wrote(data.byteLength);
+    lengths.set(name, data.byteLength);
+    return { kind: 'buffer', bytes: data.byteLength, access: 'read', data };
   };
 
   return {
@@ -256,7 +235,7 @@ export function sceneView<V>(arena: Arena<Uint8Array>, options: SceneViewOptions
       // second pipeline is a further batch rather than a throw.
       const batches = new Map(batchScene(world, options.materials).map((batch) => [batch.pipeline, batch.draws]));
 
-      // Plan the passes before touching the arena: one instanced draw per pipeline
+      // Plan the passes before filling a buffer: one instanced draw per pipeline
       // the producer lists, in that order — the scheduling choice `batchScene` has
       // no knowledge to make. A pipeline no object draws through this frame is
       // skipped. A material naming a pipeline the producer did not list is a drawn
@@ -271,14 +250,14 @@ export function sceneView<V>(arena: Arena<Uint8Array>, options: SceneViewOptions
       // The shared views buffer, one view-projection per camera, filled once for
       // every pass to read.
       const viewBytes = concatBytes(views.map((camera) => mat4Bytes(viewProjection(camera) as unknown as number[])));
-      const viewsBuffer = resident(options.views.buffer, viewBytes);
+      const viewsBuffer = filled(options.views.buffer, viewBytes);
 
       // Each group's own per-object storage buffer, filled with its records in draw
       // order, and its render pass drawing the pipeline's geometry once per object —
       // each copy reading its own record out of this group's buffer by which copy it
       // is.
       const objectResources = groups.map((group) =>
-        resident(group.objects.buffer, concatBytes(batches.get(group.name)!.map(group.objects.pack)))
+        filled(group.objects.buffer, concatBytes(batches.get(group.name)!.map(group.objects.pack)))
       );
       // The shared depth target, one frame-sized transient the passes test against.
       // The first pass clears it and every later one loads it, so the whole scene
