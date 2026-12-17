@@ -158,13 +158,9 @@ function namesDualSource(blend: GPUBlendState): boolean {
 function withheldByWebGL2(
   resources: readonly ResourceSpec[],
   pipelines: readonly PipelineSpec[],
-  passes: readonly PassSpec[],
-  swap: FrameGraph['swap'] = []
+  passes: readonly PassSpec[]
 ): string[] {
   const asks: string[] = [];
-  // The backend keeps one texture to a name and turns nothing between frames, so a pair
-  // drew its first half every time and read a half nothing had written.
-  for (const [first, second] of swap) asks.push(`two textures that swap (resources ${indexOf(first)} and ${indexOf(second)})`);
   for (const [index, resource] of resources.entries()) {
     if (resource.kind === 'vertices') {
       for (const { format } of resource.attributes) {
@@ -238,7 +234,7 @@ function lacks(backend: BackendName, count: number): string {
  * no such device has, such as a format it has no place for. That is named the same way.
  */
 export function refusal(
-  graph: Pick<FrameGraph, 'id' | 'requires' | 'swap'> & {
+  graph: Pick<FrameGraph, 'id' | 'requires'> & {
     resources?: readonly ResourceSpec[];
     pipelines?: readonly PipelineSpec[];
     passes?: readonly PassSpec[];
@@ -252,7 +248,7 @@ export function refusal(
   const missing: string[] = required.filter((capability) => !device.capabilities.has(capability));
   // A texture this backend reads as storage is already named by the capability, so what
   // it withholds is asked only of a graph that has everything else.
-  if (missing.length === 0 && device.backend === 'webgl2') missing.push(...withheldByWebGL2(resources, pipelines, passes, graph.swap));
+  if (missing.length === 0 && device.backend === 'webgl2') missing.push(...withheldByWebGL2(resources, pipelines, passes));
   if (missing.length === 0) return null;
   return `the graph "${graph.id}" needs ${andList(missing)}; ${lacks(device.backend, missing.length)}`;
 }

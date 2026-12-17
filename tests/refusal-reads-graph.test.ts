@@ -270,10 +270,6 @@ describe('refusal names what WebGL 2 has no place for', () => {
       },
     ],
     [
-      'two textures that swap (resources 0 and 1)',
-      { resources: [held('rgba8unorm'), held('rgba8unorm')], swap: [[0 as TextureHandle, 1 as TextureHandle]] },
-    ],
-    [
       'a vertex attribute in unorm8x4-bgra (resource 0)',
       {
         resources: [

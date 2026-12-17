@@ -292,7 +292,7 @@ export function webgl2Capabilities(extensions: Iterable<string>): ReadonlySet<Ca
  * reading over two records, which is the whole of §17 decision 2.
  */
 export function resolve(
-  frame: Pick<FrameGraph, 'id' | 'authored' | 'requires' | 'translated' | 'swap'> & {
+  frame: Pick<FrameGraph, 'id' | 'authored' | 'requires' | 'translated'> & {
     resources?: readonly ResourceSpec[];
     pipelines?: readonly PipelineSpec[];
     passes?: readonly PassSpec[];

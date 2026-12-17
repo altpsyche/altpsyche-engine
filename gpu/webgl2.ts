@@ -38,6 +38,7 @@ import {
 import type { RendererOptions } from './renderer.js';
 import type { BufferHandle, ResourceHandle, TextureHandle, VertexHandle } from '../graph/handles.js';
 import { indexOf } from '../graph/handles.js';
+import { turnsOf } from '../graph/turns.js';
 
 /** The blend one pass draws under, in the card's own fields (item 11). One state
  * for the whole pass rather than one per target: WebGL 2 has a single blend state
@@ -797,10 +798,6 @@ export function createWebGL2Backend(
       // what it binds.
       const translated = frame.framebufferOrigin === 'top-left';
 
-      // `refusal` names a swap before a build, so this is reached by a caller that took
-      // the backend directly. It drew the pair's first half every frame and said nothing.
-      if (frame.swap?.length) throw new Error(`the frame for "${frame.id}" swaps two textures between frames, which this backend does not`);
-
       // The per-draw uniform buffers this frame's pipelines slice, one record a
       // draw reached by the byte offset it names (item 27). A per-draw slice is a
       // uniform bound with a dynamic offset, which GLSL ES 3.00 has where it has no
@@ -1021,6 +1018,16 @@ export function createWebGL2Backend(
         height: number;
       }
       const textures = new Map<number, TextureRecord>();
+      // Which half of a swapped pair the next frame reads and which it writes (item 25
+      // step 2). A multisample attachment is not turned: nothing reads one between
+      // frames, so which of two a pass draws in is not a thing a picture can show.
+      const turns = turnsOf(frame);
+      let turn = 0;
+      /** The texture a handle means on a turn. */
+      const textureAt = (handle: ResourceHandle, on: number) => textures.get(turns.at(indexOf(handle), on)) as TextureRecord;
+      /** Whether either half of a pair is put to a use, since each is in turn. */
+      const usedAs = (index: number, use: TextureResource['use'][number]) =>
+        [index, turns.partner(index) ?? index].some((half) => (frame.resources[half] as TextureResource).use.includes(use));
       const WRAPS: Record<SamplerResource['wrap'], number> = {
         clamp: gl.CLAMP_TO_EDGE,
         repeat: gl.REPEAT,
@@ -1105,7 +1112,7 @@ export function createWebGL2Backend(
           spec,
           kept: colourOf(frame, index, spec.format),
           handle: own(textureArena, () => gl.createTexture() as WebGLTexture),
-          fboHandle: spec.use.includes('attachment')
+          fboHandle: usedAs(index, 'attachment')
             ? own(framebufferArena, () => gl.createFramebuffer() as WebGLFramebuffer)
             : null,
           follows: followsFrame(spec.size),
@@ -1406,10 +1413,11 @@ export function createWebGL2Backend(
         // samples are averaged into at the end of the pass (item 80), absent for a
         // single-sample attachment.
         targets: { resource: TextureHandle; clear?: [number, number, number, number]; resolve?: TextureHandle }[];
-        // The framebuffer a multiple-target pass draws through, carrying every
-        // colour at a successive attachment point; null for a canvas or
-        // single-attachment pass, which keeps the framebuffer item 46 gave it.
-        mrtFbo: Handle | null;
+        // The framebuffers of this pass's own, one a turn where what it draws into
+        // swaps (item 25) and one where it does not. A pass writing several colours has
+        // them, and so has one that draws into half of a pair and tests depth. Null for
+        // any other, which draws through its one target's own framebuffer or the frame.
+        ownFbos: Handle[] | null;
         sampled: Sampled[];
         // The vertex buffer of the shader's own geometry this pass draws, resolved
         // off the pipeline's `geometry` (item 77); null for a pass covering the
@@ -1420,7 +1428,7 @@ export function createWebGL2Backend(
         // own compare enum and the write flag — absent for a stencil-only mask.
         // `stencil` is the mode a mask is marked or read under. `clearDepth`/
         // `clearStencil` are what the attachment is emptied to first, absent where
-        // the pass keeps what an earlier pass left. `fbo` is the framebuffer the
+        // the pass keeps what an earlier pass left. `fbos` are the framebuffers the
         // renderbuffer is attached to, re-attached beside the colour targets on a
         // resize.
         depth: {
@@ -1430,7 +1438,7 @@ export function createWebGL2Backend(
           clearDepth?: number;
           clearStencil?: number;
           record: DepthRecord;
-          fbo: Handle;
+          fbos: Handle[];
         } | null;
         // The per-draw uniform buffer this pass slices, one record a draw bound by
         // `bindBufferRange` at the offset the draw names (item 27); null for a pass
@@ -1523,10 +1531,10 @@ export function createWebGL2Backend(
       // colours, each texture attached at a successive colour point so the fragment
       // stage's output i lands in attachment i. Its textures are respecified at the
       // new size on a resize, so this is called again beside them there.
-      const attachTargets = (fbo: Handle, targets: { resource: TextureHandle }[]) => {
+      const attachTargets = (fbo: Handle, targets: { resource: TextureHandle }[], on: number) => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, framebufferArena.resolve(fbo));
         targets.forEach((target, at) => {
-          const record = textures.get(indexOf(target.resource)) as TextureRecord;
+          const record = textureAt(target.resource, on);
           gl.framebufferTexture2D(
             gl.FRAMEBUFFER,
             gl.COLOR_ATTACHMENT0 + at,
@@ -1637,10 +1645,20 @@ export function createWebGL2Backend(
         if (targets.length > 1 && targets.some((target) => multisampleColours.has(indexOf(target.resource)))) {
           throw new Error(`the frame for "${frame.id}" keeps several samples in one of a pass's several targets, which this backend does not average`);
         }
-        let mrtFbo: Handle | null = null;
-        if (targets.length > 1) {
-          mrtFbo = own(framebufferArena, () => gl.createFramebuffer() as WebGLFramebuffer);
-          attachTargets(mrtFbo, targets);
+        //
+        // A pass that draws into half of a pair and tests depth gets its own as well. The
+        // half's framebuffer is whichever pass's turn it is to draw there, and two passes
+        // may test against two depths. One framebuffer a turn where a target turns, since
+        // what is attached to one is fixed when it is made.
+        const turning = targets.some((target) => turns.partner(indexOf(target.resource)) !== undefined);
+        const multisampled = targets.length === 1 ? multisampleColours.get(indexOf(targets[0].resource)) : undefined;
+        let ownFbos: Handle[] | null = null;
+        if (targets.length > 1 || (turning && pass.depth && !multisampled)) {
+          ownFbos = (turning ? [0, 1] : [0]).map((on) => {
+            const fbo = own(framebufferArena, () => gl.createFramebuffer() as WebGLFramebuffer);
+            attachTargets(fbo, targets, on);
+            return fbo;
+          });
         }
         // The depth or stencil this pass tests against (item 48). The pass names the
         // attachment and what to clear it to; the pipeline says how to test — the
@@ -1688,12 +1706,8 @@ export function createWebGL2Backend(
           // Only one target can keep several samples: a pass whose *several* targets
           // include a multisample one is refused by name above, so there is no
           // multiple-target framebuffer carrying a multisample attachment to consider.
-          const multisampled = multisampleColours.get(indexOf(targets[0].resource));
-          const fbo =
-            targets.length === 1
-              ? ((multisampled ?? (textures.get(indexOf(targets[0].resource)) as TextureRecord)).fboHandle as Handle)
-              : (mrtFbo as Handle);
-          attachDepth(fbo, record);
+          const fbos = ownFbos ?? [(multisampled ?? textureAt(targets[0].resource, 0)).fboHandle as Handle];
+          for (const fbo of fbos) attachDepth(fbo, record);
           const tested = spec.kind === 'render' ? spec.depth : undefined;
           depthPlan = {
             ...(tested?.compare !== undefined ? { compare: COMPARE[tested.compare] } : {}),
@@ -1702,7 +1716,7 @@ export function createWebGL2Backend(
             ...(record.depth && pass.depth.clear !== undefined ? { clearDepth: pass.depth.clear } : {}),
             ...(record.stencil && pass.depth.stencilClear !== undefined ? { clearStencil: pass.depth.stencilClear } : {}),
             record,
-            fbo,
+            fbos,
           };
         }
         // The per-draw slice this pass binds a range of before each draw (item 27):
@@ -1750,7 +1764,7 @@ export function createWebGL2Backend(
           vertices: pass.draws.map((draw) => (draw as { vertices?: number }).vertices ?? 0),
           instances: pass.draws.map((draw) => (draw as { instances?: number }).instances),
           targets,
-          mrtFbo,
+          ownFbos,
           sampled,
           // The vertex buffer of the shader's own geometry, built once and shared by
           // two passes drawing one primitive; null for a fullscreen corners pass.
@@ -1837,12 +1851,12 @@ export function createWebGL2Backend(
             // framebuffer inside `buildTexture`; a multiple-target pass's framebuffer
             // holds the same textures at several points, so it is re-attached here
             // beside them (item 47).
-            for (const plan of plans) if (plan.mrtFbo !== null) attachTargets(plan.mrtFbo, plan.targets);
+            for (const plan of plans) plan.ownFbos?.forEach((fbo, on) => attachTargets(fbo, plan.targets, on));
             // A depth or stencil follows the frame the same way, so it is respecified
             // at the new size and re-attached to the framebuffer it tests against
             // beside the colour targets (item 48).
             for (const record of depthTargets.values()) if (record.follows) buildDepth(record);
-            for (const plan of plans) if (plan.depth) attachDepth(plan.depth.fbo, plan.depth.record);
+            for (const { depth } of plans) depth?.fbos.forEach((fbo) => attachDepth(fbo, depth.record));
             // A multisample attachment follows the frame the same way, so its
             // renderbuffer is respecified at the new size and re-attached to its
             // framebuffer beside the colour targets (item 80); `buildMultisample`
@@ -1887,13 +1901,13 @@ export function createWebGL2Backend(
             const primaryHandle = plan.targets[0]?.resource;
             const primaryMultisample = primaryHandle === undefined ? undefined : multisampleColours.get(indexOf(primaryHandle));
             const primary =
-              primaryHandle === undefined ? null : primaryMultisample ?? (textures.get(indexOf(primaryHandle)) as TextureRecord);
+              primaryHandle === undefined ? null : primaryMultisample ?? textureAt(primaryHandle, turn);
             const framebuffer =
               plan.targets.length === 0
                 ? onto.framebuffer
-                : plan.targets.length === 1
-                  ? framebufferArena.resolve((primary as { fboHandle: Handle }).fboHandle)
-                  : framebufferArena.resolve(plan.mrtFbo as Handle);
+                : framebufferArena.resolve(
+                    plan.ownFbos ? (plan.ownFbos[turn] ?? plan.ownFbos[0])! : (primary as { fboHandle: Handle }).fboHandle
+                  );
             gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
             const passWidth = primary ? primary.width : width;
             const passHeight = primary ? primary.height : height;
@@ -1997,7 +2011,7 @@ export function createWebGL2Backend(
             }
             gl.useProgram(plan.program);
             for (const read of plan.sampled) {
-              const source = textures.get(indexOf(read.texture)) as TextureRecord;
+              const source = textureAt(read.texture, turn);
               gl.activeTexture(gl.TEXTURE0 + read.unit);
               gl.bindTexture(gl.TEXTURE_2D, textureArena.resolve(source.handle));
               gl.bindSampler(read.unit, read.sampler);
@@ -2036,7 +2050,7 @@ export function createWebGL2Backend(
             // then shows.
             const resolveOut = plan.targets[0]?.resolve;
             if (primaryMultisample && resolveOut !== undefined) {
-              const into = textures.get(indexOf(resolveOut)) as TextureRecord;
+              const into = textureAt(resolveOut, turn);
               gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebufferArena.resolve(primaryMultisample.fboHandle));
               gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebufferArena.resolve(into.fboHandle as Handle));
               gl.blitFramebuffer(0, 0, primaryMultisample.width, primaryMultisample.height, 0, 0, into.width, into.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
@@ -2079,7 +2093,7 @@ export function createWebGL2Backend(
           // rather than two. Blitting the present texture at the canvas directly
           // would save the copy and put the condition back.
           if (shown !== undefined) {
-            const record = textures.get(indexOf(shown)) as TextureRecord;
+            const record = textureAt(shown, turn);
             if (record.kept.internal === gl.SRGB8_ALPHA8) {
               showEncoded(textureArena.resolve(record.handle), record.width, record.height, onto);
             } else if (record.fboHandle !== null) {
@@ -2092,6 +2106,7 @@ export function createWebGL2Backend(
           // now holds it and this is the one place it reaches the screen. A caller
           // that only reads pixels reads the surface, so its canvas is left alone.
           if (!pixelsOnly) present(onto);
+          if (turns.count === 2) turn = 1 - turn;
         },
 
         async readBuffer(buffer: BufferHandle, { offset, length }: { offset: number; length: number }) {

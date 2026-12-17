@@ -39,11 +39,12 @@ export interface Agreement {
   /** A frame drawn once on the same backend first, so what it leaves on shows. */
   before?: FrameGraph;
   frame: FrameGraph;
-  /** What each draw in turn is fed. The picture read is the last one's. */
+  /** What each draw in turn is fed. */
   feeds: Record<string, UniformValue>[];
-  /** The middle pixel, as bytes. */
-  expect: [number, number, number];
+  /** The middle pixel, as bytes, after the last draw, or after each of them in turn. */
+  expect: Pixel | Pixel[];
 }
+type Pixel = [number, number, number];
 
 const pipeline = (file: string, vertex: string, fragment: string, over: Partial<RenderPipelineSpec> = {}): RenderPipelineSpec => {
   const wgsl = wgslOf(file);
@@ -60,7 +61,7 @@ const pipeline = (file: string, vertex: string, fragment: string, over: Partial<
   };
 };
 
-const frame = (id: string, parts: Pick<WgslFrameGraph, 'resources' | 'pipelines' | 'passes'> & { present?: FrameGraph['present'] }): FrameGraph => ({
+const frame = (id: string, parts: Pick<WgslFrameGraph, 'resources' | 'pipelines' | 'passes' | 'present' | 'swap'>): FrameGraph => ({
   id,
   authored: 'wgsl',
   translated: true,
@@ -132,7 +133,7 @@ const averaged = (format: GPUTextureFormat): Agreement => {
 
 /** One pass reading a picture that arrived with contents, a pixel of it to a pixel. The
  * shader is the one `through` reads with, so a value outside 0 to 1 shows. */
-const arriving = (format: GPUTextureFormat, side: number, data: Uint8Array<ArrayBuffer>, expect: Agreement['expect']): Agreement => ({
+const arriving = (format: GPUTextureFormat, side: number, data: Uint8Array<ArrayBuffer>, expect: Pixel): Agreement => ({
   name: `${format} contents arrive as they were written`,
   frame: frame(`agree-contents-${format}`, {
     resources: [{ kind: 'texture', size: { width: side, height: side }, format, use: ['sample'], data }],
@@ -238,6 +239,86 @@ const mixing = (): FrameGraph => {
     present: texture(0),
   });
 };
+
+const NEAR = { format: 'depth24plus', compare: 'less', write: true } as const;
+const DEPTH: TextureResource = { kind: 'texture', size: { scale: 1 }, format: 'depth24plus', use: ['attachment'] };
+const loads = (binding: number, index: number): BindingSpec => ({ ...binds(binding, texture(index)), reads: 'sample' });
+const FOUR = [10, 20, 30, 40];
+
+/**
+ * Pairs that trade places every frame, read after each of four (item 25 step 2).
+ *
+ * A backend that keeps two framebuffers for what a pass draws into has to keep the depth
+ * in both, so where there is one a second draw at the same distance follows, which only
+ * a depth that is attached turns away.
+ */
+const traded = (): Agreement[] => [
+  {
+    name: 'a pair that is the picture counts its frames',
+    frame: frame('agree-pair', {
+      resources: [target('rgba8unorm'), target('rgba8unorm')],
+      pipelines: [pipeline('trade', 'cover', 'one', { targets: [{ format: 'rgba8unorm' }], bindings: [loads(0, 0)] })],
+      passes: [{ pipeline: at(0), draws: COVER, colour: [{ resource: texture(1), clear: [0, 0, 0, 1] }] }],
+      swap: [[texture(0), texture(1)]],
+      present: texture(1),
+    }),
+    feeds: FOUR.map(() => ({})),
+    expect: FOUR.map((red): Pixel => [red, 0, 0]),
+  },
+  {
+    name: 'a pair drawn against a depth keeps the depth on every turn',
+    frame: frame('agree-pair-depth', {
+      resources: [target('rgba8unorm'), target('rgba8unorm'), DEPTH],
+      pipelines: [
+        pipeline('trade', 'cover', 'one', { targets: [{ format: 'rgba8unorm' }], bindings: [loads(0, 0)], depth: NEAR }),
+        pipeline('trade', 'cover', 'spoil', { targets: [{ format: 'rgba8unorm' }], depth: NEAR }),
+      ],
+      passes: [
+        { pipeline: at(0), draws: COVER, colour: [{ resource: texture(1), clear: [0, 0, 0, 1] }], depth: { resource: texture(2), clear: 1 } },
+        { pipeline: at(1), draws: COVER, colour: [{ resource: texture(1) }], depth: { resource: texture(2) } },
+      ],
+      swap: [[texture(0), texture(1)]],
+      present: texture(1),
+    }),
+    feeds: FOUR.map(() => ({})),
+    expect: FOUR.map((red): Pixel => [red, 0, 0]),
+  },
+  {
+    name: 'two pairs written by one pass each count their own',
+    frame: frame('agree-two-pairs', {
+      resources: [target('rgba8unorm'), target('rgba8unorm'), target('rgba16float'), target('rgba16float'), DEPTH],
+      pipelines: [
+        pipeline('trade', 'cover', 'both', {
+          targets: [{ format: 'rgba8unorm' }, { format: 'rgba16float' }],
+          bindings: [loads(0, 0), loads(1, 2)],
+          depth: NEAR,
+        }),
+        pipeline('trade', 'cover', 'spoil_both', { targets: [{ format: 'rgba8unorm' }, { format: 'rgba16float' }], depth: NEAR }),
+        pipeline('trade', 'cover', 'show', { bindings: [loads(0, 1), loads(1, 3)] }),
+      ],
+      passes: [
+        {
+          pipeline: at(0),
+          draws: COVER,
+          colour: [
+            { resource: texture(1), clear: [0, 0, 0, 1] },
+            { resource: texture(3), clear: [0, 0, 0, 1] },
+          ],
+          depth: { resource: texture(4), clear: 1 },
+        },
+        { pipeline: at(1), draws: COVER, colour: [{ resource: texture(1) }, { resource: texture(3) }], depth: { resource: texture(4) } },
+        { pipeline: at(2), draws: COVER },
+      ],
+      // The second pair the other way round, since which half is listed first means nothing.
+      swap: [
+        [texture(0), texture(1)],
+        [texture(3), texture(2)],
+      ],
+    }),
+    feeds: FOUR.map(() => ({})),
+    expect: FOUR.map((red): Pixel => [red, red * 2, 0]),
+  },
+];
 
 export const AGREEMENTS: Agreement[] = [
   through('rgba16float'),
@@ -354,4 +435,5 @@ export const AGREEMENTS: Agreement[] = [
   fed('nine numbers fill a three by three matrix', 'turned', { u_turn: [0, 0, 0, 0.25, 0.5, 0.75, 0, 0, 0] }, [64, 128, 191]),
   stacked('depth16unorm'),
   stacked('depth32float'),
+  ...traded(),
 ];

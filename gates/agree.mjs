@@ -57,13 +57,15 @@ for (const { name, before, frame, feeds, expect } of AGREEMENTS) {
         backend.resize(side, side);
         if (first) backend.program(first).draw();
         const program = backend.program(graph);
+        const at = (side * (side / 2) + side / 2) * 4;
+        const read = [];
         for (const feed of feeds) {
           program.setUniforms(feed);
           program.draw();
+          const px = await backend.readPixels();
+          read.push([px[at], px[at + 1], px[at + 2]]);
         }
-        const px = await backend.readPixels();
-        const at = (side * (side / 2) + side / 2) * 4;
-        return [px[at], px[at + 1], px[at + 2]];
+        return read;
       };
 
       const device = await window.requestWebGPUDevice();
@@ -77,7 +79,7 @@ for (const { name, before, frame, feeds, expect } of AGREEMENTS) {
       let webgpu;
       try {
         const options = { pixelsOnly: true, onRefused: (/** @type {string} */ said) => refused.push(said) };
-        webgpu = { pixel: await middle(window.createWebGPUBackend(canvasOf(), device, options), frame, before) };
+        webgpu = { pixels: await middle(window.createWebGPUBackend(canvasOf(), device, options), frame, before) };
       } catch (cause) {
         webgpu = told(cause);
       }
@@ -88,9 +90,9 @@ for (const { name, before, frame, feeds, expect } of AGREEMENTS) {
       try {
         const canvas = canvasOf();
         const first = before && window.glslFrameOf(before);
-        const pixel = await middle(window.createWebGL2Backend(canvas, { pixelsOnly: true }), window.glslFrameOf(frame), first);
+        const pixels = await middle(window.createWebGL2Backend(canvas, { pixelsOnly: true }), window.glslFrameOf(frame), first);
         const raised = canvas.getContext('webgl2')?.getError();
-        webgl2 = raised ? { error: `the context raised 0x${raised.toString(16)} over a pixel of ${pixel}` } : { pixel };
+        webgl2 = raised ? { error: `the context raised 0x${raised.toString(16)} over pixels of ${pixels.join(' ')}` } : { pixels };
       } catch (cause) {
         webgl2 = told(cause);
       }
@@ -100,9 +102,15 @@ for (const { name, before, frame, feeds, expect } of AGREEMENTS) {
   );
 
   for (const [backend, got] of Object.entries(read)) {
-    const right = got.pixel?.every((/** @type {number} */ byte, /** @type {number} */ i) => Math.abs(byte - expect[i]) <= TOLERANCE);
+    // One pixel expected is the last draw's, and a list is every draw's.
+    const each = Array.isArray(expect[0]);
+    const wanted = /** @type {number[][]} */ (each ? expect : [expect]);
+    const pixels = each ? got.pixels : got.pixels?.slice(-1);
+    const right = pixels?.every((/** @type {number[]} */ pixel, /** @type {number} */ turn) =>
+      pixel.every((byte, i) => Math.abs(byte - (wanted[turn]?.[i] ?? NaN)) <= TOLERANCE)
+    );
     if (!right) failures++;
-    console.log(`${right ? 'PASS' : 'FAIL'} ${name} ${backend}  ${got.error ?? `${got.pixel} for ${expect}`}`);
+    console.log(`${right ? 'PASS' : 'FAIL'} ${name} ${backend}  ${got.error ?? `${pixels.join(' ')} for ${wanted.join(' ')}`}`);
   }
 }
 

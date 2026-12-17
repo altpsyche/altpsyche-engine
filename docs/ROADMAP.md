@@ -4370,6 +4370,12 @@ may do its job.
    line item 31 step 4 put in `graph/refusal.ts` goes in the same commit. A hand-written drawn graph adds 1 to a pair
    each frame. The measurement: the fixture reading 1, 2, 3, 4 on both backends, and what WebGL 2 read before item 31
    refused it, which was the pair's first half every time. The changelog says it as a frame that was refused and draws.
+   **Landed on 2026-12-17.** `gates/agree.mjs` has three frames more, each read after four draws, and is 40 of 40. The
+   pair goes up by 10 of 255 a frame and reads 10, 20, 30, 40 on both backends. With the refusal out and nothing else
+   changed, WebGL 2 read 10, 10, 10, 10. The other two hold a pair beside a depth, and two pairs written by one pass:
+   both kept one framebuffer, so a pass that has either now has one a turn. A resize between turns is held by
+   `tests/webgl2-swap.test.ts`. **For the changelog**: the refusal was never released, so against `0.9.0` this is a
+   picture that stood still on WebGL 2 and moves.
 3. **`swap` takes a pair of buffers, both of them read-write.** A read-only pair is refused, since neither half could
    ever change. WebGL 2 refuses a buffer pair through the capability a written buffer already implies. A half may not
    carry first contents of its own until something needs it, because `refill` writes by index and would write the
