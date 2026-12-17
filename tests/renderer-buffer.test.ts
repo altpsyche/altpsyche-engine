@@ -212,9 +212,9 @@ describe('the words a caller reads back', () => {
     // would take it away from the next frame, so the copy is the whole mechanism.
     const copy = gpu.calls('copyBufferToBuffer')[0];
     expect(copy?.from).toBe('buffer1');
-    expect(copy?.to).toBe('buffer1-read');
+    expect(copy?.to).toBe('read');
     expect(copy?.size).toBe(16);
-    expect(gpu.calls('mapAsync')[0]?.label).toBe('buffer1-read');
+    expect(gpu.calls('mapAsync')[0]?.label).toBe('read');
   });
 
   it('hands back the words that were in it, as words rather than bytes', async () => {
@@ -231,22 +231,8 @@ describe('the words a caller reads back', () => {
     gpu.mapped = new Uint8Array(new Uint32Array([42, 0, 0, 0]).buffer);
 
     const words = await readWords(backend, program, buffer(1));
-    expect(gpu.calls('unmap')[0]?.label).toBe('buffer1-read');
+    expect(gpu.calls('unmap')[0]?.label).toBe('read');
     expect(words[0]).toBe(42);
-  });
-
-  it('gives the buffer it read from back to the frame rather than holding it', async () => {
-    const { gpu, backend } = backendOver();
-    const program = backend.program(holding());
-    gpu.mapped = new Uint8Array(16);
-
-    await readWords(backend, program, buffer(1));
-    await readWords(backend, program, buffer(1));
-
-    // One buffer of its own per read, each destroyed, so a caller reading every
-    // frame does not leave a buffer behind on every one of them.
-    expect(gpu.calls('createBuffer').filter((call) => call.label === 'buffer1-read')).toHaveLength(2);
-    expect(gpu.calls('buffer.destroy').filter((call) => call.label === 'buffer1-read')).toHaveLength(2);
   });
 
   it('refuses a handle the frame declares no buffer for, by its index', () => {

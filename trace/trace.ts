@@ -257,13 +257,13 @@ export function wrapDevice(device: GPUDevice, trace: TraceEntry[], lifetimes?: L
       get size() {
         return buffer.size;
       },
-      async mapAsync(mode: number) {
+      async mapAsync(mode: number, offset?: number, size?: number) {
         record({ call: 'mapAsync', label, mode });
-        return await buffer.mapAsync(mode);
+        return await buffer.mapAsync(mode, offset, size);
       },
-      getMappedRange() {
+      getMappedRange(offset?: number, size?: number) {
         record({ call: 'getMappedRange', label });
-        return buffer.getMappedRange();
+        return buffer.getMappedRange(offset, size);
       },
       unmap() {
         record({ call: 'unmap', label });

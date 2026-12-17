@@ -17,6 +17,7 @@ const PORT = Number(process.env.PORT ?? 3161);
 // The descriptions are built by the library's own builders, so a probe of the live
 // surface cannot pass against a shape only it makes.
 const { glslFrame, wgslFrame } = await loadFromRoot('toy/frame.ts');
+const { COUNTER, COUNTED } = /** @type {typeof import('../fixtures/counter.js')} */ (await loadFromRoot('fixtures/counter.ts'));
 const corpus = await loadCorpus();
 /** @param {string} id */
 const fixture = (id) => {
@@ -114,6 +115,23 @@ const WGSL_RED = wgslFrame(
   WGSL_CODE.replace('vec4f(uv, abs(sin(frame.u_time)), 1.0)', 'vec4f(1.0, uv.x * 0.0, 0.0, 1.0)'),
   WGSL_BLOCK
 );
+
+// A GLSL frame drawn out of a buffer it is handed, so a read of that buffer on WebGL 2
+// has a picture beside it saying the shader read the same bytes.
+const HANDED_PLAIN = glslFrame(
+  'surface-probe-handed',
+  '#version 300 es\nin vec3 position;void main(){gl_Position=vec4(position,1.0);}',
+  '#version 300 es\nprecision highp float;out vec4 colour;layout(std140) uniform Handed { vec4 _group_0_binding_0[2]; };' +
+    'void main(){colour=_group_0_binding_0[1];}'
+);
+const HANDED = {
+  ...HANDED_PLAIN,
+  resources: [{ kind: 'buffer', bytes: 32, access: 'read' }],
+  pipelines: HANDED_PLAIN.pipelines.map((spec) => ({
+    ...spec,
+    bindings: [{ group: 0, binding: 0, resource: 0, visibility: ['fragment'] }],
+  })),
+};
 
 // The one fixture whose picture is made out of its own last frame, derived rather
 // than written here. Pausing it is the only way to ask whether state survives a
@@ -390,7 +408,7 @@ await gpuPage.goto(`http://127.0.0.1:${PORT}/`);
 await gpuPage.addScriptTag({ path: bundle });
 
 const gpuResults = await gpuPage.evaluate(
-  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw }) => {
+  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw, counter, counted, handed, held }) => {
     /** @param {number} ms */
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const canvas = document.createElement('canvas');
@@ -613,6 +631,103 @@ const gpuResults = await gpuPage.evaluate(
 
     surface.dispose();
 
+    // A buffer the card fills, read back through the surface (item 27). The frame counts
+    // its own draws, so each reading has one right answer: the number of the frame it
+    // says it was read after. The canvas is off the page, since a canvas that has been
+    // drawn to here refuses every map after it. `gate:card` takes the other half.
+    const readCanvas = document.createElement('canvas');
+    const counting = await window.createSurface(readCanvas, counter, { backend: 'webgpu', device, pixelsOnly: true, uniforms: (u_time) => ({ u_time }) });
+    if (!counting) {
+      checks.push({ name: 'a buffer the card fills is read back', ok: false, detail: 'no webgpu context' });
+    } else {
+      counting.resize(64, 32);
+      for (let at = 1; at <= 4; at++) counting.seek(at);
+      const still = await counting.readBuffer(counted);
+      const words = [...new Uint32Array(still?.bytes ?? new ArrayBuffer(0))];
+      const part = [...new Uint32Array((await counting.readBuffer(counted, { offset: 8, length: 4 }))?.bytes ?? new ArrayBuffer(0))];
+      checks.push({
+        name: 'a buffer the card fills is read back equal to the frames drawn',
+        ok: still?.frame === 5 && words[0] === 5 && words[1] === ~5 >>> 0 && words[2] === 4 && part.length === 1 && part[0] === 4,
+        detail: `frame ${still?.frame}, words ${words}, and ${part} alone at 8`,
+      });
+
+      // Read while it runs, several at once, each held to the frame it names.
+      counting.start();
+      const taken = [];
+      for (let at = 0; at < 10; at++) {
+        await new Promise((done) => requestAnimationFrame(done));
+        taken.push(counting.readBuffer(counted), counting.readBuffer(counted, { length: 4 }));
+      }
+      const readings = await Promise.all(taken);
+      const right = readings.filter((one) => one && new Uint32Array(one.bytes)[0] === one.frame).length;
+      const spread = new Set(readings.map((one) => one?.frame)).size;
+      checks.push({
+        name: 'a read taken while it runs holds the count of the frame it names',
+        ok: right === readings.length && spread > 1 && counting.running,
+        detail: `${right} of ${readings.length} over ${spread} different frames`,
+      });
+
+      const waited = counting.readBuffer(counted);
+      counting.dispose();
+      const after = await counting.readBuffer(counted);
+      const held = await waited;
+      checks.push({
+        name: 'a read waiting when the surface is disposed still answers, and one after is null',
+        ok: !!held && new Uint32Array(held.bytes)[0] === held.frame && after === null,
+        detail: `waiting ${held && `frame ${held.frame}`}, after ${after}`,
+      });
+    }
+
+    // A device taken away with a read waiting, on a device of its own.
+    const doomed = await window.requestWebGPUDevice();
+    const losing = doomed && (await window.createFrameRenderer(document.createElement('canvas'), { backend: 'webgpu', device: doomed, pixelsOnly: true }));
+    if (doomed && losing) {
+      losing.resize(64, 32);
+      losing.draw(counter, { u_time: 0 });
+      const waited = losing.readBuffer(counter, counted).then(
+        (one) => (one === null ? 'null' : `frame ${one.frame}`),
+        (cause) => String(cause.message ?? cause)
+      );
+      doomed.destroy();
+      const during = await waited;
+      const after = await losing.readBuffer(counter, counted).catch((cause) => String(cause.message ?? cause));
+      checks.push({
+        name: 'a read on a card that has gone is null and not an error',
+        ok: during === 'null' && after === null,
+        detail: `waiting ${during}, after ${after}`,
+      });
+    } else {
+      checks.push({ name: 'a read on a card that has gone is null and not an error', ok: false, detail: 'no second device' });
+    }
+
+    // The other backend reads the buffers it holds. Nothing there writes one, so what
+    // comes back is what was uploaded, and the picture is drawn out of the same bytes.
+    const uploaded = new Float32Array([0.125, 0.25, 0.5, 1, 0.2, 0.4, 0.6, 1]);
+    handed.resources[0].data = new Uint8Array(uploaded.buffer);
+    const glReader = await window.createFrameRenderer(document.createElement('canvas'), { backend: 'webgl2', pixelsOnly: true });
+    if (glReader) {
+      glReader.resize(16, 16);
+      const px = await glReader.frame(handed, {});
+      const whole = [...new Float32Array((await glReader.readBuffer(handed, held))?.bytes ?? new ArrayBuffer(0))];
+      const part = [...new Float32Array((await glReader.readBuffer(handed, held, { offset: 20, length: 8 }))?.bytes ?? new ArrayBuffer(0))];
+      // The read unbinds nothing a draw needs, so the frame after it is the same one.
+      const again = await glReader.frame(handed, {});
+      checks.push({
+        name: 'a buffer WebGL 2 was handed is read back as it was uploaded',
+        ok:
+          whole.length === 8 &&
+          whole.every((value, at) => value === uploaded[at]) &&
+          part.length === 2 &&
+          part.every((value, at) => value === uploaded[at + 5]) &&
+          `${px.slice(0, 3)}` === '51,102,153' &&
+          `${again.slice(0, 3)}` === '51,102,153',
+        detail: `${whole.length} numbers, ${part.length} from the middle, drawn as ${px.slice(0, 3)} and ${again.slice(0, 3)} after`,
+      });
+      glReader.dispose();
+    } else {
+      checks.push({ name: 'a buffer WebGL 2 was handed is read back as it was uploaded', ok: false, detail: 'no WebGL 2 context' });
+    }
+
     // A buffer's contents replaced while the page runs, which is a runtime write
     // the way feeding the uniform block is, done here on a backend of its own so
     // the surface checks above keep the numbers they recorded. The per-draw preset
@@ -734,6 +849,10 @@ const gpuResults = await gpuPage.evaluate(
     misboundAgain: misbound('surface-probe-misbound-again'),
     red: WGSL_RED,
     state: STATE,
+    counter: COUNTER,
+    counted: COUNTED,
+    handed: /** @type {any} */ (HANDED),
+    held: /** @type {import('../graph/handles.js').BufferHandle} */ (0),
     perdraw: { description: perdrawDescription, texts: perdrawTexts, block: perdraw.block, uniforms: perdraw.entry.uniforms, bytes: perdrawBytes },
   }
 );

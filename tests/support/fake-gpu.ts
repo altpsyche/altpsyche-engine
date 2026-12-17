@@ -205,7 +205,7 @@ export function createFakeGPU({ over }: { over?: HTMLCanvasElement } = {}): Fake
   state.lose = () => {
     takenAway = true;
     for (const one of waiting.splice(0)) one.reject(aborted());
-    setTimeout(() => sayLost({ reason: 'unknown', message: 'gone' } as GPUDeviceLostInfo), 0);
+    setTimeout(() => sayLost({ reason: 'unknown', message: 'gone' } as GPUDeviceLostInfo), 5);
   };
 
   const bare = {
@@ -274,11 +274,11 @@ export function createFakeGPU({ over }: { over?: HTMLCanvasElement } = {}): Fake
           if (state.mapRefusal) throw state.mapRefusal;
           if (holding) await new Promise<void>((resolve, reject) => waiting.push({ resolve, reject }));
         },
-        getMappedRange() {
-          const range = (state.mapped.buffer as ArrayBuffer).slice(
-            state.mapped.byteOffset,
-            state.mapped.byteOffset + state.mapped.byteLength
-          );
+        // A range narrower than the mapping is a narrower answer, as a device gives.
+        getMappedRange(offset = 0, size = state.mapped.byteLength - offset) {
+          const from = state.mapped.byteOffset + offset;
+          const until = state.mapped.byteOffset + Math.min(offset + size, state.mapped.byteLength);
+          const range = (state.mapped.buffer as ArrayBuffer).slice(from, until);
           handed.push(range);
           return range;
         },

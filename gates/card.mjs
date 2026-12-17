@@ -31,7 +31,7 @@
 import http from 'node:http';
 import { rmSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { CARD_ARGS, CHROME, bundleForPage, loadCorpus } from './lib.mjs';
+import { CARD_ARGS, CHROME, bundleForPage, loadCorpus, loadFromRoot } from './lib.mjs';
 import { WIDENED, checkWidened, printWidened } from './widened.mjs';
 
 const W = Number(process.env.W ?? 800);
@@ -44,6 +44,7 @@ const PORT = Number(process.env.PORT ?? 3163);
 const TOLERANCE = 8;
 
 const corpus = await loadCorpus();
+const { COUNTER, COUNTED } = /** @type {typeof import('../fixtures/counter.js')} */ (await loadFromRoot('fixtures/counter.ts'));
 
 const { bundle, staging } = bundleForPage({
   'gpu/webgpu': ['createWebGPUBackend'],
@@ -702,6 +703,123 @@ if (liveRead.error) {
   console.log(
     `     the same canvas through a 2D context: alpha ${liveRead.canvasAlpha} at the centre ` +
       `(reported, never gated — it is why Surface.read() exists)`
+  );
+}
+
+// ── A buffer read back from a surface that is showing (item 27) ───────────────
+//
+// The surface gate reads one on a canvas off the page, because its software renderer
+// refuses every map once a canvas has been drawn to. This is the half it cannot take: a
+// canvas a person can see, running, with a read every frame.
+//
+// The second reading is what those reads cost, and it is reported and never gated. Each
+// round draws the same frames with a read after each and without, one after the other,
+// so a machine that slows down slows both. `gaps` are from one animation frame to the
+// next, which the display holds up, so a read that made a frame late would show there.
+// What it cannot show is a read that made one slower and still in time.
+// `asked` is the time the calls themselves took on the page's own thread.
+console.log('');
+const bufferRead = await page.evaluate(
+  async ({ counter, counted, W, H }) => {
+    const canvas = document.createElement('canvas');
+    canvas.style.width = `${W}px`;
+    canvas.style.height = `${H}px`;
+    document.body.appendChild(canvas);
+    // A desktop may stop asking this window for frames, for a second or for good, which
+    // was read with every buffer read already answered. So no wait is for longer than
+    // this, and the waits that ran out are counted and left out of the times.
+    const HELD = 250;
+    // Past this many the window is not coming back, and the times are of what there is.
+    const ENOUGH = 60;
+    let held = 0;
+    /** @returns {Promise<number | null>} */
+    const next = () =>
+      Promise.race([
+        new Promise((done) => requestAnimationFrame(done)),
+        new Promise((done) => setTimeout(done, HELD, null)),
+      ]).then((at) => (at === null && held++, at));
+    try {
+      const adapter = await navigator.gpu?.requestAdapter();
+      if (!adapter) return { error: 'no adapter' };
+      const device = await adapter.requestDevice();
+      const surface = await window.createSurface(canvas, counter, { backend: 'webgpu', device, dpr: [1, 1], uniforms: (u_time) => ({ u_time }) });
+      if (!surface) return { error: 'the canvas gave no surface' };
+      surface.start();
+      const taken = [];
+      for (let at = 0; at < 60; at++) {
+        await next();
+        taken.push(surface.readBuffer(counted));
+      }
+      const readings = await Promise.all(taken);
+      const right = readings.filter((one) => one && new Uint32Array(one.bytes)[0] === one.frame).length;
+      const spread = new Set(readings.map((one) => one?.frame)).size;
+      surface.dispose();
+
+      const renderer = await window.createFrameRenderer(canvas, { backend: 'webgpu', device });
+      if (!renderer) return { error: 'the canvas gave no renderer' };
+      renderer.resize(W, H);
+      const FRAMES = 60;
+      /** @param {boolean} reads */
+      const round = async (reads) => {
+        const asked = [];
+        const gaps = [];
+        const waiting = [];
+        let last = await next();
+        for (let at = 0; at < FRAMES && held < ENOUGH; at++) {
+          const before = performance.now();
+          renderer.draw(counter, { u_time: at });
+          if (reads) waiting.push(renderer.readBuffer(counter, counted));
+          asked.push(performance.now() - before);
+          const now = await next();
+          if (now !== null && last !== null) gaps.push(now - last);
+          last = now;
+        }
+        await Promise.all(waiting);
+        return { asked, gaps };
+      };
+      await round(true);
+      const rounds = [];
+      for (let at = 0; at < 5; at++) rounds.push({ without: await round(false), reading: await round(true) });
+      renderer.dispose();
+      // Where the middle and the slow end fall, and the worst: one stall of the window
+      // moves a mean of these by more than any read does.
+      const spreadOf = (/** @type {number[]} */ of) => {
+        const sorted = [...of].sort((a, b) => a - b);
+        return [0.5, 0.95, 1].map((at) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * at))] ?? NaN);
+      };
+      return {
+        held,
+        right,
+        count: readings.length,
+        spread,
+        frames: FRAMES,
+        without: { asked: spreadOf(rounds.flatMap((one) => one.without.asked)), gaps: spreadOf(rounds.flatMap((one) => one.without.gaps)) },
+        reading: { asked: spreadOf(rounds.flatMap((one) => one.reading.asked)), gaps: spreadOf(rounds.flatMap((one) => one.reading.gaps)) },
+      };
+    } catch (e) {
+      return { error: String(/** @type {any} */ (e).message || e).slice(0, 200) };
+    } finally {
+      canvas.remove();
+    }
+  },
+  { counter: COUNTER, counted: COUNTED, W, H }
+);
+if (bufferRead.error) {
+  say(false, `a showing surface reads a buffer back every frame  ${bufferRead.error}`);
+} else {
+  const { held, right, count, spread, frames, without, reading } = /** @type {any} */ (bufferRead);
+  say(
+    right === count && spread > 1,
+    `a showing surface reads a buffer back every frame  ${right} of ${count} hold the count of the frame they name, over ${spread} frames`
+  );
+  // NaN below is a window that gave no frames to time, and the count says so.
+  /** @param {number[]} of @param {number} places */
+  const told = (of, places) => of.map((one) => one.toFixed(places)).join(' / ');
+  console.log(
+    `     a read every frame costs, ${W}x${H}, ${frames} frames x 5 rounds interleaved  (p50 / p95 / worst, reported, never gated):\n` +
+      `     without one  ${told(without.gaps, 1)} ms between frames, ${told(without.asked, 2)} ms asking\n` +
+      `     with one     ${told(reading.gaps, 1)} ms between frames, ${told(reading.asked, 2)} ms asking\n` +
+      `     the window withheld ${held} frames, which are in neither`
   );
 }
 

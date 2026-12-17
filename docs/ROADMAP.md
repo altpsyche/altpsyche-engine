@@ -4486,14 +4486,24 @@ cast each.
    equal to the frames drawn, and a read-only buffer read back on WebGL 2 equal to what was uploaded. Headless, every
    `mapAsync` is refused once a canvas has been drawn to, so the surface's half runs on a detached canvas and the
    on-page half waits on `gate:card`.
+   **Landed on 2026-12-17.** `fixtures/counter.ts` counts its own draws, so a read has one right answer. In
+   `node gates/surface.mjs`, 32 of 32 against 27: the counter read 5 after 5 frames, 20 reads of a running surface each
+   held the count of the frame they named over 10 frames, and WebGL 2 read back the 8 numbers it was handed. On the
+   card, on the page, 60 of 60. Reads one after another make one staging buffer where they made one each.
+   **The browser found what the double could not**: a destroyed device refuses the waiting map before it says it is
+   lost, up to 1.1 ms before over 12 devices on the card, so the read threw where it promises null. It waits 100 ms for
+   the news now, and the double is late by 5 ms so that a test sees it.
 3. **No gate reaches round the door.** `gates/times.mjs` and `gates/surface.mjs` use `readBuffer`, and the fields they
    reached through are deleted. The measurement: a search for `arena.read` and `bufferHandle` under `gates/` reading
    0, and both gates' output.
 4. **The reference and the guide describe it.** The measurement: `tests/api-signatures.test.ts`,
    `tests/docs-code.test.ts` and `gate:pack`.
 
-**Blocked, and it holds up nothing above**: that a read does not slow a frame needs a frame time on a real card, so it
-waits on a `gate:card` run with Siva present.
+**That a read does not slow a frame was blocked on a card, and was read on 2026-12-17 with Siva present**, four runs of
+`gate:card` at step 2's tree, 39 PASS and 0 FAIL each. With a 16-byte read every frame and without one, frames came
+16.7 ms apart at the middle and at most 16.8 at the 95th percentile, 300 of each a run, and asking took 0.10 ms either
+way at the middle. **What it cannot say**: the display paces those frames, so a read that made one slower and still in
+time does not show, and a large read was not tried. The window withheld 2 or 3 frames a run, which are in neither figure.
 
 ### Done when
 

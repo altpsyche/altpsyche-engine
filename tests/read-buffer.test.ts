@@ -3,9 +3,10 @@
 // A surface listens on its canvas, so it needs an element a document made.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buffer, bufferNamed, createFrameRenderer, createSurface, declaredFrame, glslFrame, texture, uniform } from '@altpsyche/engine';
+import { buffer, bufferNamed, createFrameRenderer, createSurface, glslFrame, texture, uniform } from '@altpsyche/engine';
 import type { BufferHandle, FrameGraph, FrameRenderer, WgslFrameGraph } from '@altpsyche/engine';
 import { AGREEMENTS } from '../fixtures/agreement';
+import { COUNTED, COUNTER } from '../fixtures/counter';
 import { glslFrameOf } from '../toy/frame';
 import { corpusFrame } from './support/fixture';
 import { createFakeGL } from './support/fake-gl';
@@ -19,21 +20,8 @@ import { createFakeGPU } from './support/fake-gpu';
  * that the number read is the number written is a browser's to say: `gates/surface.mjs`.
  */
 
-const COUNTS = `struct Uniforms { u_time: f32 };
-@group(0) @binding(0) var<uniform> uniforms: Uniforms;
-@group(0) @binding(1) var<storage, read_write> counts: array<u32, 4>;
-@compute @workgroup_size(1) fn plan() { counts[0] += u32(uniforms.u_time); }`;
-
-const counting = (id = 'counting'): FrameGraph => ({
-  ...declaredFrame(id, COUNTS, {
-    buffers: [{ name: 'counts', bytes: 16 }],
-    passes: [{ pipeline: 'plan', groups: [1, 1, 1] }],
-  }),
-  id,
-  modules: [{ name: 'wgsl', wgsl: COUNTS }],
-} as FrameGraph);
-
-const COUNTED = bufferNamed(counting(), 'counts');
+/** The frame the browser gates count with, under another name where a test needs two. */
+const counting = (id = 'counter'): FrameGraph => ({ ...COUNTER, id });
 
 async function rendererOver(options = {}) {
   const gpu = createFakeGPU();
@@ -83,20 +71,39 @@ describe('a buffer read back from a renderer', () => {
     expect(gpu.calls('dispatchWorkgroups')).toHaveLength(1);
   });
 
+  it('keeps one staging buffer for reads one after another, and one each for reads at once', async () => {
+    const { gpu, renderer } = await rendererOver();
+    renderer.draw(counting(), {});
+    const made = () => gpu.calls('createBuffer').filter((call) => call.label === 'read').map((call) => call.size);
+    await renderer.readBuffer(counting(), COUNTED, { length: 4 });
+    await renderer.readBuffer(counting(), COUNTED, { length: 4 });
+    expect(made()).toEqual([4]);
+    // Too small for this one, so it is remade, and the remade one does for a smaller read.
+    await renderer.readBuffer(counting(), COUNTED);
+    const part = await renderer.readBuffer(counting(), COUNTED, { length: 8 });
+    expect([...new Uint32Array(part!.bytes)]).toEqual([7, 8]);
+    expect(made()).toEqual([4, 16]);
+    await Promise.all([1, 2].map(() => renderer.readBuffer(counting(), COUNTED)));
+    expect(made()).toEqual([4, 16, 16]);
+    expect(gpu.calls('buffer.destroy').filter((call) => call.label === 'read')).toHaveLength(1);
+    renderer.dispose();
+    expect(gpu.lifetimes.leaked()).toEqual([]);
+  });
+
   it('refuses what the graph says it cannot hand over', async () => {
     const { renderer } = await rendererOver();
     const graph = counting();
     renderer.draw(graph, {});
     const said = (handle: BufferHandle, range?: object) => renderer.readBuffer(graph, handle, range).catch((cause: Error) => cause.message);
 
-    expect(await said(uniform(0) as never)).toBe('the graph "counting" was asked for the bytes of resource 0, which is no buffer it declares');
+    expect(await said(uniform(0) as never)).toBe('the graph "counter" was asked for the bytes of resource 0, which is no buffer it declares');
     expect(await said(buffer(9))).toMatch(/resource 9, which is no buffer it declares/);
     expect(await said(texture(0) as never)).toMatch(/which is no buffer/);
     const past = 'of buffer 1, which holds 16 and is read in whole fours';
-    expect(await said(COUNTED, { offset: 2 })).toBe(`the graph "counting" was asked for 14 bytes at 2 ${past}`);
-    expect(await said(COUNTED, { length: 6 })).toBe(`the graph "counting" was asked for 6 bytes at 0 ${past}`);
-    expect(await said(COUNTED, { offset: 8, length: 12 })).toBe(`the graph "counting" was asked for 12 bytes at 8 ${past}`);
-    expect(await said(COUNTED, { offset: 20 })).toBe(`the graph "counting" was asked for -4 bytes at 20 ${past}`);
+    expect(await said(COUNTED, { offset: 2 })).toBe(`the graph "counter" was asked for 14 bytes at 2 ${past}`);
+    expect(await said(COUNTED, { length: 6 })).toBe(`the graph "counter" was asked for 6 bytes at 0 ${past}`);
+    expect(await said(COUNTED, { offset: 8, length: 12 })).toBe(`the graph "counter" was asked for 12 bytes at 8 ${past}`);
+    expect(await said(COUNTED, { offset: 20 })).toBe(`the graph "counter" was asked for -4 bytes at 20 ${past}`);
     expect(await said(COUNTED, { offset: NaN })).toMatch(/whole fours/);
   });
 
@@ -111,7 +118,7 @@ describe('a buffer read back from a renderer', () => {
   it('refuses a graph it holds no drawn frame of', async () => {
     const { renderer } = await rendererOver();
     await expect(renderer.readBuffer(counting(), COUNTED)).rejects.toThrow(
-      'the graph "counting" was asked for the bytes of buffer 1, and this renderer holds no frame of it drawn'
+      'the graph "counter" was asked for the bytes of buffer 1, and this renderer holds no frame of it drawn'
     );
   });
 
@@ -151,6 +158,8 @@ describe('a buffer read back from a renderer', () => {
     renderer.draw(counting(), {});
     gpu.mapRefusal = new Error('something else');
     await expect(renderer.readBuffer(counting(), COUNTED)).rejects.toThrow('something else');
+    renderer.dispose();
+    expect(gpu.lifetimes.leaked()).toEqual([]);
   });
 
   it('answers null once disposed, and answers one that was waiting', async () => {
@@ -250,7 +259,7 @@ describe('a buffer read back on WebGL 2', () => {
 
 describe('the handle of a buffer a declaration named', () => {
   it('is refused where the graph names none by it, with the names it has', () => {
-    expect(() => bufferNamed(counting(), 'spent')).toThrow('the graph "counting" names no buffer "spent"; it names "counts"');
+    expect(() => bufferNamed(counting(), 'spent')).toThrow('the graph "counter" names no buffer "spent"; it names "counts"');
     expect(() => bufferNamed({ ...counting(), resources: [] }, 'counts')).toThrow(/it names none/);
   });
 });

@@ -166,9 +166,9 @@ function refusal(info: GPUCompilationInfo): string | null {
  * software renderer's defect, and the only thing this package can do about it is
  * say so where it happens.
  */
-async function mapForReading(buffer: GPUBuffer, presented: boolean): Promise<void> {
+async function mapForReading(buffer: GPUBuffer, presented: boolean, length = buffer.size): Promise<void> {
   try {
-    await buffer.mapAsync(GPUMapMode.READ);
+    await buffer.mapAsync(GPUMapMode.READ, 0, length);
   } catch (cause) {
     if (!presented) throw cause;
     // The browser's own sentence, ended once: some end in a full stop and some do
@@ -185,11 +185,18 @@ async function mapForReading(buffer: GPUBuffer, presented: boolean): Promise<voi
   }
 }
 
-/** Whether the card has gone, asked after a map was refused. The browser reports a lost
- * device through a promise of its own that may settle just after the map's, so one turn
- * of the loop is given for it. */
+/** How long a refused map waits to hear that the device is lost, in milliseconds. The
+ * browser refuses the map first and says so after: up to 1.1 ms later over 12 devices
+ * destroyed on `nvidia / blackwell` on 2026-12-17, and one turn of the loop was read
+ * missing it. Only a refusal with another cause waits the whole of this. */
+const LOST_WITHIN = 100;
+
+/** Whether the card has gone, asked after a map was refused. */
 const gone = (device: GPUDevice): Promise<boolean> =>
-  Promise.race([device.lost.then(() => true), new Promise<boolean>((settle) => setTimeout(settle, 0, false))]);
+  Promise.race([
+    device.lost.then(() => true),
+    new Promise<boolean>((settle) => setTimeout(settle, LOST_WITHIN, false)),
+  ]);
 
 export function createWebGPUBackend(
   canvas: HTMLCanvasElement | OffscreenCanvas,
@@ -199,38 +206,46 @@ export function createWebGPUBackend(
   const context = canvas.getContext('webgpu') as GPUCanvasContext | null;
   if (!context) return null;
 
-  // How this arena reads a resident buffer back off the card, handed to the arena
-  // so the readback lives on the arena (§9, item 89) rather than on a program
-  // method. The buffer the handle names is copied into a MAP_READ
-  // staging buffer of its own — a buffer a shader writes cannot be mapped, and
-  // mapping the frame's own would take it from the next frame — mapped, copied out
-  // of the mapping (its memory is gone the moment it is unmapped), and the staging
-  // slot returned at once. Allocated and freed through this same arena, so the
-  // staging buffer is a resident of the moment. A program `readBuffer` method
-  // copied this inline before item 82 removed it; the readback is the arena's now.
+  // The staging buffers no read is waiting on, kept so that a page reading a buffer every
+  // frame makes one and not one a frame. The renderer lets sixteen reads wait at once, so
+  // there are never more than that. One too small for a read is remade at that read's
+  // size, so what is held settles at the largest reads a page makes at once. **To
+  // reverse**: free each after its read. **What would change the answer**: a page that
+  // reads something huge once, which holds its size until the backend is disposed.
+  const spare: Handle[] = [];
+  const stagingOf = (length: number): Handle => {
+    const fits = spare.findIndex((handle) => (arena.resolve(handle) as GPUBuffer).size >= length);
+    if (fits >= 0) return spare.splice(fits, 1)[0] as Handle;
+    const make = () =>
+      device.createBuffer({ label: 'read', size: length, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const small = spare.pop();
+    return small === undefined ? arena.allocate(make) : arena.resize(small, make);
+  };
+
+  // How this arena reads a resident buffer back off the card. The buffer is copied into a
+  // staging buffer, since one a shader writes cannot be mapped and mapping the frame's own
+  // would take it from the next frame. The bytes are copied out of the mapping because its
+  // memory is gone the moment it is given up.
   const readResidentBuffer = async (resource: GpuResource, range: Range | undefined): Promise<ArrayBuffer> => {
     const source = resource as GPUBuffer;
     const offset = range?.offset ?? 0;
     const length = range?.length ?? source.size - offset;
-    const stagingHandle = arena.allocate(() =>
-      device.createBuffer({
-        // Labelled off the source so a trace still names the pair it copied — the
-        // source's own label with `-read`; the arena has the resolved buffer, not
-        // the name, and the buffer carries its label.
-        label: `${source.label}-read`,
-        size: length,
-        usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-      })
-    );
-    const staging = arena.resolve(stagingHandle) as GPUBuffer;
+    const handle = stagingOf(length);
+    const staging = arena.resolve(handle) as GPUBuffer;
     const encoder = device.createCommandEncoder();
     encoder.copyBufferToBuffer(source, offset, staging, 0, length);
     device.queue.submit([encoder.finish()]);
 
-    await mapForReading(staging, presented);
-    const bytes = staging.getMappedRange().slice(0);
+    try {
+      await mapForReading(staging, presented, length);
+    } catch (cause) {
+      arena.free(handle);
+      throw cause;
+    }
+    const bytes = staging.getMappedRange(0, length).slice(0);
     staging.unmap();
-    arena.free(stagingHandle);
+    if (disposed) arena.free(handle);
+    else spare.push(handle);
     return bytes;
   };
 
@@ -374,6 +389,8 @@ export function createWebGPUBackend(
   // map is read against above. It is not `configured`: configuring a canvas costs
   // nothing and the drawable is what spends the device, measured either way.
   let presented = false;
+  // Whether this backend is done, so a read still waiting frees what it holds.
+  let disposed = false;
 
   // A view is a handle onto a texture and it outlives nothing behind it, so one
   // is kept per texture and handed back until that texture is remade, which a
@@ -1504,6 +1521,8 @@ export function createWebGPUBackend(
     },
 
     dispose() {
+      disposed = true;
+      for (const handle of spare.splice(0)) arena.free(handle);
       if (targetHandle !== null) arena.free(targetHandle);
       target = null;
       targetHandle = null;
