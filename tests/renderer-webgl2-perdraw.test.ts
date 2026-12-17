@@ -1,4 +1,4 @@
-import type { GlslFrameGraph } from '@altpsyche/engine';
+import type { RenderPipelineSpec, GlslFrameGraph } from '@altpsyche/engine';
 import { describe, expect, it } from 'vitest';
 import { createWebGL2Backend } from '../gpu/webgl2';
 import type { FrameGraph } from '@altpsyche/engine';
@@ -122,6 +122,22 @@ describe('a per-draw uniform slice on WebGL 2', () => {
     const bindings = gl.of('uniformBlockBinding').map((call) => ({ block: call.block, binding: call.binding }));
     expect(bindings).toContainEqual({ block: 0, binding: 0 });
     expect(bindings).toContainEqual({ block: 1, binding: 1 });
+  });
+
+  it('tells binding 1 from binding 10', () => {
+    const { gl, backend } = backendOver((fake) => {
+      fake.blocks = [
+        { bytes: 16, members: [{ name: '_group_1_binding_10_vs.tint', offset: 0 }] },
+        { bytes: 16, members: [{ name: '_group_1_binding_1_vs.tint', offset: 0 }] },
+      ];
+    });
+    const frame = perDrawFrame();
+    const [pipeline] = frame.pipelines as RenderPipelineSpec[];
+    backend.program({
+      ...frame,
+      pipelines: [{ ...pipeline!, bindings: [{ ...pipeline!.bindings[0]!, binding: 1 }] }],
+    } as FrameGraph);
+    expect(gl.of('uniformBlockBinding').map(({ block, binding }) => [block, binding])).toEqual([[1, 1], [0, 0]]);
   });
 
   it('sets the per-draw range once per draw, each at that draw’s offset', () => {

@@ -566,14 +566,30 @@ describe('where the values go', () => {
     expect(gl.of('bindBufferBase').at(-1)!.index).toBe(0);
   });
 
-  it('reads a block member by its own name, without the struct in front or the index behind', () => {
+  it('reads a block member by its own name, without the struct in front', () => {
     const { gl, backend } = backendOver((fake) => {
-      fake.block = [{ name: 'Uniforms.u_time_0', offset: 0 }];
-      fake.blockBytes = 4;
+      fake.block = [
+        { name: 'Uniforms.u_light', offset: 0 },
+        { name: 'Uniforms.u_light_2', offset: 4 },
+      ];
+      fake.blockBytes = 8;
     });
 
-    backend.program(graph()).setUniforms({ u_time: 5 });
-    expect(gl.of('bufferData').at(-1)!.floats).toEqual([5]);
+    backend.program(graph()).setUniforms({ u_light: 5, u_light_2: 7 });
+    expect(gl.of('bufferData').at(-1)!.floats).toEqual([5, 7]);
+  });
+
+  it('takes the translator’s underscore off a name in a translated frame, and no other', () => {
+    const fed = (frame: GlslFrameGraph) => {
+      const { gl, backend } = backendOver((fake) => {
+        fake.block = [{ name: '_group_0_binding_0_fs.u_light_2_', offset: 0 }];
+        fake.blockBytes = 4;
+      });
+      backend.program(frame).setUniforms({ u_light_2: 7 });
+      return gl.of('bufferData').at(-1)!.floats;
+    };
+    expect(fed({ ...graph(), framebufferOrigin: 'top-left' })).toEqual([7]);
+    expect(fed(graph())).toEqual([0]);
   });
 
   it('goes through loose uniforms where the program reports no block', () => {

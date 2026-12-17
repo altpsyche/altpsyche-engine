@@ -206,7 +206,8 @@ interface TaggedBlock {
 function resolveBlocks(
   gl: WebGL2RenderingContext,
   program: WebGLProgram,
-  tagged: readonly TaggedBlock[]
+  tagged: readonly TaggedBlock[],
+  translated: boolean
 ): { layout: Map<string, number> | null; size: number } {
   const blocks = gl.getProgramParameter(program, gl.ACTIVE_UNIFORM_BLOCKS) as number;
   if (blocks === 0) return { layout: null, size: 0 };
@@ -220,8 +221,10 @@ function resolveBlocks(
   // qualifier, so each block is told its point here.
   const taggedBlocks = new Set<number>();
   for (const { tag, point } of tagged) {
+    // The whole number, so binding 1 does not answer to binding 10's block.
+    const carries = new RegExp(`${tag}(?!\\d)`);
     for (let i = 0; i < count; i++) {
-      if ((blockOf[i] ?? -1) >= 0 && names[i]?.includes(tag)) {
+      if ((blockOf[i] ?? -1) >= 0 && carries.test(names[i] ?? '')) {
         const block = blockOf[i] as number;
         gl.uniformBlockBinding(program, block, point);
         taggedBlocks.add(block);
@@ -250,7 +253,14 @@ function resolveBlocks(
       if (blockOf[i] !== sharedBlock) continue;
       const offset = offsets[i];
       if (offset !== undefined && offset >= 0) {
-        layout.set((names[i] as string).replace(/^.*\./, '').replace(/_\d+$/, ''), offset / 4);
+        // A member keeps the name its source gave it. The one exception is the
+        // translator's own mark, an underscore after a name that ends in a digit or
+        // that GLSL keeps for itself, which a translated frame's caller never wrote.
+        // A number used to be dropped from every name, so `u_light_2` was written into
+        // `u_light` (item 31 step 4). **To reverse**, drop it again. **What would change
+        // the answer**: a translator that numbers its names, whose frames would say so.
+        const member = (names[i] as string).replace(/^.*\./, '');
+        layout.set(translated ? member.replace(/_$/, '') : member, offset / 4);
       }
     }
     size = gl.getActiveUniformBlockParameter(program, sharedBlock, gl.UNIFORM_BLOCK_DATA_SIZE) as number;
@@ -914,7 +924,7 @@ export function createWebGL2Backend(
             const tagged: TaggedBlock[] = [];
             if (slice) tagged.push({ tag: `_group_${slice.group}_binding_${slice.binding}`, point: PER_DRAW_POINT });
             for (const storage of storageBindings(spec, frame)) tagged.push(storage.tag);
-            const resolved = resolveBlocks(gl, linked, tagged);
+            const resolved = resolveBlocks(gl, linked, tagged, translated);
             return {
               program: linked,
               layout: resolved.layout,
