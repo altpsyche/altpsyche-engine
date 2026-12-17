@@ -136,13 +136,17 @@ const BYTES_PER_PIXEL: Record<string, number> = {
  * one place rather than a magic number in the arithmetic. */
 const DEFAULT_BYTES_PER_PIXEL = 4;
 
+/** How wide one pixel of a format is in the bytes a texture's contents arrive as, which
+ * is what the WebGPU backend counts a row of them by. */
+export const bytesPerPixel = (format: GPUTextureFormat): number => BYTES_PER_PIXEL[format] ?? DEFAULT_BYTES_PER_PIXEL;
+
 /** The bytes one texture takes at a given frame size, base level plus every mip
  * level where it carries a ladder. A mip level is half the size of the one above
  * it, floored, down to one pixel, which is exactly the ladder both backends
  * build, so the sum is deterministic rather than the ~4/3 approximation. */
 function textureBytes(resource: TextureResource, size: { width: number; height: number }): number {
   const { width, height } = sizeAt(resource.size, size);
-  const perPixel = BYTES_PER_PIXEL[resource.format] ?? DEFAULT_BYTES_PER_PIXEL;
+  const perPixel = bytesPerPixel(resource.format);
   const samples = resource.samples ?? 1;
   if (resource.mips !== 'generate') return width * height * perPixel * samples;
   // A texture carrying a ladder keeps one sample a pixel, so samples does not

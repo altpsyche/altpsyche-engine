@@ -108,6 +108,26 @@ const through = (format: GPUTextureFormat): Agreement => ({
   expect: [128, 128, 64],
 });
 
+/** The same, where the pass keeps four samples of each pixel and averages them. */
+const averaged = (format: GPUTextureFormat): Agreement => {
+  const plain = through(format);
+  const [writes, reads] = plain.frame.pipelines as [RenderPipelineSpec, RenderPipelineSpec];
+  return {
+    ...plain,
+    name: `${format} keeps what is written to it through an average of four`,
+    frame: {
+      ...plain.frame,
+      id: `agree-averaged-${format}`,
+      resources: [...plain.frame.resources, { kind: 'texture', size: { scale: 1 }, format, use: ['attachment'], samples: 4 }],
+      pipelines: [{ ...writes, samples: 4 }, reads],
+      passes: [
+        { pipeline: at(0), draws: COVER, colour: [{ resource: texture(1), clear: [0, 0, 0, 0], resolve: texture(0) }] },
+        plain.frame.passes[1]!,
+      ],
+    } as FrameGraph,
+  };
+};
+
 /** One pass reading a picture that arrived with contents, a pixel of it to a pixel. The
  * shader is the one `through` reads with, so a value outside 0 to 1 shows. */
 const arriving = (format: GPUTextureFormat, side: number, data: Uint8Array<ArrayBuffer>, expect: Agreement['expect']): Agreement => ({
@@ -197,6 +217,7 @@ const stacked = (format: GPUTextureFormat): Agreement => {
 export const AGREEMENTS: Agreement[] = [
   through('rgba16float'),
   through('rgba32float'),
+  averaged('rgba16float'),
   arriving('rgba32float', SIDE, new Uint8Array(new Float32Array(SIDE * SIDE * 4).map((_, i) => [2, -0.5, 0.25, 1][i % 4]!).buffer), [128, 128, 64]),
   // An odd width, one byte a pixel: a row read as if it were padded to four shifts the
   // lit column away from the middle.

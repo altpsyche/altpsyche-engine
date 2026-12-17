@@ -52,11 +52,12 @@ interface PassPlanBlend {
 import { Arena } from '../resource/arena.js';
 import { refillBuffers } from '../resource/refill.js';
 import type { Handle, Range } from '../resource/arena.js';
+import type { WebGL2Texture } from '../graph/webgl2-formats.js';
 import type { GL2Geometry, GL2PerDraw } from '../submit/gl2.js';
 import { drawGL2Frame } from '../submit/gl2.js';
 import { PipelineCache, pipelineStructureOf } from '../pipeline/cache.js';
 import { sizeAt, followsFrame } from '../graph/refs.js';
-import { WEBGL2_DEPTHS, webgl2Attribute } from '../graph/webgl2-formats.js';
+import { WEBGL2_DEPTHS, WEBGL2_TEXTURES, webgl2Attribute } from '../graph/webgl2-formats.js';
 import { validate } from '../graph/validate.js';
 import { reflect } from '../toy/reflect.js';
 
@@ -90,6 +91,29 @@ function modeOfTopology(gl: WebGL2RenderingContext, topology: GPUPrimitiveTopolo
     default:
       throw new Error(`the geometry ${geometryIndex} on "${frameId}" declares topology "${topology as string}", which this backend does not draw`);
   }
+}
+
+/** The pair an sRGB picture is shown through: the three corners worked out from the vertex
+ * number, and the texel under each pixel encoded the way the format stores it. */
+const ENCODE_VERTEX = `#version 300 es
+void main() { gl_Position = vec4(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID >> 1) * 4 - 1), 0.0, 1.0); }`;
+const ENCODE_FRAGMENT = `#version 300 es
+precision highp float;
+uniform highp sampler2D u_shown;
+uniform vec2 u_scale;
+out vec4 stored;
+void main() {
+  vec4 light = texelFetch(u_shown, ivec2(gl_FragCoord.xy * u_scale), 0);
+  stored = vec4(mix(light.rgb * 12.92, 1.055 * pow(light.rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, light.rgb)), light.a);
+}`;
+
+/** A texture's contents in the array WebGL asks for with each type. The bytes are copied
+ * only where they start off the boundary that array needs. */
+function viewOf(type: WebGL2Texture['type'], bytes: Uint8Array<ArrayBuffer>): ArrayBufferView<ArrayBuffer> {
+  if (type === 'UNSIGNED_BYTE') return bytes;
+  const Kind = type === 'FLOAT' ? Float32Array : type === 'HALF_FLOAT' ? Uint16Array : Uint32Array;
+  const held = bytes.byteOffset % Kind.BYTES_PER_ELEMENT === 0 ? bytes : bytes.slice();
+  return new Kind(held.buffer, held.byteOffset, held.byteLength / Kind.BYTES_PER_ELEMENT);
 }
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
@@ -294,6 +318,12 @@ export function createWebGL2Backend(
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false }) as WebGL2RenderingContext | null;
   if (!gl) return null;
 
+  // WebGL gives a context an extension only once it is asked for by name, and
+  // `gpu/select.ts` reads `float-target` and `float-blend` off the list of what it could
+  // have. Asking here is what makes that answer true. A context with none of them
+  // answers null and draws everything else.
+  for (const name of ['EXT_color_buffer_float', 'EXT_float_blend', 'OES_texture_float_linear']) gl.getExtension(name);
+
   // One arena for the backend's whole life. Every buffer this backend allocates —
   // the quad it shares across programs, the uniform block each program owns, the
   // per-draw slices (item 27) and the read-only storage buffers (item 92) — is
@@ -327,6 +357,15 @@ export function createWebGL2Backend(
       depth: format.startsWith('depth'),
       stencil: format.includes('stencil'),
     };
+  };
+
+  /** The three enums a colour format comes to on this context. `graph/webgl2-formats.ts`
+   * holds the rows and `refusal` names a format outside them, so the throw is reached by
+   * a caller that skipped it. */
+  const colourOf = (frame: FrameGraph, index: number, format: GPUTextureFormat) => {
+    const row = WEBGL2_TEXTURES[format];
+    if (!row) throw new Error(`the frame for "${frame.id}" keeps resource ${index} in ${format}, which this backend has no texture for`);
+    return { internal: gl[row.internal], format: gl[row.format], type: gl[row.type], view: row.type };
   };
 
   // The comparison a depth test runs, by the name §8's `compare` gives it: a
@@ -585,6 +624,44 @@ export function createWebGL2Backend(
     gl.blitFramebuffer(0, top, from.width, bottom, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  };
+
+  /** The program an sRGB picture is shown through, made for the first frame that shows
+   * one and deleted with the backend. */
+  let encoder: { program: WebGLProgram; scale: WebGLUniformLocation | null } | null = null;
+
+  /**
+   * Lands a picture kept in an sRGB format on the surface as the bytes it was stored in.
+   *
+   * **A blit cannot do it.** WebGL 2 turns an sRGB source back to light on the way
+   * through a blit and stores that in a surface that is not sRGB, so every shade came
+   * out darker than WebGPU's, whose copy moves bytes. This reads the light and encodes it
+   * again. **To reverse**, send these formats through the blit with the rest. **What
+   * would change the answer**: a surface that is itself sRGB, which would need the canvas
+   * to be one too.
+   */
+  const showEncoded = (texture: WebGLTexture, across: number, down: number, onto: { framebuffer: WebGLFramebuffer; width: number; height: number }) => {
+    if (encoder === null) {
+      const program = gl.createProgram() as WebGLProgram;
+      for (const [type, source] of [[gl.VERTEX_SHADER, ENCODE_VERTEX], [gl.FRAGMENT_SHADER, ENCODE_FRAGMENT]] as const) {
+        const shader = compile(gl, type, source);
+        gl.attachShader(program, shader);
+        gl.deleteShader(shader);
+      }
+      gl.linkProgram(program);
+      encoder = { program, scale: gl.getUniformLocation(program, 'u_scale') };
+    }
+    // What the last pass left on would clip this draw or mix it.
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.STENCIL_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, onto.framebuffer);
+    gl.viewport(0, 0, onto.width, onto.height);
+    gl.useProgram(encoder.program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform2fv(encoder.scale, [across / onto.width, down / onto.height]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
   surfaceOf();
@@ -847,6 +924,8 @@ export function createWebGL2Backend(
       const framebufferArena = new Arena<WebGLFramebuffer>((framebuffer) => gl.deleteFramebuffer(framebuffer));
       interface TextureRecord {
         spec: TextureResource;
+        /** The format it is kept in, in this context's own enums. */
+        kept: ReturnType<typeof colourOf>;
         handle: Handle;
         fboHandle: Handle | null;
         follows: boolean;
@@ -877,8 +956,15 @@ export function createWebGL2Backend(
         // content texture does not follow the frame — refused above where it would —
         // so `buildTexture` runs once for it and the bytes are counted once.
         const contents = record.spec.data ?? null;
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, across, down, 0, gl.RGBA, gl.UNSIGNED_BYTE, contents);
-        if (contents) arena.wrote(contents.byteLength);
+        const { internal, format, type, view } = record.kept;
+        // Rows arrive packed, and the context takes them padded to four bytes unless it
+        // is told, which matters to every format narrower than that.
+        if (contents) gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texImage2D(gl.TEXTURE_2D, 0, internal, across, down, 0, format, type, contents && viewOf(view, contents));
+        if (contents) {
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+          arena.wrote(contents.byteLength);
+        }
         // A ladder is generated off the level-0 contents (item 50): the card averages
         // every level below the first down to a single pixel, the steps the WebGPU
         // backend draws by hand, and how many there are it works out from the size. It
@@ -910,6 +996,7 @@ export function createWebGL2Backend(
       for (const { index, spec } of colourSpecs) {
         const record: TextureRecord = {
           spec,
+          kept: colourOf(frame, index, spec.format),
           handle: own(textureArena, () => gl.createTexture() as WebGLTexture),
           fboHandle: spec.use.includes('attachment')
             ? own(framebufferArena, () => gl.createFramebuffer() as WebGLFramebuffer)
@@ -1034,6 +1121,7 @@ export function createWebGL2Backend(
       // same words.
       interface MultisampleRecord {
         spec: TextureResource;
+        internal: number;
         handle: Handle;
         fboHandle: Handle;
         samples: number;
@@ -1047,7 +1135,7 @@ export function createWebGL2Backend(
         record.width = across;
         record.height = down;
         gl.bindRenderbuffer(gl.RENDERBUFFER, renderbufferArena.resolve(record.handle));
-        gl.renderbufferStorageMultisample(gl.RENDERBUFFER, record.samples, gl.RGBA8, across, down);
+        gl.renderbufferStorageMultisample(gl.RENDERBUFFER, record.samples, record.internal, across, down);
         gl.bindFramebuffer(gl.FRAMEBUFFER, framebufferArena.resolve(record.fboHandle));
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, renderbufferArena.resolve(record.handle));
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1056,6 +1144,7 @@ export function createWebGL2Backend(
         const samples = withinDevice(index, spec.samples as number);
         const record: MultisampleRecord = {
           spec,
+          internal: colourOf(frame, index, spec.format).internal,
           handle: own(renderbufferArena, () => gl.createRenderbuffer() as WebGLRenderbuffer),
           fboHandle: own(framebufferArena, () => gl.createFramebuffer() as WebGLFramebuffer),
           samples,
@@ -1898,7 +1987,9 @@ export function createWebGL2Backend(
           // would save the copy and put the condition back.
           if (shown !== undefined) {
             const record = textures.get(indexOf(shown)) as TextureRecord;
-            if (record.fboHandle !== null) {
+            if (record.kept.internal === gl.SRGB8_ALPHA8) {
+              showEncoded(textureArena.resolve(record.handle), record.width, record.height, onto);
+            } else if (record.fboHandle !== null) {
               gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebufferArena.resolve(record.fboHandle));
               gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, onto.framebuffer);
               gl.blitFramebuffer(0, 0, record.width, record.height, 0, 0, onto.width, onto.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
@@ -2017,6 +2108,10 @@ export function createWebGL2Backend(
         gl.deleteFramebuffer(surface.framebuffer);
         gl.deleteTexture(surface.texture);
         surface = null;
+      }
+      if (encoder !== null) {
+        gl.deleteProgram(encoder.program);
+        encoder = null;
       }
     },
   };

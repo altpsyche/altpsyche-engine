@@ -55,6 +55,7 @@ import type { DrawnGeometry, FramePlan } from '../submit/plan.js';
 import { runFrame, issueDraws } from '../submit/execute.js';
 import type { ResolvedGeometry, ResolvedRun } from '../submit/execute.js';
 import { frameStores, mergeGroups } from '../graph/attachments.js';
+import { bytesPerPixel } from '../graph/cost.js';
 import { PIPELINE_CACHE_LIMIT, PipelineCache, pipelineStructureOf } from '../pipeline/cache.js';
 
 /** What the pipeline cache holds for one structure: the compiled pipeline and the
@@ -255,10 +256,29 @@ export function createWebGPUBackend(
 
   /** The pipeline, the sampler and the layout the ladder is drawn with, built once
    * for the backend rather than per texture, since every ladder is drawn the same
-   * way. It is built on the first ladder so a backend drawing none never makes it. */
-  let ladder: { pipeline: GPURenderPipeline; layout: GPUBindGroupLayout; sampler: GPUSampler } | null = null;
-  const ladderParts = () => {
-    if (ladder) return ladder;
+   * way. It is built on the first ladder so a backend drawing none never makes it.
+   *
+   * The pipeline is one per format, because a pipeline names the format it draws into
+   * and a ladder is drawn into the texture's own. */
+  let ladder: { layout: GPUBindGroupLayout; sampler: GPUSampler; pipelines: Map<GPUTextureFormat, GPURenderPipeline> } | null = null;
+  const ladderParts = (format: GPUTextureFormat) => {
+    const { layout, sampler, pipelines } = (ladder ??= ladderBase());
+    let pipeline = pipelines.get(format);
+    if (!pipeline) {
+      pipeline = device.createRenderPipeline({
+        layout: device.createPipelineLayout({ label: 'ladder-layout', bindGroupLayouts: [layout] }),
+        vertex: { module: fullscreen, entryPoint: 'main' },
+        fragment: {
+          module: device.createShaderModule({ label: 'ladder', code: DOWNSAMPLE }),
+          entryPoint: 'main',
+          targets: [{ format }],
+        },
+      });
+      pipelines.set(format, pipeline);
+    }
+    return { layout, sampler, pipeline };
+  };
+  const ladderBase = () => {
     const layout = device.createBindGroupLayout({
       label: 'ladder-bindings',
       entries: [
@@ -266,29 +286,20 @@ export function createWebGPUBackend(
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
       ],
     });
-    ladder = {
+    return {
       layout,
       sampler: arena.resolve(
         arena.allocate(() => device.createSampler({ label: 'averaging', magFilter: 'linear', minFilter: 'linear' }))
       ) as GPUSampler,
-      pipeline: device.createRenderPipeline({
-        layout: device.createPipelineLayout({ label: 'ladder-layout', bindGroupLayouts: [layout] }),
-        vertex: { module: fullscreen, entryPoint: 'main' },
-        fragment: {
-          module: device.createShaderModule({ label: 'ladder', code: DOWNSAMPLE }),
-          entryPoint: 'main',
-          targets: [{ format: FORMAT }],
-        },
-      }),
+      pipelines: new Map<GPUTextureFormat, GPURenderPipeline>(),
     };
-    return ladder;
   };
 
   /** Draws every level of one texture from the level above it, in order, since
    * each level reads what the pass before it wrote. It runs when the texture is
    * built rather than every frame, because the contents it averages arrive once. */
   const fillLadder = (texture: GPUTexture, levels: number) => {
-    const parts = ladderParts();
+    const parts = ladderParts(texture.format);
     const encoder = device.createCommandEncoder();
     for (let level = 1; level < levels; level++) {
       const run = encoder.beginRenderPass({
@@ -941,7 +952,7 @@ export function createWebGPUBackend(
             textures.set(index, built);
 
             if (resource.data) {
-              device.queue.writeTexture({ texture: built }, resource.data, { bytesPerRow: across * 4 }, [across, down]);
+              device.queue.writeTexture({ texture: built }, resource.data, { bytesPerRow: across * bytesPerPixel(resource.format) }, [across, down]);
             }
             // After the contents, because each level is an average of the level
             // above it and the first level is what arrived.

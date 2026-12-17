@@ -75,6 +75,7 @@ const CONSTANTS = {
   // (item 46). Each is the specification's own number, so a test reading one
   // reads the value a driver would see.
   TEXTURE_2D: 0x0de1,
+  UNPACK_ALIGNMENT: 0x0cf5,
   TEXTURE0: 0x84c0,
   TEXTURE_MIN_FILTER: 0x2801,
   TEXTURE_MAG_FILTER: 0x2800,
@@ -516,6 +517,7 @@ export function createFakeGL({ context = true } = {}): FakeGL {
       record('texParameteri', { target, pname, param }),
     // The card averages a ladder off level 0 (item 50); the fake records the call
     // so a test can see the ladder generated when the contents arrive.
+    pixelStorei: (pname: number, value: number) => record('pixelStorei', { pname, value }),
     generateMipmap: (target: number) => record('generateMipmap', { target }),
 
     // Framebuffers, one per texture a pass draws into, and the blit that shows a
