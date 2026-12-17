@@ -32,6 +32,10 @@ import type { RenderPassSpec, FrameGraph } from './types.js';
 import { isRenderPass } from './types.js';
 import { indexOf } from './handles.js';
 
+/** What a pass drawing the frame itself starts it at. Such a pass names no colour, so it
+ * has no `clear` to say it in, and both backends start it here. */
+export const FRAME_CLEAR: [number, number, number, number] = [0, 0, 0, 1];
+
 /** Whether each attachment a render pass writes is kept — stored — or may be
  * discarded. `colour` is one flag per colour attachment in the pass's order; a
  * pass writing the frame target rather than textures of its own carries a single

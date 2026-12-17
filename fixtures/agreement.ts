@@ -279,6 +279,30 @@ export const AGREEMENTS: Agreement[] = [
     expect: [0, 0, 0],
   },
   {
+    // The second pass leaves a rectangle in one corner, and the third draws nothing.
+    name: 'a clear covers the frame after a pass that wrote only a corner',
+    frame: frame('agree-clear-after-scissor', {
+      resources: [{ kind: 'uniform', block: uniformBlockOf(wgslOf('held-back')) }, target('rgba8unorm')],
+      pipelines: [
+        pipeline('flat', 'cover', 'shade'),
+        pipeline('flat', 'cover', 'shade', { targets: [{ format: 'rgba8unorm' }] }),
+        pipeline('held-back', 'cover', 'shade', { bindings: [binds(0, uniform(0))] }),
+      ],
+      passes: [
+        { pipeline: at(0), draws: COVER },
+        {
+          pipeline: at(1),
+          draws: COVER,
+          colour: [{ resource: texture(1), clear: [0, 0, 0, 1] }],
+          scissor: { x: 0, y: 0, width: 4, height: 4 },
+        },
+        { pipeline: at(2), draws: COVER },
+      ],
+    }),
+    feeds: [{ u_on: 0 }],
+    expect: [0, 0, 0],
+  },
+  {
     name: 'a timed pass draws where nothing can time it',
     frame: frame('agree-timed', {
       resources: [{ kind: 'buffer', bytes: 16, access: 'read' }],

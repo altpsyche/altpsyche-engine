@@ -56,6 +56,7 @@ import type { WebGL2Texture } from '../graph/webgl2-formats.js';
 import type { GL2Geometry, GL2PerDraw } from '../submit/gl2.js';
 import { drawGL2Frame } from '../submit/gl2.js';
 import { PipelineCache, pipelineStructureOf } from '../pipeline/cache.js';
+import { FRAME_CLEAR } from '../graph/attachments.js';
 import { readsOf, sizeAt, followsFrame } from '../graph/refs.js';
 import { WEBGL2_DEPTHS, WEBGL2_TEXTURES, webgl2Attribute } from '../graph/webgl2-formats.js';
 import { validate } from '../graph/validate.js';
@@ -1853,7 +1854,19 @@ export function createWebGL2Backend(
             gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
             const passWidth = primary ? primary.width : width;
             const passHeight = primary ? primary.height : height;
-            if (plan.targets.length > 1) {
+            // **A clear is clipped by the scissor test**, and the pass before this one may
+            // have left a rectangle on. WebGPU clears the whole attachment whatever the
+            // pass scissors, so the test is off until the draws set it.
+            if (hasScissor) gl.disable(gl.SCISSOR_TEST);
+            // A pass that draws the frame itself starts it black, which is what WebGPU
+            // does with it. Left alone, a pass that covers only part of the frame showed
+            // the frame before it through the rest (item 31 step 4). **To reverse**, drop
+            // the arm. **What would change the answer**: a pass that could say it keeps
+            // the frame, which no field says on either backend.
+            if (plan.targets.length === 0) {
+              gl.clearColor(...FRAME_CLEAR);
+              gl.clear(gl.COLOR_BUFFER_BIT);
+            } else if (plan.targets.length > 1) {
               // The fragment stage's output i is written to colour point i, and each
               // attachment is cleared through its own point so two targets can clear
               // to different colours where one `clearColor` could not.

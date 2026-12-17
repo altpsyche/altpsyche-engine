@@ -21,6 +21,7 @@
  * `composite` receives is the finished target texture, and what it does with it is
  * the backend's business.
  */
+import { FRAME_CLEAR } from '../graph/attachments.js';
 import type { DrawSpec, ScissorRect, StencilMode } from '../graph/types.js';
 import { STENCIL_STATES, drawsCorners, drawsIndirectly } from '../graph/types.js';
 
@@ -157,10 +158,6 @@ export interface FrameExecution {
   into: GPUTexture | undefined;
 }
 
-/** The colour a pass writing no textures of its own clears the frame to. The
- * frame target is always presented, so it is always stored. */
-const BLACK: [number, number, number, number] = [0, 0, 0, 1];
-
 /**
  * Records one frame's passes onto a single encoder and submits it, exactly as the
  * WebGPU backend's `draw` did before this was its own layer. Every pass of the
@@ -225,7 +222,7 @@ export function runFrame(exec: FrameExecution): void {
       // was turned with the swap where the frame was resolved, so this
       // neither looks a name up nor knows a swap happened.
       colorAttachments: (
-        run.colour ?? [{ texture: target, resolveInto: undefined, clear: BLACK, store: true }]
+        run.colour ?? [{ texture: target, resolveInto: undefined, clear: FRAME_CLEAR, store: true }]
       ).map((attachment) => ({
         view: viewOf(attachment.texture),
         // Where the samples of this attachment are averaged at the end of
