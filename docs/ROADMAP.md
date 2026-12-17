@@ -66,9 +66,10 @@ under `gate:pack`**, and **1,136 node tests over 92 files**, **all re-taken on 2
 with items 25 to 27 and 31 to 37 open.** Against `0.8.0`'s 1,060 over 88, the node tests grew by
 seventy-six and four files and the surface checks by five, all of them items 28, 29, 30 and 38. The
 door carries **73 run-time names** as counted on 2026-09-14, and no release since has added one.
-**No card has read the `0.9.0` tree.** The last reading was taken on 2026-12-17 at item 30's step 3, 38
-PASS and 0 FAIL on `nvidia / blackwell`, and two changes to what runs have landed since: the clock's,
-and item 38's.
+**The card read the `0.9.0` tree on 2026-12-17**: 38 PASS and 0 FAIL on `nvidia / blackwell`, eleven
+presets compared with nine at 0 of 1,440,000 channels differing, `core-texture` at 51 and
+`core-target` at 1, both at worst 1, the widened list empty. `0.8.0` reads the same two counts on
+that card, so this release did not move them.
 
 **Three of those numbers moved since 2026-09-12 and not one of them is an improvement.** The line
 above read 19 on the recording contract, 33 corpus draws and 989 node tests over 84 files. The

@@ -45,6 +45,31 @@ field names are `probe()`'s. Both came from a software renderer: that machine's 
 card is reachable through WebGL 2 but not, headless, through a WebGPU adapter. This is exactly
 why the three-state reading and the SwiftShader assertion exist.
 
+### 2026-12-17, Linux, the prepared `0.9.0` tree is read on a card, and two counts moved before it did
+
+Taken at `eb60826`, the commit that prepares `0.9.0`, before any tag. The gate was run twice there and
+once at the published `0.8.0`, on the same machine within the hour.
+
+```
+PASS the adapter is the card  nvidia / blackwell
+     18 adapter features, 0.3 GiB buffer ceiling
+     WebGL 2 in the same browser reports ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5080/PCIe/SSE2, OpenGL 4.5.0)
+PASS core-texture on both backends  hard jumps 0 against 0, worst 1, 51 of 1,440,000 channels differ
+PASS core-target on both backends  hard jumps 26856 against 26856, worst 1, 1 of 1,440,000 channels differ
+```
+
+**38 PASS and 0 FAIL in all three runs**, on driver 620.85.02, which `nvidia-smi` gives. The other
+nine presets compared across the backends read 0 of 1,440,000 channels.
+
+**Two counts differ from the reading of 2026-09-26, and this release did not move them.** `core-texture`
+read 40 then and reads 51, and `core-target` read 0 and reads 1, both at worst 1 against a tolerance
+of 8. `0.8.0` reads 51 and 1 on this card today as well. What did move them is not known: no driver
+version was written down in September, so the driver cannot be named.
+
+**What this row cannot say.** No preset hands a refused frame in again or leaves a tab hidden, so what
+`0.9.0` changed there was drawn over and not exercised. A headed browser here gives back nothing for
+an `OffscreenCanvas`, so that fix has been seen on the software renderer alone.
+
 ### 2026-09-19, Linux, the released `0.6.1` tree is read on a card, and not one number moved
 
 **This is the reading `0.6.1` shipped without.** That release's own message said so plainly:
