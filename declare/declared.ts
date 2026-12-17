@@ -215,10 +215,16 @@ export function declaredFrame(
   // say how many and may read no field at a location. Each mistake is a pipeline
   // the driver refuses after the fact rather than a picture that comes out wrong.
   const primitives = new Map((declared.geometry ?? []).map((one) => [one.name, one]));
-  const drawn = new Map<string, { geometry?: string; vertex: string }>();
+  const drawn = new Map<string, { geometry?: string; vertex: string } & Pick<RenderPipelineSpec, 'cullMode' | 'frontFace'>>();
   for (const pass of declared.passes) {
     if (pass.vertices !== undefined && pass.vertex === undefined) {
       throw new Error(`the pass on "${pass.pipeline}" of "${id}" places ${pass.vertices} corners and names no vertex stage to place them`);
+    }
+    // Those corners are one triangle over the whole frame, so a face culled there is
+    // all of the picture or none of it, and a dispatch draws no triangle at all.
+    const facing = pass.cullMode !== undefined ? 'cullMode' : pass.frontFace !== undefined ? 'frontFace' : undefined;
+    if (facing && pass.vertex === undefined) {
+      throw new Error(`the pass on "${pass.pipeline}" of "${id}" names a ${facing} and places no triangle of its own`);
     }
     // The backend's own corners carry no copy number to the shader, so every copy
     // past the first draws the same pixels again. A pass slicing a buffer per draw
@@ -294,7 +300,15 @@ export function declaredFrame(
     if (already && (already.geometry !== pass.geometry || already.vertex !== pass.vertex)) {
       throw new Error(`the frame for "${id}" runs "${pass.pipeline}" over two different geometries`);
     }
-    drawn.set(pass.pipeline, { ...(pass.geometry !== undefined ? { geometry: pass.geometry } : {}), vertex: pass.vertex });
+    if (already && (already.cullMode !== pass.cullMode || already.frontFace !== pass.frontFace)) {
+      throw new Error(`the frame for "${id}" runs "${pass.pipeline}" under two different faces`);
+    }
+    drawn.set(pass.pipeline, {
+      ...(pass.geometry !== undefined ? { geometry: pass.geometry } : {}),
+      vertex: pass.vertex,
+      ...(pass.cullMode !== undefined ? { cullMode: pass.cullMode } : {}),
+      ...(pass.frontFace !== undefined ? { frontFace: pass.frontFace } : {}),
+    });
   }
   // A pipeline is built once with whatever vertex stage a pass gave it, so a pass
   // naming none would run that stage over the backend's three corners.
@@ -898,6 +912,8 @@ export function declaredFrame(
           ...(drawn.get(name)?.geometry !== undefined
             ? { geometry: vertices(nameIndex.get(drawn.get(name)!.geometry!)!) }
             : {}),
+          ...(drawn.get(name)?.cullMode !== undefined ? { cullMode: drawn.get(name)!.cullMode } : {}),
+          ...(drawn.get(name)?.frontFace !== undefined ? { frontFace: drawn.get(name)!.frontFace } : {}),
           bindings: bindingsOf(name),
           ...(draws && draws.targets.length > 0 ? { targets: draws.targets } : {}),
           ...(draws?.samples ? { samples: draws.samples } : {}),

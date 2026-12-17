@@ -576,6 +576,12 @@ export function createWebGL2Backend(
     };
   };
 
+  /** The face one pipeline throws away, or null where it draws both (item 33). */
+  const cullOf = (spec: PipelineSpec): number | null => {
+    if (spec.kind !== 'render' || spec.cullMode === undefined || spec.cullMode === 'none') return null;
+    return spec.cullMode === 'front' ? gl.FRONT : gl.BACK;
+  };
+
   let width = canvas.width;
   let height = canvas.height;
 
@@ -1282,6 +1288,11 @@ export function createWebGL2Backend(
       // has the call stream it had.
       const hasBlend = frame.pipelines.some((spec) => blendOf(spec) !== null);
 
+      // The same question for the face a pipeline culls and for the winding it calls the
+      // front (item 33). A frame that names neither sets its winding once, as it did.
+      const hasCull = frame.pipelines.some((spec) => cullOf(spec) !== null);
+      const hasWinding = frame.pipelines.some((spec) => spec.kind === 'render' && spec.frontFace !== undefined);
+
       // The same question for the scissor (item 16), asked of the frame's passes
       // because a scissor is pass state: a frame where one pass scissors and another
       // does not must turn the test off for the second, since WebGL 2 keeps one
@@ -1463,6 +1474,10 @@ export function createWebGL2Backend(
         // `constant` is the colour the `constant` factors read, absent where no
         // factor reads one.
         blend: PassPlanBlend | null;
+        // The face this pass throws away, in the card's own number, or null where it
+        // draws both, and whether its front is wound clockwise (item 33).
+        cull: number | null;
+        clockwise: boolean;
       }
 
       // The per-draw uniform buffers, each allocated through the backend's buffer
@@ -1779,6 +1794,8 @@ export function createWebGL2Backend(
           // `per-target-blend`, which this backend has not got, so `refusal` has
           // already turned such a frame away.
           blend: blendOf(spec),
+          cull: cullOf(spec),
+          clockwise: spec.frontFace === 'cw',
           // The rectangle this pass may write into, carried in the top-left origin
           // it is declared in; `drawGL2Frame` owns the flip to this API's
           // bottom-left one (item 16). It is the pass's own rather than the
@@ -2016,6 +2033,18 @@ export function createWebGL2Backend(
                 gl.disable(gl.BLEND);
               }
             }
+            // The face this pass throws away and which winding is its front (item 33).
+            // A pass that names none turns the one before it off, as a blend does. A
+            // translated frame's clip space is the other way up, so what it calls
+            // clockwise is counter-clockwise by the time it is here.
+            if (hasCull) {
+              if (plan.cull === null) gl.disable(gl.CULL_FACE);
+              else {
+                gl.enable(gl.CULL_FACE);
+                gl.cullFace(plan.cull);
+              }
+            }
+            if (hasWinding) gl.frontFace(plan.clockwise === topFirst ? gl.CCW : gl.CW);
             gl.useProgram(plan.program);
             for (const read of plan.sampled) {
               const source = textureAt(read.texture, turn);
@@ -2078,14 +2107,15 @@ export function createWebGL2Backend(
           // frame that does not. Ending every frame with the test off closes that
           // without a second rule.
           gl.disable(gl.SCISSOR_TEST);
-          // **Blend, depth and the mask end off for the same reason.** A frame that names
+          // **Blend, depth, the mask and the culled face end off for the same reason.** A frame that names
           // none of them touches none of them, so one drawn next on this backend was mixed
           // by this one's blend. They go off here, in the frame that turned them on, and
           // not at the start of every frame, which would cost a frame that never blends
-          // three calls. **To reverse**, drop the two lines and have `showEncoded` turn
+          // three calls. **To reverse**, drop the lines and have `showEncoded` turn
           // them off for itself again. **What would change the answer**: a backend that
           // remembers what is on and sets only what differs.
           if (hasBlend) gl.disable(gl.BLEND);
+          if (hasCull) gl.disable(gl.CULL_FACE);
           if (hasDepthStencil) for (const test of [gl.DEPTH_TEST, gl.STENCIL_TEST]) gl.disable(test);
           // The picture the frame names is landed on the surface by blitting its
           // texture onto it, where the passes drew into textures rather than the

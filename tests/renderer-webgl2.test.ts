@@ -789,6 +789,37 @@ describe('which way up a frame rasterises (item 20)', () => {
     expect(gl.of('frontFace').at(-1)).toMatchObject({ mode: CCW });
   });
 
+  it('turns the front a pipeline names round with the frame, and culls by it (item 33)', () => {
+    const faced = (frame: FrameGraph, faces: object): FrameGraph =>
+      ({ ...frame, pipelines: frame.pipelines.map((spec) => ({ ...spec, ...faces })) }) as FrameGraph;
+    const last = (frame: FrameGraph) => {
+      const { gl, backend } = backendOver();
+      backend.program(frame).draw();
+      return { mode: gl.of('frontFace').at(-1)?.mode, face: gl.of('cullFace').at(-1)?.face, gl };
+    };
+    const upsideDown: FrameGraph = { ...graph(), framebufferOrigin: 'top-left' } as FrameGraph;
+    expect(last(faced(graph(), { frontFace: 'cw' })).mode).toBe(CW);
+    expect(last(faced(graph(), { frontFace: 'ccw' })).mode).toBe(CCW);
+    expect(last(faced(upsideDown, { frontFace: 'cw' })).mode).toBe(CCW);
+    expect(last(faced(upsideDown, { frontFace: 'ccw' })).mode).toBe(CW);
+
+    // The card's own numbers, written here and not read off the double.
+    const CULL_FACE = 0x0b44;
+    expect(last(faced(graph(), { cullMode: 'front' })).face).toBe(0x0404);
+    const culled = last(faced(graph(), { cullMode: 'back' }));
+    expect(culled.face).toBe(0x0405);
+    expect(culled.gl.of('enable')).toContainEqual(expect.objectContaining({ cap: CULL_FACE }));
+    // It ends off, so a frame drawn next that names no face is not culled by this one.
+    expect(culled.gl.of('disable')).toContainEqual(expect.objectContaining({ cap: CULL_FACE }));
+
+    for (const faces of [{}, { cullMode: 'none' }]) {
+      const { gl } = last(faced(graph(), faces));
+      expect(gl.of('cullFace')).toHaveLength(0);
+      expect(gl.of('frontFace')).toHaveLength(1);
+      expect([...gl.of('enable'), ...gl.of('disable')]).not.toContainEqual(expect.objectContaining({ cap: CULL_FACE }));
+    }
+  });
+
   it('does not turn a top-first frame over on the way out, because it is already the right way up', async () => {
     const { gl, backend } = backendOver();
     backend.resize(2, 3);

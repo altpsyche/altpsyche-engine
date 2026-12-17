@@ -1848,7 +1848,11 @@ function buildPipelines(
                 },
               }
             : {}),
-          primitive: { topology: drawn ? drawn.vertices.topology : 'triangle-list' },
+          primitive: {
+            topology: drawn ? drawn.vertices.topology : 'triangle-list',
+            ...(spec.cullMode ? { cullMode: spec.cullMode } : {}),
+            ...(spec.frontFace ? { frontFace: spec.frontFace } : {}),
+          },
           // The count is spent here as well as on the attachment, because the
           // card takes it twice and reports a disagreement against whichever
           // call arrived second. Which count it is comes off the attachments

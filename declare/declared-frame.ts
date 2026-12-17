@@ -200,6 +200,13 @@ export interface DeclaredFrame {
      * is left out. Refused on a pass it cannot reach: the backend's own corners
      * carry no copy number to a shader, and a dispatch draws nothing. */
     instances?: DeclaredCount;
+    /** Which face of a triangle this pass throws away, and which way its front is wound,
+     * in the card's own words. Absent, both faces are drawn and the front is
+     * counter-clockwise. They belong to the pipeline this becomes, so two passes over one
+     * fragment stage say the same thing, and a pass that places no triangle of its own
+     * may not name them. `RenderPipelineSpec` says what each does. */
+    cullMode?: GPUCullMode;
+    frontFace?: GPUFrontFace;
     /** That this pass draws its geometry once per record of a per-draw uniform
      * buffer, each draw pointed at one slice by the byte offset it names. `buffer`
      * is the uniform the source binds the record through, `slice` is the width of

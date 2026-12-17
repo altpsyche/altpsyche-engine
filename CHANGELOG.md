@@ -74,6 +74,11 @@ one byte of a binding, one pixel of a texture or one colour too many is refused 
 both numbers, where the driver used to answer. Leave `limits` out and nothing changes. The type is
 `DeviceCeilings`.
 
+### Added: a pipeline says which face it culls
+
+`cullMode` and `frontFace` on a render pipeline, or on a pass you hand `declaredFrame`, in WebGPU's own
+words. Both backends play them. Leave them out and both faces are drawn, as before.
+
 ### Added: a uniform block may use WGSL's short names
 
 `uniformBlockOf` threw on `vec3f`, `vec2i` or `mat4x4f`. It lays each out as the long name it stands for,

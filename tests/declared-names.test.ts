@@ -516,6 +516,26 @@ describe('a vertex stage drawing with no geometry', () => {
     expect(made.passes[1]).toMatchObject({ draws: [{ indirect: buffer(2) }] });
   });
 
+  it('hands the face it culls and its winding to the pipeline it becomes', () => {
+    const faced = (pass: Partial<DeclaredFrame['passes'][number]>) =>
+      declaredFrame('splat', SPLAT, { ...SPLAT_FRAME, passes: [SPLAT_FRAME.passes[0]!, { ...SPLAT_FRAME.passes[1]!, ...pass }] });
+    const { pipelines } = faced({ cullMode: 'back', frontFace: 'cw' });
+    expect(pipelines.find((one) => one.kind === 'render')).toMatchObject({ cullMode: 'back', frontFace: 'cw' });
+    const bare = faced({}).pipelines.find((one) => one.kind === 'render')!;
+    expect('cullMode' in bare || 'frontFace' in bare).toBe(false);
+  });
+
+  it('is refused where a face is named and no triangle is placed, or two passes disagree on it', () => {
+    refused({ vertex: undefined, vertices: undefined, instances: undefined, cullMode: 'back' }, /names a cullMode and places no triangle of its own/);
+    refused({ vertex: undefined, vertices: undefined, instances: undefined, frontFace: 'cw' }, /names a frontFace and places no triangle of its own/);
+    const [place, shade] = SPLAT_FRAME.passes as [DeclaredFrame['passes'][number], DeclaredFrame['passes'][number]];
+    const passes = (first: typeof shade, then: typeof shade) => () => declaredFrame('splat', SPLAT, { ...SPLAT_FRAME, passes: [first, then] });
+    expect(passes({ ...place, cullMode: 'back' }, shade)).toThrow(/names a cullMode and places no triangle of its own/);
+    expect(() =>
+      declaredFrame('splat', SPLAT, { ...SPLAT_FRAME, passes: [place, { ...shade, cullMode: 'back' }, shade] })
+    ).toThrow(/runs "shade" under two different faces/);
+  });
+
   const refused = (pass: Partial<DeclaredFrame['passes'][number]>, pattern: RegExp, code = SPLAT) =>
     expect(() =>
       declaredFrame('splat', code, { ...SPLAT_FRAME, passes: [SPLAT_FRAME.passes[0]!, { ...SPLAT_FRAME.passes[1]!, ...pass }] })

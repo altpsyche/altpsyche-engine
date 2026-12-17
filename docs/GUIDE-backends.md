@@ -192,6 +192,9 @@ a factor reading a second fragment output, and a pass whose targets draw under *
 blends. **A target naming no blend counts as a state of its own** there, because a colour written
 straight in is not the same as one mixed with what was there.
 
+**Culling a face needs no capability either.** `cullMode` and `frontFace` mean the same on both, and
+WebGL 2 turns the winding round for a translated frame, which it draws the other way up.
+
 **Every need a graph shows is read off the graph**: compute from a compute pipeline, the two
 storage names from how a texture is used, `indirect` and `occlusion` from a pass, and so on. A caller
 never has to remember to put one in `requires`. Three are left for `requires`:

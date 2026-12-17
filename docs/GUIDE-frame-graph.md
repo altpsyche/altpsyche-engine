@@ -130,6 +130,13 @@ for, so a graph states what it intends to do with a texture and no more.
 depends on the order the indices were written in, so the generator that wrote them is what
 answers for it.
 
+**`cullMode` and `frontFace`** belong to the pipeline. `cullMode: 'back'` throws a triangle away
+before it is shaded where it faces away from the camera, which is the far side of any closed solid and
+changes nothing a reader sees. Both faces are drawn where you leave it out. A front is wound
+counter-clockwise on the screen, and `frontFace: 'cw'` says yours are the other way round. Both
+backends read them alike, and a pass given to `declaredFrame` names them under the same two names.
+`cost` does not move, since it counts what is asked for and not the pixels a card shades.
+
 ## Filling in the text
 
 The graph above has empty source text. A graph names its documents and a loader fills them

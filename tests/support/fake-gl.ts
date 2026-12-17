@@ -140,6 +140,7 @@ const CONSTANTS = {
   // a recorded call against `gl.SRC_ALPHA` is reading the value a card would have
   // been given rather than one this file invented.
   BLEND: 0x0be2,
+  CULL_FACE: 0x0b44,
   FUNC_ADD: 0x8006,
   FUNC_SUBTRACT: 0x800a,
   FUNC_REVERSE_SUBTRACT: 0x800b,
@@ -418,6 +419,7 @@ export function createFakeGL({ context = true } = {}): FakeGL {
      * and a preset that cuts a hole by winding, as `core-count` does with the
      * stencil, cuts it in the wrong square if this is left alone. */
     frontFace: (mode: number) => record('frontFace', { mode }),
+    cullFace: (face: number) => record('cullFace', { face }),
     /** A write into a buffer that already exists, which is what a refill is
      * (item 18). Kept apart from `bufferData` on purpose: the distinction the
      * backend is making is exactly that it does *not* respecify the store, and a

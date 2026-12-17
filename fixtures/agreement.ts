@@ -412,6 +412,66 @@ const fedRepeats = (): Agreement[] =>
     };
   });
 
+/**
+ * Two triangles over one another, wound opposite ways, each adding a colour of its own to
+ * a target (item 33 step 2). The first adds red, and blue besides where it is a front, and
+ * the second adds green.
+ */
+const wound = (id: string, states: Pick<RenderPipelineSpec, 'cullMode' | 'frontFace'>[]): FrameGraph => {
+  const adds = { targets: [{ ...RGBA[0], blend: { color: ONTO, alpha: ONTO } }], bindings: [binds(0, uniform(0))] };
+  const fedVertex = adds.bindings.map((one): BindingSpec => ({ ...one, visibility: ['vertex', 'fragment'] }));
+  const passes = states.flatMap((_, which) => [which * 2, which * 2 + 1]);
+  return frame(`agree-wound-${id}`, {
+    resources: [{ kind: 'uniform', block: uniformBlockOf(wgslOf('wound')) }, target('rgba8unorm')],
+    pipelines: states.flatMap((state) => [
+      pipeline('wound', 'first', 'red', { ...adds, bindings: fedVertex, ...state }),
+      pipeline('wound', 'second', 'green', { ...adds, bindings: fedVertex, ...state }),
+    ]),
+    passes: passes.map((index) => ({
+      pipeline: at(index),
+      draws: COVER,
+      colour: [{ resource: texture(1), ...(index === 0 ? { clear: [0, 0, 0, 1] as [number, number, number, number] } : {}) }],
+    })),
+    present: texture(1),
+  });
+};
+const WOUND = {
+  u_on: 1,
+  u_first: [0.25, 0, 0.125],
+  u_second: [0, 0.125, 0, 0],
+  u_turn: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+  u_cell: [-1, -2],
+};
+
+/** One flat triangle over the frame, wound the first way. */
+const plain = (id: string, state: Pick<RenderPipelineSpec, 'cullMode'> = {}): FrameGraph =>
+  frame(id, { resources: [], pipelines: [pipeline('flat', 'cover', 'shade', state)], passes: [{ pipeline: at(0), draws: COVER }] });
+
+const culled = (): Agreement[] => {
+  const one = (name: string, id: string, states: Parameters<typeof wound>[1], expect: Pixel): Agreement => ({
+    name,
+    frame: wound(id, states),
+    feeds: [WOUND],
+    expect,
+  });
+  return [
+    one('a pipeline that names no face draws both', 'both', [{}], [64, 64, 32]),
+    one('a pipeline that culls the back keeps what is wound counter-clockwise', 'back', [{ cullMode: 'back' }], [64, 0, 32]),
+    one('a pipeline that culls the front keeps the other', 'front', [{ cullMode: 'front' }], [0, 64, 0]),
+    one('a front wound clockwise turns the two round', 'clockwise', [{ cullMode: 'back', frontFace: 'cw' }], [0, 64, 0]),
+    one('a front wound clockwise is what the shader is told, with nothing culled', 'told', [{ frontFace: 'cw' }], [64, 64, 0]),
+    // The first pair adds green alone, and the second, which names neither, adds all three.
+    one('a pass that names no face draws both after one that culled', 'after', [{ cullMode: 'back', frontFace: 'cw' }, {}], [64, 128, 32]),
+    {
+      name: 'a frame that names no face is not culled by the frame before it',
+      before: plain('agree-culling', { cullMode: 'front' }),
+      frame: plain('agree-after-culling'),
+      feeds: [{}],
+      expect: [128, 64, 0],
+    },
+  ];
+};
+
 export const AGREEMENTS: Agreement[] = [
   through('rgba16float'),
   through('rgba32float'),
@@ -530,4 +590,5 @@ export const AGREEMENTS: Agreement[] = [
   ...traded(),
   ...repeated(),
   ...fedRepeats(),
+  ...culled(),
 ];

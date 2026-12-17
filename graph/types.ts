@@ -434,6 +434,20 @@ export interface RenderPipelineSpec {
    * written into a description that could disagree with it. Which of the
    * textures the reader ends up seeing is what the frame's `present` says. */
   targets?: { format: GPUTextureFormat; blend?: GPUBlendState }[];
+  /** Which face of a triangle is thrown away before it is shaded, absent or `'none'`
+   * where both are drawn. `'back'` leaves the far side of a closed solid unshaded, and
+   * draws the same picture, since nothing sees the inside of one.
+   *
+   * It is the pipeline's because the card takes it when the pipeline is made, and it is
+   * in the card's own word for the reason `topology` is. A line and a point have no face
+   * and are always drawn. */
+  cullMode?: GPUCullMode;
+  /** Which way a triangle's corners run on the screen where it is seen from its front,
+   * absent for counter-clockwise. It decides what `cullMode` throws away, what a shader
+   * is told in `front_facing`, and which face of a counting stencil a triangle is. It is
+   * the same on both backends: WebGL 2 draws a translated frame the other way up, and
+   * turns this round to match. */
+  frontFace?: GPUFrontFace;
   /** How many samples of each pixel the attachments of this pipeline's pass keep,
    * absent where they keep one. It is the pipeline's as well as the texture's for
    * the same reason a format is both: the card takes the count when the pipeline

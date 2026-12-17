@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createFrameRenderer, type FrameGraph, submit } from '@altpsyche/engine';
+import { createFrameRenderer, type FrameGraph, type RenderPipelineSpec, submit } from '@altpsyche/engine';
 import { createWebGPUBackend } from '../gpu/webgpu';
 import { buffer, moduleHandle, pipelineHandle, vertices } from '../graph/handles.js';
 import { PipelineCache, pipelineStructureOf, structureKey } from '../pipeline/cache';
@@ -46,7 +46,7 @@ const computeFrame = (constants?: Record<string, number>): FrameGraph => ({
 const DRAWN = `@vertex fn place(@location(0) at: vec2<f32>) -> @builtin(position) vec4<f32> { return vec4<f32>(at, 0.0, 1.0); }
 @fragment fn shade() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }`;
 
-const drawnFrame = (topology: GPUPrimitiveTopology): FrameGraph => ({
+const drawnFrame = (topology: GPUPrimitiveTopology, faces: Pick<RenderPipelineSpec, 'cullMode' | 'frontFace'> = {}): FrameGraph => ({
   id: 'drawn',
   authored: 'wgsl',
   resources: [
@@ -68,6 +68,7 @@ const drawnFrame = (topology: GPUPrimitiveTopology): FrameGraph => ({
       fragment: { document: 'drawn', entry: 'shade' },
       geometry: vertices(0),
       bindings: [],
+      ...faces,
     },
   ],
   passes: [{ pipeline: pipelineHandle(0), draws: [{ instances: 1 }] }],
@@ -86,6 +87,20 @@ describe('two frames that differ in one pipeline input make two pipelines', () =
     submit(renderer, drawnFrame('triangle-list'), {});
     submit(renderer, drawnFrame('line-list'), {});
     expect(gpu.calls('createRenderPipeline').map((call) => call.topology)).toEqual(['triangle-list', 'line-list']);
+  });
+
+  it('the face it culls, and which winding is its front', async () => {
+    const { gpu, renderer } = await rendererOver();
+    for (const faces of [{}, { cullMode: 'back' }, { cullMode: 'front' }, { cullMode: 'back', frontFace: 'cw' }] as const) {
+      submit(renderer, drawnFrame('triangle-list', faces), {});
+    }
+    const made = gpu.calls('createRenderPipeline').map((call) => (call.descriptor as GPURenderPipelineDescriptor).primitive);
+    expect(made).toEqual([
+      { topology: 'triangle-list' },
+      { topology: 'triangle-list', cullMode: 'back' },
+      { topology: 'triangle-list', cullMode: 'front' },
+      { topology: 'triangle-list', cullMode: 'back', frontFace: 'cw' },
+    ]);
   });
 
   it('and two frames that differ in neither still share one', async () => {
@@ -212,6 +227,7 @@ describe('the key carries every field the code that makes a pipeline reads', () 
     ...FIXTURES.map((id): [string, () => FrameGraph] => [id, () => corpusFrame(id)]),
     ['a compute constant', () => computeFrame({ N: 4 })],
     ['a topology', () => drawnFrame('line-list')],
+    ['a culled face and a winding', () => drawnFrame('triangle-list', { cullMode: 'back', frontFace: 'cw' })],
   ];
 
   for (const [name, frame] of frames) {
