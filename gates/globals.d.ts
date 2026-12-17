@@ -40,6 +40,7 @@ declare global {
     createSurface: typeof Door.createSurface;
     requestWebGPUDevice: typeof Door.requestWebGPUDevice;
     refusal: typeof Door.refusal;
+    openRenderer: typeof Door.openRenderer;
     webgpuCapabilities: typeof Door.webgpuCapabilities;
     projectTrace: typeof Door.projectTrace;
     wrapDevice: typeof Door.wrapDevice;

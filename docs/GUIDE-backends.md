@@ -31,6 +31,10 @@ translation, so `opened.frame` is what the renderer actually draws. Where no tra
 needed it is the same object you passed in. Keeping your own copy and submitting that hands a
 WGSL frame to a WebGL 2 renderer, which is refused by name.
 
+**A frame the machine cannot draw is a `refusal` here**, for a missing capability or a limit it goes past,
+before your canvas is touched. `createFrameRenderer` and `createSurface` do not ask, so call `resolve`
+yourself before either.
+
 **The card is yours to own.** Leave `device` out and one is asked for; hand one in and it is
 used. A page with more than one canvas should ask once with `requestWebGPUDevice()` and hand
 the same device to each, because that function spends a fresh adapter every time it is called

@@ -28,8 +28,8 @@
  * throwaway context, so it needs a DOM and `host/` is the layer that has one.
  * `gpu/select.ts` stays pure and device-free, which is the property every test
  * over selection rests on, and this file is the impure shell around it. Nothing
- * here re-decides anything: every judgement is `selectBackend`'s, and this
- * assembles.
+ * here re-decides anything: every judgement is `selectBackend`'s or `refusal`'s,
+ * and this assembles.
  *
  * **What it does not do, deliberately.** It holds no device, no adapter and no
  * cache, so two calls on two canvases make two renderers and — where the caller
@@ -42,7 +42,10 @@
  */
 import type { FrameGraph, WgslFrameGraph } from '../graph/types.js';
 import type { DeviceOffer } from '../gpu/select.js';
-import { selectBackend } from '../gpu/select.js';
+import { selectBackend, webgl2Capabilities, webgpuCapabilities } from '../gpu/select.js';
+import { WEBGL2_CEILINGS_READ } from '../graph/limits.js';
+import { refusal } from '../graph/refusal.js';
+import type { DeviceCapabilities } from '../graph/refusal.js';
 import type { FrameRenderer, RendererOptions } from '../gpu/renderer.js';
 import { createFrameRenderer } from '../gpu/renderer.js';
 import { requestWebGPUDevice } from '../gpu/webgpu-device.js';
@@ -75,8 +78,16 @@ export type RendererOpening = OpenedRenderer | { refusal: string };
  *
  * Gathers what the machine offers, asks `selectBackend` which backend should
  * draw, asks the browser for a card only where the answer needs one, translates
- * the frame where the chosen backend speaks another language, and builds the
+ * the frame where the chosen backend speaks another language, asks `refusal` whether the
+ * machine has what the frame needs, and builds the
  * renderer — or answers with one sentence saying why none of that could be done.
+ *
+ * **A frame WebGPU refuses is not tried on WebGL 2**, which is what `resolve` answers too
+ * (item 32). WebGL 2 has fewer capabilities, so few frames would draw there. One that
+ * might is a texture past the 8,192 a WebGPU device has until more is asked for, and the
+ * refusal names that limit, so a caller can ask for it or name the other backend. **To
+ * reverse**: drop the check, and the backend or the driver refuses the frame later. **What
+ * would change the answer**: a frame a caller cannot fix either way.
  *
  * `options.device` is the caller's card. Hand one in and it is used; leave it out
  * and one is asked for, but only where the selection actually wants WebGPU. **A
@@ -119,9 +130,10 @@ export async function openRenderer(
   // is offered only where a card is in hand, which is the rule `DeviceOffer` states
   // about itself: a browser was measured reporting `navigator.gpu` and then handing
   // back nothing when asked, so the presence of the API is not the offer.
+  const webgl2 = allowed.webgl2 ? offeredWebGL2() : null;
   const offer: DeviceOffer = {
     webgpu: allowed.webgpu && device !== null,
-    webgl2: allowed.webgl2 && offersWebGL2(),
+    webgl2: webgl2 !== null,
   };
   const selection = selectBackend(frame, offer);
   if ('refusal' in selection) return selection;
@@ -136,6 +148,15 @@ export async function openRenderer(
     if (!translated) return { refusal: noTranslation(frame) };
     toDraw = translated;
   }
+
+  // Asked before the canvas is, since a canvas keeps the first kind of context it gives
+  // and a caller refused here may want the other.
+  const has: DeviceCapabilities | null =
+    backend === 'webgl2'
+      ? webgl2
+      : device && { backend, capabilities: webgpuCapabilities(device.features), limits: device.limits };
+  const refused = has && refusal(toDraw, has);
+  if (refused) return { refusal: refused };
 
   const renderer = await createFrameRenderer(canvas, {
     ...options,
@@ -155,8 +176,8 @@ export async function openRenderer(
 }
 
 /**
- * Whether this machine gives a WebGL 2 context at all, read from a canvas that is
- * thrown away.
+ * What this machine's WebGL 2 has, or null where it gives no context at all, read from a
+ * canvas that is thrown away.
  *
  * **It must be a throwaway and never the canvas being drawn into.** A canvas keeps
  * the first context type it is given and refuses every other one for as long as it
@@ -169,19 +190,28 @@ export async function openRenderer(
  * caller's page. Nothing here needs compositing, because the question is whether a
  * context can be had and not whether it survives being shown.
  */
-function offersWebGL2(): boolean {
+function offeredWebGL2(): DeviceCapabilities | null {
   try {
-    if (typeof document !== 'undefined') {
-      return document.createElement('canvas').getContext('webgl2') !== null;
+    const canvas =
+      typeof document !== 'undefined'
+        ? document.createElement('canvas')
+        : typeof OffscreenCanvas !== 'undefined'
+          ? new OffscreenCanvas(1, 1)
+          : null;
+    const gl = canvas?.getContext('webgl2') as WebGL2RenderingContext | null | undefined;
+    if (!gl) return null;
+    const enums = gl as unknown as Record<string, number>;
+    const limits: Record<string, number> = {};
+    for (const name of WEBGL2_CEILINGS_READ) {
+      const most: unknown = gl.getParameter(enums[name]!);
+      if (typeof most === 'number') limits[name] = most;
     }
-    if (typeof OffscreenCanvas !== 'undefined') {
-      return new OffscreenCanvas(1, 1).getContext('webgl2') !== null;
-    }
+    return { backend: 'webgl2', capabilities: webgl2Capabilities(gl.getSupportedExtensions() ?? []), limits };
   } catch {
     // A browser that refuses a context for its own reasons is a browser that does
     // not offer one, which is the answer rather than an error to propagate.
+    return null;
   }
-  return false;
 }
 
 /**

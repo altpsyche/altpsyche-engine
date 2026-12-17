@@ -5496,9 +5496,9 @@ the first and, by the specification's table, past the second. **What makes it do
 `BYTES_PER_PIXEL`: a target in `rgba8unorm` counts as 8 there and not 4, and each is aligned, so it is a second table of
 formats to keep right. No graph here has gone past it.
 
-### Four candidates left on 2026-12-17 by item 31, each an idea and none an item
+### Four candidates left on 2026-12-17 by item 31, three of them ideas and one since landed
 
-Each was read off the source while item 31 landed, and none has been run.
+Each was read off the source while item 31 landed.
 
 **A depth test on the frame itself, drawn on WebGL 2.** A pass that names no colour draws the frame, and WebGPU lets it
 test depth. WebGL 2 refuses it by name. The backend draws into a surface of its own, so a depth renderbuffer attached to
@@ -5515,10 +5515,10 @@ texture and never joins the two would be refused for nothing.
 and `refusal` counts it as something every WebGPU device does. **What makes it doubtful** is only its shape: the name
 `float-target` is in the core list for WebGPU, so this is either a second name or that one leaving the list.
 
-**`openRenderer` calls `refusal` itself.** It picks a backend from the frame's language alone, so a frame that needs what
-that backend lacks is given a renderer and refused later, by the build. **What makes it doubtful** is that the
-capabilities are read off a live device, and that a frame WebGPU refuses and WebGL 2 could draw would then be a choice
-between the two that `resolve` makes today and this call does not.
+**`openRenderer` calls `refusal` itself. Landed on 2026-12-17 as Siva's call**, with the device's limits as well as its
+capabilities. A frame WebGPU refuses is not tried on WebGL 2, as `resolve` does not. In `node gates/surface.mjs`, 42 of
+42 from 41, a frame past a limit is refused by name on each backend and the ones within reach draw. `npm test` is 1,427.
+`createFrameRenderer` and `createSurface` still do not ask.
 
 ---
 

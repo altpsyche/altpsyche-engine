@@ -48,6 +48,9 @@ const NAMES: Record<BackendName, { texture: string; samples: string; colours: st
   },
 };
 
+/** The names a WebGL 2 context has to be asked for, since it carries no list of its own. */
+export const WEBGL2_CEILINGS_READ: readonly string[] = [...new Set(Object.values(NAMES.webgl2).flat())];
+
 /** Every ceiling the graph goes past, each as a clause naming what asks and both numbers. */
 export function pastLimits(
   backend: BackendName,

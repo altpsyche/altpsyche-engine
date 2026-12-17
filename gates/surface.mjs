@@ -162,6 +162,7 @@ const { bundle, staging } = bundleForPage({
   'gpu/webgpu-device': ['requestWebGPUDevice'],
   'gpu/select': ['webgpuCapabilities'],
   'graph/refusal': ['refusal'],
+  'host/open': ['openRenderer'],
   // What the worker check below draws with, since a surface wants an element.
   'gpu/renderer': ['createFrameRenderer'],
   'toy/frame': ['frameOf'],
@@ -473,6 +474,36 @@ const gpuResults = await gpuPage.evaluate(
         judged[1].refused === 0 &&
         judged[1].count === 1,
       detail: judged.map((one) => `${one.answered ?? 'not refused'}, the card said no ${one.refused} times, count ${one.count}`).join(' / '),
+    });
+
+    // The same question asked by the call that opens a renderer, of a frame each backend
+    // can draw and of one it cannot, against what this browser says it has.
+    const opening = [];
+    for (const [backend, one, frame] of /** @type {const} */ ([
+      ['webgpu', device, nine.frame],
+      ['webgpu', roomy, nine.frame],
+      ['webgpu', device, adding.webgpu],
+      ['webgl2', null, adding.webgpu],
+      ['webgl2', null, nine.wide],
+    ])) {
+      const opened = await window.openRenderer(document.createElement('canvas'), frame, { backend, pixelsOnly: true, ...(one ? { device: one } : {}) });
+      if ('refusal' in opened) {
+        opening.push(opened.refusal);
+        continue;
+      }
+      opened.renderer.resize(16, 16);
+      opening.push(`red ${(await opened.renderer.frame(opened.frame, {}))[0]}`);
+      opened.renderer.dispose();
+    }
+    checks.push({
+      name: 'a renderer is opened for a frame the machine can draw and refused by name for one it cannot',
+      ok:
+        opening[0]?.includes('maxStorageBuffersPerShaderStage is 8') === true &&
+        opening[1] === 'red 230' &&
+        opening[2] === 'red 50' &&
+        opening[3] === 'red 50' &&
+        /a texture of 1048576 by 1, and MAX_TEXTURE_SIZE is \d+/.test(opening[4] ?? ''),
+      detail: opening.join(' / '),
     });
     roomy?.destroy();
 
@@ -1017,7 +1048,14 @@ const gpuResults = await gpuPage.evaluate(
     adding: { webgpu: ADDING, webgl2: /** @type {import('../graph/types.js').FrameGraph} */ (glslFrameOf(ADDING)) },
     traded: { frame: TRADED, was: WAS, now: NOW },
     stepped: { byPair: BY_PAIR, byTurns: BY_TURNS, side: FIELD, frames: [1, 2, 0, 5, 16, 3].map((steps) => ({ steps, fed: stepping(steps) })) },
-    nine: { frame: NINE, first: FIRST },
+    nine: {
+      frame: NINE,
+      first: FIRST,
+      wide: /** @type {import('../graph/types.js').FrameGraph} */ ({
+        ...GRAPH,
+        resources: [...GRAPH.resources, { kind: 'texture', size: { width: 2 ** 20, height: 1 }, format: 'rgba8unorm', use: ['sample'] }],
+      }),
+    },
     handed: /** @type {any} */ (HANDED),
     held: /** @type {import('../graph/handles.js').BufferHandle} */ (0),
     perdraw: { description: perdrawDescription, texts: perdrawTexts, block: perdraw.block, uniforms: perdraw.entry.uniforms, bytes: perdrawBytes, copies: COPIES },

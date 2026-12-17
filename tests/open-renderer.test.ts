@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { glslFrame, glslFrameOf, openRenderer, wgslFrame } from '@altpsyche/engine';
 import type { FrameGraph, RenderPipelineSpec, WgslFrameGraph } from '@altpsyche/engine';
 import { createFakeGL } from './support/fake-gl';
+import { createFakeGPU } from './support/fake-gpu';
+import { NINE } from '../fixtures/counter';
 
 /**
  * The door that carries a selection through to a renderer (item 12).
@@ -31,9 +33,10 @@ const GLSL_VERTEX = '#version 300 es\nin vec3 position;\nvoid main(){gl_Position
 const GLSL_FRAGMENT = '#version 300 es\nprecision highp float;\nout vec4 c;\nvoid main(){c=vec4(1.0);}';
 
 let restore: (() => void) | null = null;
+let fake: ReturnType<typeof createFakeGL>;
 
 beforeEach(() => {
-  const fake = createFakeGL();
+  fake = createFakeGL();
   const original = HTMLCanvasElement.prototype.getContext;
   // Every canvas answers through the double, because two are made in one call:
   // the throwaway one the WebGL 2 offering is read from, and the one drawn into.
@@ -183,5 +186,41 @@ describe('a renderer opened is a renderer that draws the frame it hands back', (
     const opened = await openRenderer(canvas(), frame);
     expect('refusal' in opened).toBe(true);
     expect((opened as { refusal: string }).refusal).toContain('no backend can draw a glsl frame');
+  });
+});
+
+describe('a frame the machine cannot draw is refused before its canvas is touched', () => {
+  const onCard = (over: Record<string, number>) => {
+    const gpu = createFakeGPU();
+    Object.assign(gpu.limits, over);
+    return gpu;
+  };
+
+  it('refuses a frame past a limit of the device it was handed, and makes nothing on it', async () => {
+    const gpu = onCard({ maxStorageBuffersPerShaderStage: 8 });
+    const opened = await openRenderer(gpu.canvas, NINE, { device: gpu.device });
+    expect((opened as { refusal: string }).refusal).toContain(
+      'binds 9 storage buffers in its compute stage, and maxStorageBuffersPerShaderStage is 8'
+    );
+    expect(gpu.context.configured).toBe(0);
+  });
+
+  it('opens the same frame on a device with room for it', async () => {
+    const gpu = onCard({ maxStorageBuffersPerShaderStage: 9 });
+    const opened = await openRenderer(gpu.canvas, NINE, { device: gpu.device });
+    expect('renderer' in opened, JSON.stringify(opened)).toBe(true);
+  });
+
+  it('refuses a capability the WebGL 2 context lacks, and a limit of it', async () => {
+    const frame = glslFrame('asking', GLSL_VERTEX, GLSL_FRAGMENT);
+    const timed: FrameGraph = { ...frame, requires: ['timestamp'] };
+    expect(await openRenderer(canvas(), timed)).toEqual({ refusal: 'the graph "asking" needs timestamp; webgl2 does not have it' });
+
+    fake.limits.MAX_TEXTURE_SIZE = 2048;
+    const wide: FrameGraph = {
+      ...frame,
+      resources: [...frame.resources, { kind: 'texture', size: { width: 4096, height: 1 }, format: 'rgba8unorm', use: ['sample'] }],
+    };
+    expect((await openRenderer(canvas(), wide) as { refusal: string }).refusal).toContain('MAX_TEXTURE_SIZE is 2048');
   });
 });

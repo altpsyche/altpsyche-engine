@@ -18,6 +18,9 @@ types `BufferReading`, `PassRepeat`, `DeviceLimits` and `DeviceCeilings`, and no
 
 ### What you may have to change
 
+- **`openRenderer` answers with a refusal where it used to hand back a renderer that could not draw the
+  frame.** It asks `refusal` now, for capabilities and for limits. A frame WebGPU cannot draw is refused
+  and not tried on WebGL 2. Name the backend to choose that one.
 - **More is refused before anything is drawn.** `refusal` and `resolve` now read what a graph needs off
   the graph, so one that only computes is refused on WebGL 2 by name where it threw later. Hand them the
   whole graph: a call that leaves out `passes` is answered without them.

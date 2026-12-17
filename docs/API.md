@@ -49,8 +49,8 @@ PROGRAM_CACHE_LIMIT: 16
 
 **`openRenderer` is the one to reach for first.** It works out which backend should draw this
 frame on this machine, asks the browser for a card only where that answer wants one,
-translates the frame where the chosen backend speaks another language, and builds the
-renderer. It answers `{ renderer, frame }` or `{ refusal }` — one sentence naming why no
+translates the frame where the chosen backend speaks another language, asks `refusal` whether
+the machine has the capabilities and the limits the frame needs, and builds the renderer. It answers `{ renderer, frame }` or `{ refusal }` — one sentence naming why no
 renderer could be opened — in the same two-armed shape `selectBackend` and `resolve` use.
 
 **Submit the `frame` it hands back, not the one you passed in.** A WGSL frame drawn on
