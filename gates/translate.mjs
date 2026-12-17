@@ -34,12 +34,15 @@
  * has not got, and its output is committed so the tests and the runtime read the
  * bake rather than repeating it.
  */
-import { readFileSync, readdirSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { EXT, NAGA_VERSION, NO_NAGA, WEBGL2_PROFILE, classify, entryPoints, translateEntry } from '../bin/translate.mjs';
 import { loadFromRoot } from './lib.mjs';
+
+// What turns one stage into GLSL is the published command's (item 34 step 3), so the
+// fixtures are baked by what a consumer runs. These two are read here by the tests.
+export { classify, namedConstruct } from '../bin/translate.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SOURCE = join(here, '..', 'fixtures', 'source');
@@ -55,14 +58,9 @@ const ARTIFACT = join(BAKED, 'corpus.generated.json');
  * missing storage-buffer syntax leaves. */
 const HANDWRITTEN = join(BAKED, 'handwritten');
 
-/** WebGL 2 is GLSL ES 3.00; that is what the build bakes for, per §9.1. */
-export const WEBGL2_PROFILE = 'es300';
 /** The naga version this bake was produced with, carried in the artifact so a
  * reader knows what to reinstall to regenerate it. */
-export const TRANSLATOR = 'naga-cli 30.0.1';
-
-// naga picks its GLSL stage from the output extension.
-const EXT = { vertex: 'vert', fragment: 'frag', compute: 'comp' };
+export const TRANSLATOR = `naga-cli ${NAGA_VERSION}`;
 
 /**
  * The hand-authored GLSL for one entry point, or null where none exists (item 105).
@@ -82,85 +80,6 @@ export function handAuthored(id, entry, stage) {
   return existsSync(file) ? readFileSync(file, 'utf8') : null;
 }
 
-/** Every `@vertex`/`@fragment`/`@compute` entry point in a source, in file order.
- * A compute entry carries `@workgroup_size(...)` between its stage attribute and
- * `fn`, so the match reaches across attributes to the name. Shared in shape with
- * item 75's `gates/naga-corpus.mjs`, which asked the viability question this step
- * builds on. */
-/** @param {string} src */
-export const entryPoints = (src) =>
-  [...src.matchAll(/@(vertex|fragment|compute)\b[\s\S]*?\bfn\s+([A-Za-z0-9_]+)/g)].map((m) => ({
-    stage: /** @type {'vertex' | 'fragment' | 'compute'} */ (m[1]),
-    name: /** @type {string} */ (m[2]),
-  }));
-
-/**
- * What the build does with one entry point, given its stage and — for a stage
- * WebGL 2 can run — the result of translating it to es300. Pure, so the fail /
- * skip / bake decision is testable without naga on PATH.
- *
- * - A **compute** stage has no place on WebGL 2 at all, so it is a `compute`
- *   capability refusal read before es300 is ever asked (es300 is null here).
- * - An es300 **success** bakes.
- * - An es300 failure naming `BUFFER_STORAGE` is a `storage-buffer` refusal, one
- *   naming `IMAGE_LOAD_STORE` is a `storage-texture` refusal — the two features
- *   GLSL ES 3.00 has no syntax for, mapped to the §10 capability names.
- * - Anything else that will not translate is a genuine untranslatable construct
- *   and **fails the build**, carrying naga's message so the construct is named.
- */
-/**
- * @param {'vertex' | 'fragment' | 'compute'} stage
- * @param {{ ok: boolean, message?: string } | null} es300 — null for compute, which is refused before es300 is asked
- * @returns {{ action: 'bake' } | { action: 'skip', capability: string } | { action: 'fail', construct: string }}
- */
-export function classify(stage, es300) {
-  if (stage === 'compute') return { action: 'skip', capability: 'compute' };
-  // Reached only for a non-compute stage, where the caller always asked es300.
-  const result = /** @type {{ ok: boolean, message?: string }} */ (es300);
-  if (result.ok) return { action: 'bake' };
-  const msg = /** @type {string} */ (result.message);
-  if (msg.includes('BUFFER_STORAGE')) return { action: 'skip', capability: 'storage-buffer' };
-  if (msg.includes('IMAGE_LOAD_STORE')) return { action: 'skip', capability: 'storage-texture' };
-  // Item 43: not a §10 capability the two lines above map to a skip, so it is a
-  // genuine untranslatable construct — refused, and named, per §9.1's second
-  // consequence ("refused by name at build time with the construct named ...
-  // the same vocabulary as §10").
-  return { action: 'fail', construct: namedConstruct(msg) };
-}
-
-/**
- * Item 43. naga refusal signatures mapped to the construct they are about, in the
- * §10-adjacent vocabulary §9.1 asks the refusal to speak. Each is recorded from a
- * real naga-cli 30.0.1 es300 refusal — see `tests/untranslatable.test.ts`, which
- * re-checks every row against live naga when it is on PATH, so a row that stops
- * matching naga's wording is caught rather than left to rot.
- * @type {ReadonlyArray<readonly [string, string]>}
- */
-const NAMED_CONSTRUCTS = [
-  ['Features(CUBE_TEXTURES_ARRAY)', 'cube-array texture'],
-  ['GLSL has no 16-bit float type', '16-bit float (f16)'],
-];
-
-/**
- * Item 43. Names the construct a refusal is about rather than handing back naga's
- * raw diagnostic, so a build failure reads in the same vocabulary as §10's
- * capability refusals. A message no row recognises still **names** the construct:
- * a `Features(X)` message surfaces its flag `X`, and anything else falls back to
- * naga's own wording — which names what it refused. So a new untranslatable
- * construct is never silently swallowed, only less tidily named until it earns a
- * row above.
- * @param {string} message — a naga refusal, already collapsed to one line
- * @returns {string}
- */
-export function namedConstruct(message) {
-  for (const [signature, construct] of NAMED_CONSTRUCTS) {
-    if (message.includes(signature)) return construct;
-  }
-  const feature = message.match(/Features\(([A-Z0-9_ |]+)\)/);
-  if (feature) return /** @type {string} */ (feature[1]).trim();
-  return message;
-}
-
 /**
  * Item 43. Runs one entry point through the same es300 translation the corpus
  * build uses and returns the build's decision for it, so the untranslatable
@@ -171,31 +90,13 @@ export function namedConstruct(message) {
  * @param {'vertex' | 'fragment' | 'compute'} stage
  */
 export function decideEntry(file, entry, stage) {
-  const out = join(mkdtempSync(join(tmpdir(), 'translate-')), `${entry}.${EXT[stage]}`);
-  const es300 = stage === 'compute' ? null : naga(WEBGL2_PROFILE, entry, file, out);
-  return classify(stage, es300);
+  return classify(stage, stage === 'compute' ? null : translateEntry(file, { stage, name: entry }));
 }
-
-/** @param {string} profile @param {string} name @param {string} input @param {string} output */
-const naga = (profile, name, input, output) => {
-  try {
-    execFileSync('naga', ['--profile', profile, '--entry-point', name, input, output], {
-      stdio: ['ignore', 'ignore', 'pipe'],
-    });
-    return { ok: true };
-  } catch (e) {
-    if (/** @type {any} */ (e).code === 'ENOENT') throw e;
-    const err = /** @type {any} */ (e);
-    return { ok: false, message: (err.stderr?.toString() || err.message).trim().replace(/\s+/g, ' ') };
-  }
-};
-
 
 /** Runs the whole build. Kept as a function so a test on a machine with naga can
  * drive it and read the artifact back; the CLI below is the `npm run translate`
  * entry. */
 export async function translateCorpus() {
-  const out = mkdtempSync(join(tmpdir(), 'translate-'));
   const files = readdirSync(SOURCE)
     .filter((f) => f.endsWith('.wgsl'))
     .sort();
@@ -238,12 +139,9 @@ export async function translateCorpus() {
     for (const ep of eps) {
       entryCount++;
       // Compute is not asked of es300 — WebGL 2 has no compute stage.
-      const es300 =
-        ep.stage === 'compute'
-          ? null
-          : naga(WEBGL2_PROFILE, ep.name, join(SOURCE, file), join(out, `${ep.name}.${EXT[ep.stage]}`));
+      const es300 = ep.stage === 'compute' ? null : translateEntry(join(SOURCE, file), ep);
       const decision = classify(ep.stage, es300);
-      if (decision.action === 'bake') {
+      if (es300?.ok) {
         /**
          * naga's GLSL backend emits one line that adjusts WGSL's clip space to GLSL's, and
          * it adjusts **two** axes at once:
@@ -298,7 +196,7 @@ export async function translateCorpus() {
          * this step is a reading and is recorded in `docs/DEVICES.md`.
          *
          */
-        const glsl = readFileSync(join(out, `${ep.name}.${EXT[ep.stage]}`), 'utf8');
+        const { glsl } = es300;
         (presets[id] ??= { entries: {} }).entries[ep.name] = { stage: ep.stage, glsl };
         baked++;
         console.log(`  BAKE ${ep.stage}:${ep.name}  ${glsl.length} bytes of GLSL ES 3.00`);
@@ -321,7 +219,7 @@ export async function translateCorpus() {
           (refused[id] ??= []).push({ entry: ep.name, stage: ep.stage, capability: decision.capability });
           console.log(`  SKIP ${ep.stage}:${ep.name}  refused before translation: needs ${decision.capability}`);
         }
-      } else {
+      } else if (decision.action === 'fail') {
         failures.push({ id, entry: ep.name, stage: ep.stage, construct: decision.construct });
         console.log(`  FAIL ${ep.stage}:${ep.name}  will not translate -> ${decision.construct}`);
       }
@@ -366,17 +264,15 @@ const AGREEMENT_ARTIFACT = join(BAKED, 'agreement.generated.json');
  * 4), keyed by file and then by entry. Every stage of them is one WebGL 2 can run, so a
  * stage that will not translate is a broken source and stops the build. */
 export function translateAgreement() {
-  const out = mkdtempSync(join(tmpdir(), 'translate-'));
   /** @type {Record<string, Record<string, string>>} */
   const sources = {};
   for (const file of readdirSync(AGREEMENT).filter((f) => f.endsWith('.wgsl')).sort()) {
     /** @type {Record<string, string>} */
     const entries = {};
     for (const { stage, name } of entryPoints(readFileSync(join(AGREEMENT, file), 'utf8'))) {
-      const written = join(out, `${name}.${EXT[stage]}`);
-      const result = naga(WEBGL2_PROFILE, name, join(AGREEMENT, file), written);
+      const result = translateEntry(join(AGREEMENT, file), { stage, name });
       if (!result.ok) throw new Error(`agreement/${file} ${stage}:${name} will not translate: ${result.message}`);
-      entries[name] = readFileSync(written, 'utf8');
+      entries[name] = result.glsl;
     }
     sources[file.replace(/\.wgsl$/, '')] = entries;
   }
@@ -391,8 +287,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     await translateCorpus();
     translateAgreement();
   } catch (e) {
-    if (/** @type {any} */ (e).code === 'ENOENT') {
-      console.error('\nno `naga` on PATH — install with: cargo install naga-cli --version 30.0.1');
+    if (/** @type {Error} */ (e).message === NO_NAGA) {
+      console.error(`\n${NO_NAGA}`);
       process.exit(2);
     }
     throw e;

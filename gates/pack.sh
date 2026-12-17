@@ -208,6 +208,49 @@ echo "every declared door's types resolve under moduleResolution: nodenext"
 
 npx --yes tsx draw.ts
 
+# The command, run out of the install through the link npm made for it, and the two
+# fields it wrote read back by the door beside it (item 34 step 3). A runner has no naga,
+# so what it can read there is the refusal, and the line below says which of the two ran.
+# A published version from before the command is asked nothing.
+if [ -z "$spec" ] || [ -e node_modules/.bin/altpsyche-engine ]; then
+  cat > tinted.wgsl <<'WGSL'
+struct Fed { u_tint: vec4f };
+@group(0) @binding(0) var<uniform> fed: Fed;
+@vertex fn cover(@builtin(vertex_index) which: u32) -> @builtin(position) vec4f {
+  return vec4f(f32(i32(which & 1u) * 4 - 1), f32(i32(which >> 1u) * 4 - 1), 0.0, 1.0);
+}
+@fragment fn shade() -> @location(0) vec4f { return fed.u_tint; }
+WGSL
+  if command -v naga >/dev/null; then
+    npx --no-install @altpsyche/engine translate tinted.wgsl --out tinted.json
+    cat > translated.mjs <<'JS'
+import { readFileSync } from 'node:fs';
+import { WGSL_DOCUMENT, declaredFrame, frameOf, glslFrameOf, selectBackend, uniformBlockOf } from '@altpsyche/engine';
+const code = readFileSync('tinted.wgsl', 'utf8');
+const { translated, glsl, translator } = JSON.parse(readFileSync('tinted.json', 'utf8'));
+const described = declaredFrame('tinted', code, { passes: [{ pipeline: 'shade', vertex: 'cover', vertices: 3 }] });
+const pipelines = described.pipelines.map((one) => ({ ...one, source: { ...one.source, glsl: { vertex: glsl.cover, fragment: glsl.shade } } }));
+const frame = frameOf('tinted', { ...described, translated, pipelines }, { [WGSL_DOCUMENT]: code }, uniformBlockOf(code));
+const chosen = selectBackend(frame, { webgpu: false, webgl2: true });
+const source = glslFrameOf(frame)?.pipelines[0].source.glsl;
+const right = chosen.backend === 'webgl2' && source?.vertex.includes('gl_Position.yz') && source.fragment.includes('_group_0_binding_0_fs');
+if (!right) {
+  console.error('a translated source did not reach WebGL 2: ' + JSON.stringify({ chosen, source }));
+  process.exit(1);
+}
+console.log('the translate command wrote what a WebGL 2 frame is made of: ' + translator + ', ' + Object.keys(glsl).length + ' stages');
+JS
+    node translated.mjs
+  else
+    said="$(npx --no-install @altpsyche/engine translate tinted.wgsl 2>&1)" && code=0 || code=$?
+    if [ "$code" != 2 ] || [[ "$said" != *'cargo install naga-cli'* ]]; then
+      echo "the translate command answered $code without a naga: $said" >&2
+      exit 1
+    fi
+    echo "NOT READ: no naga here, so no source was translated. The command says: $said"
+  fi
+fi
+
 # The third question: bundled, the way a consumer's toolchain actually ships it.
 # A binding that survives node's own resolution can still be dropped by a bundler,
 # and this is the only check here that would notice.

@@ -33,7 +33,11 @@
       "default": "./dist/scene/maths.js"
     }
   },
+  "bin": {
+    "altpsyche-engine": "bin/altpsyche-engine.mjs"
+  },
   "files": [
+    "bin",
     "dist",
     "LICENSE",
     "README.md"

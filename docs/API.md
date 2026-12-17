@@ -350,7 +350,8 @@ generatedResources(description: FrameGraph): { index: number; source: string; }[
 `documentNames` says which document texts a description still wants; `generatedResources`
 says which resources still want bytes. `glslFrameOf` turns a WGSL frame into the GLSL frame
 WebGL 2 draws, reading the translation a build baked into the source, and returns `null`
-where no bake is there.
+where no bake is there. `npx @altpsyche/engine translate` makes that translation in a build, and
+[GUIDE-backends.md](GUIDE-backends.md) says how it goes on the frame.
 
 **Handles.** Every resource in a graph is addressed by a kind-branded integer, its index in
 the graph's resource list. No strings:

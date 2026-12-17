@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 34 to 36 and 39. Item 34 is at its step 3, and the rest are planned and not worked.** Items 25 to 33, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 35, 36 and 39, planned and not worked.** Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -21,8 +21,8 @@ since an item keeps its number and the review put defects in front of features.
 2. **Making `refusal` true**: item 31, landed and not released. The items after it add refusals to the same place.
    Item 39 belongs here, and no step of it is taken until Siva says go.
 3. **Features**: items 27, 25 and 26, landed and not released. Item 37 is closed, and what it asked about is not built.
-4. **Reach**: item 34, which is next. Items 32 and 33 landed and are not released. Steps 1 and 2 of item 34 have landed.
-5. **Structure**: item 36, then item 35.
+4. **Reach**: items 32, 33 and 34, landed and not released.
+5. **Structure**: item 36, which is next, then item 35.
 
 Nothing is tagged until Siva says so.
 
@@ -303,7 +303,7 @@ additive door that removed nothing and moved no name, so a new export here does 
 
 | items | what changes for a consumer | cut as |
 | --- | --- | --- |
-| 5, 6, 7, 8 | nothing. Documents and tests, and `files` ships only `dist`, `LICENSE` and `README.md` | **no release**; they ride along with whatever is next |
+| 5, 6, 7, 8 | nothing. Documents and tests, and `files` shipped only `dist`, `LICENSE` and `README.md` | **no release**; they ride along with whatever is next |
 | 13, 15, 18 | behaviour a caller cannot have been relying on: a `TypeError` becoming a `null` or a written throw, two canvases no longer left on the page, a cache that stops missing | patch, and only if something needs one before the next minor |
 | 4 | **not a free rider.** Its own `Done when` says a texture with a `source` and no `data` gets one answer where today the two backends give two, so one backend's refusal changes | rides with the next minor, named in its notes |
 | 2 | `StencilMode` gains two members, which breaks an exhaustive switch | minor |
@@ -4898,9 +4898,9 @@ passes over the tree that closed this.
 and a viewport a graph can set, a canvas with alpha, and textures that are not 2D. Each is a real gap, and each waits
 for its own argument.
 
-## Item 34 — a consumer cannot translate WGSL, and the README says the build does it
+## Item 34 — a consumer cannot translate WGSL, and the README says the build does it — **closed 2026-12-17**
 
-**Opened on 2026-12-17. Steps 1 and 2 have landed.** The README said no page downloads a translator "because translation
+**Opened and closed on 2026-12-17.** The README said no page downloads a translator "because translation
 happens in the build". The only build that does it is this repository's, in `gates/translate.mjs`, which is not
 published. So a consumer writes WGSL for WebGPU alone, or GLSL for WebGL 2 alone, and one source drawn on both
 backends is true of the fixtures here.
@@ -4926,10 +4926,18 @@ backends is true of the fixtures here.
 3. **The translation step is published as a command** that runs a `naga` the consumer has installed, so the package
    gains no run-time dependency. A missing `naga` is refused in a sentence that says how to get it. The measurement:
    `gate:pack` translating a source from the packed tarball and reading the two fields back.
+   **Landed on 2026-12-17** as `npx @altpsyche/engine translate`, the package's first `bin`. `gate:pack` runs it out of
+   the install and the door builds a WebGL 2 frame from what it wrote. Where there is no `naga`, as on a runner, the gate
+   reads the refusal and prints that nothing was translated. `gates/translate.mjs` bakes the fixtures through the same
+   functions, and the bake did not move a byte. **The guide names the scoped package and not the command alone**, since
+   `npx altpsyche-engine` outside an install fetches whoever holds that name on npm.
 
 ### Done when
 
-- A project with only the published package and `naga` draws one WGSL source on both backends.
+- A project with only the published package and `naga` draws one WGSL source on both backends. **Read on 2026-12-17, from
+  the packed tarball and not from npm**, since nothing is released. An empty project with that and `naga` ran the
+  guide's command and the guide's example on an RTX 5080: the two pixels read were the same on both backends. No gate
+  repeats the drawing.
 
 ## Item 35 — a program owns every resource, so a count that changes rebuilds them all
 

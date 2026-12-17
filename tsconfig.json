@@ -26,6 +26,6 @@
     "paths": { "@altpsyche/engine": ["./index.ts"] },
     "baseUrl": "."
   },
-  "include": ["index.ts", "graph/**/*.ts", "gpu/**/*.ts", "resource/**/*.ts", "pipeline/**/*.ts", "submit/**/*.ts", "toy/**/*.ts", "scene/**/*.ts", "host/**/*.ts", "trace/**/*.ts", "*.ts", "fixtures/**/*.ts", "tests/**/*.ts", "examples/**/*.ts", "gates/**/*.mjs", "gates/**/*.d.ts"],
+  "include": ["index.ts", "graph/**/*.ts", "gpu/**/*.ts", "resource/**/*.ts", "pipeline/**/*.ts", "submit/**/*.ts", "toy/**/*.ts", "scene/**/*.ts", "host/**/*.ts", "trace/**/*.ts", "*.ts", "fixtures/**/*.ts", "tests/**/*.ts", "examples/**/*.ts", "bin/**/*.mjs", "gates/**/*.mjs", "gates/**/*.d.ts"],
   "exclude": ["dist", "node_modules"]
 }

@@ -90,6 +90,12 @@ words. Both backends play them. Leave them out and both faces are drawn, as befo
 `uniformBlockOf` threw on `vec3f`, `vec2i` or `mat4x4f`. It lays each out as the long name it stands for,
 and `reflect` answers with the same type for both.
 
+### Added: a command that translates WGSL for WebGL 2
+
+`npx @altpsyche/engine translate` runs a `naga` you install and writes the GLSL
+of every stage, so one WGSL source draws on both backends. The package still has no dependencies. The guide
+to the backends says how the result goes on a frame, and what to do for a stage WebGL 2 has no place for.
+
 ### Added: `BindingSpec.sampler`
 
 It says which sampler a texture is read through, for a GLSL frame written by hand. A translated frame has

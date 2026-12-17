@@ -258,28 +258,26 @@ before any browser is involved: `glslFrameOf(frame)` answers `null` for both.
 
 ## Translation, and why nothing ships a translator
 
-WebGL 2 does not read WGSL, so a WGSL source reaches it as a translation to GLSL ES 3.00. **The
-package does not make that translation, and no command it publishes does.** You run a translator in
-your own build and put what it wrote on the frame. A frame without it draws on WebGPU and is
-refused on WebGL 2.
+WebGL 2 does not read WGSL, so a WGSL source reaches it as a translation to GLSL ES 3.00. **No
+page does that.** You run the package's `translate` command in your own build and put what it wrote
+on the frame. A frame without it draws on WebGPU and is refused on WebGL 2.
 
 That is why a browser on WebGL 2 downloads no translator and the package has no runtime
 dependencies. A shader that will not translate fails in your build and not on the page.
 
 ### Translating one source
 
-[naga](https://github.com/gfx-rs/wgpu) is the translator this repository uses, at 30.0.1, and the
-rules below are written to its output. Run it once for each entry point. The ending of the output
-file says which stage it is:
+The command runs [naga](https://github.com/gfx-rs/wgpu), which you install yourself. It is written
+to version 30.0.1, the one this repository draws with:
 
 ```sh
 cargo install naga-cli --version 30.0.1
-naga --profile es300 --entry-point cover tinted.wgsl cover.vert
-naga --profile es300 --entry-point shade tinted.wgsl shade.frag
+npx @altpsyche/engine translate tinted.wgsl --out tinted.json
 ```
 
-Two things then go on the frame. Each render pipeline's `source` takes a `glsl` pair beside its
-`wgsl`, and the frame says `translated: true`:
+The file it writes holds `glsl`, the text of every stage under its entry point's name, and `translated`,
+which is true where every stage in the file has one. Both go on the frame. Each render pipeline's
+`source` takes the two stages it runs as a `glsl` pair beside its `wgsl`:
 
 ```ts
 import { WGSL_DOCUMENT, declaredFrame, frameOf, openRenderer, submit, uniformBlockOf } from '@altpsyche/engine';
@@ -298,10 +296,12 @@ struct Fed { u_tint: vec4f };
   return select(fed.u_tint, vec4f(1.0), at.y < 100.0); // white along the top
 }
 `;
-const glsl = {
-  vertex: '…the text of cover.vert…',
-  fragment: '…the text of shade.frag…',
+// tinted.json
+const baked = {
+  translated: true,
+  glsl: { cover: '…the GLSL of cover…', shade: '…the GLSL of shade…' },
 };
+const glsl = { vertex: baked.glsl.cover, fragment: baked.glsl.shade };
 
 const described = declaredFrame('tinted', TINTED, {
   passes: [{ pipeline: 'shade', vertex: 'cover', vertices: 3 }],
@@ -310,7 +310,7 @@ const tinted = frameOf(
   'tinted',
   {
     ...described,
-    translated: true,
+    translated: baked.translated,
     pipelines: described.pipelines.map((one) =>
       one.kind === 'render' ? { ...one, source: { ...one.source, glsl } } : one
     ),
@@ -331,8 +331,14 @@ if (!('refusal' in shown)) submit(shown.renderer, shown.frame, { u_tint: [0.2, 0
   opened.** `selectBackend` reads `translated` and `glslFrameOf` reads `glsl`. With the pair and no
   `translated`, WebGL 2 is never chosen. With `translated` and a half missing, `openRenderer`
   answers with a refusal.
-- **A pipeline constant is spent by the translator.** `constants` reach the WGSL alone, so give naga
-  the same values with `--override name=value`, and translate once for each set of them.
+- **A pipeline constant is spent by the translator.** `constants` reach the WGSL alone, so give the
+  command the same values with `--override name=value`, and translate once for each set of them.
+- **A stage WebGL 2 has no place for is listed and not translated.** A compute stage goes under
+  `refused` with the capability it needs, and `translated` is false. Where your WebGL 2 frame does not
+  run that stage, or you wrote its GLSL by hand, set `translated: true` yourself.
+
+The command stops your build with exit code 1, and writes nothing, where a stage should translate and
+does not. It answers 2 where there is no naga.
 
 ### What the translated text has to look like
 
@@ -378,8 +384,8 @@ gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);
 ```
 
 The backend expects it. It turns the winding round for `cullMode`, and turns the picture over once on
-its way to the canvas. Without that line whatever the stage places comes out upside down, so do not
-pass naga `--keep-coordinate-space`, which leaves it out. A stage that only covers the frame looks
+its way to the canvas. Without that line whatever the stage places comes out upside down, so if you
+run naga yourself do not pass `--keep-coordinate-space`, which leaves it out. A stage that only covers the frame looks
 right either way, so test with a shape that sits in one half.
 
 **A frame you author in GLSL is not a translated one** and needs none of this. `glslFrame` keeps
