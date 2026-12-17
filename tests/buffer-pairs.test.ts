@@ -52,6 +52,27 @@ describe('a pair of buffers declared by name', () => {
     expect(said({ read: 'was', write: 'now' }, { buffers: [{ name: 'now', bytes: 16 }] })).toThrow('declares "now" twice');
   });
 
+  it('binds another name of a half to that half, and refuses one no source reads', () => {
+    const WITH = `${SOURCE}
+@group(0) @binding(4) var<storage, read> latest: array<u32, CELLS>;
+@group(0) @binding(5) var seen: texture_2d<f32>;
+@fragment fn late() -> @location(0) vec4<f32> { return vec4<f32>(f32(latest[0])) + textureLoad(seen, vec2<i32>(0), 0); }`;
+    const over = (buffers: object, textures: object) =>
+      declaredFrame('traded', WITH, {
+        pairs: [{ ...BUFFERS, aliases: buffers }, { ...TEXTURES, aliases: textures }],
+        passes: [{ pipeline: 'plan', groups: [1, 1, 1] }, { pipeline: 'grow', groups: [1, 1, 1] }, { pipeline: 'late' }],
+      });
+    const graph = over({ write: ['latest'] }, { write: ['seen'] });
+    const bound = graph.pipelines[2]!.bindings.map(({ binding, resource, access, reads }) => ({ binding, resource, access, reads }));
+    expect(bound).toEqual([
+      { binding: 5, resource: graph.swap![1]![1], access: undefined, reads: 'sample' },
+      { binding: 4, resource: graph.swap![0]![1], access: 'read', reads: undefined },
+    ]);
+    expect(() => over({ write: ['latest'] }, { write: ['seen'], read: ['next2'] })).toThrow('binds half of a pair as "next2", which its source never samples');
+    expect(() => over({ write: ['latest', 'absent'] }, { write: ['seen'] })).toThrow('as "absent", which its source declares as no storage buffer');
+    expect(() => over({ write: ['latest'], read: ['latest'] }, { write: ['seen'] })).toThrow('declares "latest" twice');
+  });
+
   it('is held to what a pair may be, since each half is a buffer like another', () => {
     const graph = declared({ passes: [{ pipeline: 'plan', groups: { indirect: 'was' } }, { pipeline: 'grow', groups: [1, 1, 1] }, { pipeline: 'shade' }] });
     expect(() => validate({ ...graph, id: 'traded' } as FrameGraph)).toThrow('reads its counts from one of them');

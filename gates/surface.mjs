@@ -738,16 +738,21 @@ const gpuResults = await gpuPage.evaluate(
       trading.resize(64, 32);
       const counts = [];
       for (let at = 1; at <= 4; at++) {
-        trading.draw(traded.frame, {});
+        const pixels = await trading.frame(traded.frame, {});
         const [now, was] = await Promise.all(
           [traded.now, traded.was].map(async (half) => new Uint32Array((await trading.readBuffer(traded.frame, half))?.bytes ?? new ArrayBuffer(8)))
         );
-        counts.push({ now: now?.[0], was: was?.[0], right: now?.[0] === at && now[1] === ~at >>> 0 && was?.[0] === at - 1 });
+        counts.push({ red: pixels[0], green: pixels[1], now: now?.[0], was: was?.[0], right: now?.[0] === at && now[1] === ~at >>> 0 && was?.[0] === at - 1 });
       }
       checks.push({
         name: 'a pair of buffers counts the frames drawn, and each name reads its own half',
         ok: counts.every((one) => one.right),
         detail: `now/was ${counts.map((one) => `${one.now}/${one.was}`).join(', ')}`,
+      });
+      checks.push({
+        name: 'a later pass reads the half just written through its second name',
+        ok: counts.every((one, frame) => one.red === (frame + 1) * 10 && one.green === (frame + 1) * 10),
+        detail: `buffer in a vertex stage/texture ${counts.map((one) => `${one.red}/${one.green}`).join(', ')}`,
       });
       trading.dispose();
     }

@@ -268,7 +268,9 @@ the last one wrote. `{ read, write, size }` is a pair of textures and `{ read, w
 buffers, which become the same thing on the graph: one `[handle, handle]` in `swap`. A pair of textures
 draws on both backends. A pair of buffers is WebGPU's alone, since WebGL 2 has no shader that writes one.
 Both halves of either start empty. `readBuffer` follows the trade, so the `write` name reads what the
-last frame wrote and the `read` name what that frame started from. `swap` on a graph built by hand takes
+last frame wrote and the `read` name what that frame started from. `aliases: { read, write }` lists the
+other names the source binds each half under, which is how a later pass of the same frame reads what was
+just written. `swap` on a graph built by hand takes
 two handles of one kind, and `validate` refuses by name a pair whose halves differ in size, format or
 length, a resource in two pairs or paired with itself, a depth texture, and a buffer that has contents or
 that a pass names in `timed`, `visible` or `indirect`.

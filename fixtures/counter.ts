@@ -39,22 +39,43 @@ export const COUNTED = bufferNamed(COUNTER, 'counts');
  * The same count held by two buffers that trade places (item 25). Each frame writes one
  * more than the frame before left, so `NOW` reads the number of frames drawn and `WAS`
  * one less. A pair that stood still reads 1 and 0 for ever.
+ *
+ * It is also drawn, ten of 255 a frame, through the second name of each half just
+ * written: red by the buffer, read in a vertex stage, and green by a pair of textures. A
+ * name bound to the wrong half reads ten less.
  */
 const TRADED_WGSL = `@group(0) @binding(0) var<storage, read> was: array<u32, 4>;
 @group(0) @binding(1) var<storage, read_write> now: array<u32, 4>;
+@group(0) @binding(2) var<storage, read> latest: array<u32, 4>;
+@group(0) @binding(3) var before: texture_2d<f32>;
+@group(0) @binding(4) var after: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(5) var seen: texture_2d<f32>;
 @compute @workgroup_size(1)
 fn plan() {
   now[0] = was[0] + 1u;
   now[1] = ~now[0];
+  textureStore(after, vec2<i32>(0), textureLoad(before, vec2<i32>(0), 0) + vec4<f32>(10.0 / 255.0));
+}
+struct Placed { @builtin(position) at: vec4<f32>, @location(0) red: f32 };
+@vertex
+fn place(@builtin(vertex_index) which: u32) -> Placed {
+  let x = f32(i32(which & 1u) * 4 - 1);
+  let y = f32(i32(which >> 1u) * 4 - 1);
+  return Placed(vec4<f32>(x, y, 0.5, 1.0), f32(latest[0]) * 10.0 / 255.0);
 }
 @fragment
-fn shade() -> @location(0) vec4<f32> { return vec4<f32>(0.2, 0.3, 0.9, 1.0); }`;
+fn shade(placed: Placed) -> @location(0) vec4<f32> {
+  return vec4<f32>(placed.red, textureLoad(seen, vec2<i32>(0), 0).g, 0.0, 1.0);
+}`;
 
 export const TRADED = assembleFrame(
   'traded-counter',
   declaredFrame('traded-counter', TRADED_WGSL, {
-    pairs: [{ read: 'was', write: 'now', bytes: 16 }],
-    passes: [{ pipeline: 'plan', groups: [1, 1, 1] }, { pipeline: 'shade' }],
+    pairs: [
+      { read: 'was', write: 'now', bytes: 16, aliases: { write: ['latest'] } },
+      { read: 'before', write: 'after', size: { width: 1, height: 1 }, aliases: { write: ['seen'] } },
+    ],
+    passes: [{ pipeline: 'plan', groups: [1, 1, 1] }, { pipeline: 'shade', vertex: 'place', vertices: 3 }],
   }),
   new Map([[WGSL_DOCUMENT, TRADED_WGSL]]),
   new Map()

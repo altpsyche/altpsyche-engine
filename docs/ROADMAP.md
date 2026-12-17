@@ -4390,8 +4390,10 @@ may do its job.
    back through item 27's door in `gate:browser`.
    **Landed on 2026-12-17.** An entry with `bytes` in place of `size` is a pair of buffers. In `node gates/surface.mjs`,
    33 of 33 against 32, four draws of `fixtures/counter.ts`'s pair read 1, 2, 3, 4 through the name written and 0, 1, 2,
-   3 through the name read. **Seen and left out**: a half takes no `aliases`, and WGSL lets no vertex stage hold a buffer
-   it could write, so a vertex stage reads the frame before and not the one just written.
+   3 through the name read. **Seen and left out, and added the same day**: a half took no `aliases`, and WGSL lets no
+   vertex stage hold a buffer it could write, so a later pass read the frame before and not the one just written. A pair
+   of either kind takes `aliases: { read, write }` now. In the same gate, 34 of 34, a vertex stage reading the buffer
+   and a fragment stage reading the texture each draw 10, 20, 30, 40 over four frames.
 
 **`gate:browser` was run once over the item on 2026-12-17**: 5 of 5, with 36 of 36 corpus draws and 7 WebGL 2 skips, 40
 of 40 in `agree`, 21 of 21 on the recording contract and 33 of 33 surface checks. **No card has read any of it.**

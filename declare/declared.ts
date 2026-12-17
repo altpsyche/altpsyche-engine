@@ -64,6 +64,12 @@ const ONE_INSTANCE = 1;
 /** Every name one texture or buffer is bound under, its own first. */
 const namesOf = (one: { name: string; aliases?: string[] }): string[] => [one.name, ...(one.aliases ?? [])];
 
+/** The two resources of a pair, each with the other names its source binds it under. */
+const halvesOf = ({ read, write, aliases }: NonNullable<DeclaredFrame['pairs']>[number]): { name: string; aliases?: string[] }[] => [
+  { name: read, ...(aliases?.read ? { aliases: aliases.read } : {}) },
+  { name: write, ...(aliases?.write ? { aliases: aliases.write } : {}) },
+];
+
 /** Where one buffer of a generated primitive is fetched from. The role is in the
  * name because a primitive is two files and both are the same shader's, and it is
  * one address per shader and primitive for the reason a picture's is: the numbers
@@ -148,14 +154,15 @@ export function declaredFrame(
   const bufferPairs = (declared.pairs ?? []).filter((pair) => 'bytes' in pair);
   const buffers: NonNullable<DeclaredFrame['buffers']> = [
     ...(declared.buffers ?? []),
-    ...bufferPairs.flatMap(({ read, write, bytes }) => [read, write].map((name) => ({ name, bytes }))),
+    ...bufferPairs.flatMap((pair) => halvesOf(pair).map((half) => ({ ...half, bytes: pair.bytes }))),
   ];
+  const textureHalves = texturePairs.flatMap(halvesOf);
 
   // One name is one resource. A name declared twice, as an alias or otherwise,
   // would have two resources answer one binding and only the last be bound.
   const everyName = [
     ...(declared.textures ?? []).flatMap(namesOf),
-    ...texturePairs.flatMap((pair) => [pair.read, pair.write]),
+    ...textureHalves.flatMap(namesOf),
     ...buffers.flatMap(namesOf),
     ...(declared.samplers ?? []).map((one) => one.name),
     ...(declared.attachments ?? []).map((one) => one.name),
@@ -577,6 +584,11 @@ export function declaredFrame(
       );
     }
   }
+  // The format is read off the one name that stores, so another is there to read by.
+  const unsampled = textureHalves.flatMap((half) => half.aliases ?? []).find((alias) => !sampled.has(alias));
+  if (unsampled !== undefined) {
+    throw new Error(`the frame for "${id}" binds half of a pair as "${unsampled}", which its source never samples`);
+  }
   if (
     declared.present !== undefined &&
     !(declared.textures ?? []).some((one) => namesOf(one).includes(declared.present!)) &&
@@ -604,7 +616,7 @@ export function declaredFrame(
   );
 
   const at = uniformBindingOf(code);
-  const paired = texturePairs.flatMap((pair) => [pair.read, pair.write].map((name) => ({ name })));
+  const paired = textureHalves.flatMap((half) => namesOf(half).map((name) => ({ name })));
   // An attachment a later pass samples is bound like any other picture, so it is
   // among what a layout may name. One a pass only writes is not: nothing binds an
   // attachment, and putting it here would have every pipeline claim to read it.
@@ -652,7 +664,7 @@ export function declaredFrame(
   }
   // Each half is the written one on every other frame, and the binding that only reads
   // says so for itself.
-  for (const { read, write } of bufferPairs) for (const name of [read, write]) bufferAccess.set(name, 'read-write');
+  for (const half of bufferPairs.flatMap(halvesOf)) for (const name of namesOf(half)) bufferAccess.set(name, 'read-write');
 
   // One pipeline reaching a resource through two names, one of which writes it,
   // is a dispatch or a pass using one resource as writable storage and as
@@ -661,7 +673,7 @@ export function declaredFrame(
   for (const name of named) {
     const entriesRun = stages.get(name) ? [name] : [name, ...(drawn.has(name) ? [drawn.get(name)!.vertex] : [])];
     const reachedHere = new Set(entriesRun.flatMap((entry) => [...(reaches.get(entry) ?? [])]));
-    for (const one of [...(declared.textures ?? []), ...buffers]) {
+    for (const one of [...(declared.textures ?? []), ...textureHalves, ...buffers]) {
       const through = namesOf(one).filter((alias) => reachedHere.has(alias));
       const writes = through.some((alias) => written.has(alias) || stored.get(alias)?.access === 'read-write');
       if (through.length > 1 && writes) {
@@ -699,9 +711,9 @@ export function declaredFrame(
     registerResource(one.name, texture);
     registerAliases(one);
   }
-  for (const pair of texturePairs) {
-    registerResource(pair.read, texture);
-    registerResource(pair.write, texture);
+  for (const half of textureHalves) {
+    registerResource(half.name, texture);
+    registerAliases(half);
   }
   for (const one of buffers) {
     registerResource(one.name, buffer);

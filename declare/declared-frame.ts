@@ -86,9 +86,16 @@ export interface DeclaredFrame {
    * An entry with `bytes` is a pair of buffers, each that long and starting empty. The
    * source declares the first name as a storage buffer and the second as one it may
    * write. `bufferNamed` finds either, and a name reads back what it meant in the frame
-   * just drawn. A name here takes no `aliases`, so a vertex stage, which may hold no
-   * buffer it could write, reads the first. */
-  pairs?: ({ read: string; write: string; size: DeclaredSize } | { read: string; write: string; bytes: DeclaredCount })[];
+   * just drawn.
+   *
+   * `aliases` are the other names the source binds each half under, as they are on a
+   * texture or a buffer alone. They are how a pass reads what an earlier pass of the same
+   * frame wrote: the `write` name is bound to be written, which a vertex stage may not
+   * hold and a fragment stage cannot sample, so the reader declares a name of its own. */
+  pairs?: ({ read: string; write: string; aliases?: { read?: string[]; write?: string[] } } & (
+    | { size: DeclaredSize }
+    | { bytes: DeclaredCount }
+  ))[];
   /** Every block of bytes the frame owns, by the name its source binds it under.
    * How big it is is here because the type a source declares may be an array with
    * no length at all, and whether the shader may write into it is the source's, so

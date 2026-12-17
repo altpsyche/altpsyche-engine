@@ -361,7 +361,9 @@ const written = bufferNamed(moving, 'now'); // what `readBuffer` takes for the h
 
 Both start as zeros, and neither may carry contents of its own, so a first state is written by the
 shader. A pass that reads `was` after the one that wrote `now` reads the frame before, since the two
-trade places once the whole frame has run. A pair of textures draws on both backends and a pair of
+trade places once the whole frame has run. **To read what was just written, give that half a second
+name**: the source declares `var<storage, read> latest` at a binding of its own, and the pair says
+`aliases: { write: ['latest'] }`. A pair of textures takes the same field, naming a `texture_2d`. A pair of textures draws on both backends and a pair of
 buffers on WebGPU alone.
 
 **A sampled texture and a pre-filled buffer name their own bytes.** A texture the source samples
