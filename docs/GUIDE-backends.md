@@ -260,12 +260,127 @@ before any browser is involved: `glslFrameOf(frame)` answers `null` for both.
 
 WebGL 2 does not read WGSL, so a WGSL source reaches it as a translation to GLSL ES 3.00. **The
 package does not make that translation, and no command it publishes does.** You run a translator in
-your own build, put each stage's GLSL in the `glsl` field of the pipeline's `source`, beside its
-`wgsl`, and set `translated: true` on the frame. `openRenderer` and `glslFrameOf` read it from there. A frame without
-it draws on WebGPU and is refused on WebGL 2.
+your own build and put what it wrote on the frame. A frame without it draws on WebGPU and is
+refused on WebGL 2.
 
-The frames this repository tests with are translated by [naga](https://github.com/gfx-rs/wgpu), in
-`gates/translate.mjs`, which is not in the published package.
-
-That is also why a browser on WebGL 2 downloads no translator and the package has no runtime
+That is why a browser on WebGL 2 downloads no translator and the package has no runtime
 dependencies. A shader that will not translate fails in your build and not on the page.
+
+### Translating one source
+
+[naga](https://github.com/gfx-rs/wgpu) is the translator this repository uses, at 30.0.1, and the
+rules below are written to its output. Run it once for each entry point. The ending of the output
+file says which stage it is:
+
+```sh
+cargo install naga-cli --version 30.0.1
+naga --profile es300 --entry-point cover tinted.wgsl cover.vert
+naga --profile es300 --entry-point shade tinted.wgsl shade.frag
+```
+
+Two things then go on the frame. Each render pipeline's `source` takes a `glsl` pair beside its
+`wgsl`, and the frame says `translated: true`:
+
+```ts
+import { WGSL_DOCUMENT, declaredFrame, frameOf, openRenderer, submit, uniformBlockOf } from '@altpsyche/engine';
+
+// tinted.wgsl
+const TINTED = `
+struct Fed { u_tint: vec4f };
+@group(0) @binding(0) var<uniform> fed: Fed;
+
+@vertex fn cover(@builtin(vertex_index) which: u32) -> @builtin(position) vec4f {
+  let x = f32(i32(which & 1u) * 4 - 1);
+  let y = f32(i32(which >> 1u) * 4 - 1);
+  return vec4f(x, y, 0.0, 1.0);
+}
+@fragment fn shade(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  return select(fed.u_tint, vec4f(1.0), at.y < 100.0); // white along the top
+}
+`;
+const glsl = {
+  vertex: '…the text of cover.vert…',
+  fragment: '…the text of shade.frag…',
+};
+
+const described = declaredFrame('tinted', TINTED, {
+  passes: [{ pipeline: 'shade', vertex: 'cover', vertices: 3 }],
+});
+const tinted = frameOf(
+  'tinted',
+  {
+    ...described,
+    translated: true,
+    pipelines: described.pipelines.map((one) =>
+      one.kind === 'render' ? { ...one, source: { ...one.source, glsl } } : one
+    ),
+  },
+  { [WGSL_DOCUMENT]: TINTED },
+  uniformBlockOf(TINTED)
+);
+
+const shown = await openRenderer(canvas, tinted);
+if (!('refusal' in shown)) submit(shown.renderer, shown.frame, { u_tint: [0.2, 0.4, 0.9, 1] });
+```
+
+- **Every render pipeline needs both halves**, since each one is a program of its own. A frame with
+  several gives each the pair for the entry points it runs.
+- **The vertex stage has to be yours.** A pass that leaves `vertex` out is drawn with the backend's
+  own corners, and there is nothing to translate. `cover` above is those corners.
+- **`translated` and `glsl` are two facts, and nothing checks one against the other until the frame is
+  opened.** `selectBackend` reads `translated` and `glslFrameOf` reads `glsl`. With the pair and no
+  `translated`, WebGL 2 is never chosen. With `translated` and a half missing, `openRenderer`
+  answers with a refusal.
+- **A pipeline constant is spent by the translator.** `constants` reach the WGSL alone, so give naga
+  the same values with `--override name=value`, and translate once for each set of them.
+
+### What the translated text has to look like
+
+naga's output already follows these, so read them when you write a stage by hand or use another
+translator. The backend finds each thing by its name, because GLSL ES 3.00 has no binding numbers.
+`G` and `B` are the group and binding in the WGSL.
+
+| in the WGSL | in the GLSL |
+| --- | --- |
+| an entry point | a document of its own, starting `#version 300 es` and entered at `main` |
+| a field a vertex stage reads at `@location(N)` | `layout(location = N) in`, under any name |
+| a colour a fragment stage returns at `@location(N)` | `layout(location = N) out`, under any name |
+| the uniform block | a `std140` uniform block whose members keep their WGSL names |
+| a texture | `sampler2D _group_G_binding_B_fs`, or `_vs` in the vertex stage |
+| a sampler | nothing. Each texture is read through the sampler the WGSL reads it with |
+| a uniform read a slice at a time by `perDraw` | a `std140` block holding `_group_G_binding_B_vs`, or `_fs` |
+| a read-only storage buffer | a `std140` block holding an array named `_group_G_binding_B`, written by hand |
+
+**Feed a uniform by its WGSL name.** naga puts an underscore after a name that ends in a digit, so
+`u_light_2` is `u_light_2_` in its output. The backend takes one underscore off the end again.
+
+**A sampler handed to a helper function is not followed**, since the call that reads then names the
+helper's parameter. That texture is read through the first sampler its pipeline binds. Set `sampler`
+on the texture's binding to name another.
+
+**Read a `perDraw` slice in one stage.** A slice that both stages read draws wrongly on WebGL 2 today.
+Pass what the fragment stage needs from the vertex stage.
+
+**naga refuses a storage buffer for GLSL ES 3.00**, which has none, so that stage is written by hand:
+a uniform block with an array of a fixed length, indexed by `gl_InstanceID`.
+[core-draw-list.project.vert](../fixtures/source/glsl/handwritten/core-draw-list.project.vert) is one.
+`std140` starts each element of an array on a multiple of 16 bytes, so an element whose WGSL size is
+not one reads the wrong bytes.
+
+### Which way up it draws
+
+**A translated frame counts rows from the top, as WGSL does**, in `@builtin(position)` and in the
+bytes `read()` gives back. GLSL counts from the bottom and puts depth between -1 and 1 where WGSL
+has 0 to 1, so every vertex stage has to end with the line naga writes:
+
+```glsl
+gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);
+```
+
+The backend expects it. It turns the winding round for `cullMode`, and turns the picture over once on
+its way to the canvas. Without that line whatever the stage places comes out upside down, so do not
+pass naga `--keep-coordinate-space`, which leaves it out. A stage that only covers the frame looks
+right either way, so test with a shape that sits in one half.
+
+**A frame you author in GLSL is not a translated one** and needs none of this. `glslFrame` keeps
+OpenGL's own directions, with `gl_FragCoord` counting from the bottom.

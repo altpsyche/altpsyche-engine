@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 34 to 36 and 39. Item 34 is at its step 2, and the rest are planned and not worked.** Items 25 to 33, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 34 to 36 and 39. Item 34 is at its step 3, and the rest are planned and not worked.** Items 25 to 33, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -21,7 +21,7 @@ since an item keeps its number and the review put defects in front of features.
 2. **Making `refusal` true**: item 31, landed and not released. The items after it add refusals to the same place.
    Item 39 belongs here, and no step of it is taken until Siva says go.
 3. **Features**: items 27, 25 and 26, landed and not released. Item 37 is closed, and what it asked about is not built.
-4. **Reach**: item 34, which is next. Items 32 and 33 landed and are not released. Step 1 of item 34 has landed.
+4. **Reach**: item 34, which is next. Items 32 and 33 landed and are not released. Steps 1 and 2 of item 34 have landed.
 5. **Structure**: item 36, then item 35.
 
 Nothing is tagged until Siva says so.
@@ -4900,7 +4900,7 @@ for its own argument.
 
 ## Item 34 — a consumer cannot translate WGSL, and the README says the build does it
 
-**Opened on 2026-12-17. Step 1 has landed.** The README said no page downloads a translator "because translation
+**Opened on 2026-12-17. Steps 1 and 2 have landed.** The README said no page downloads a translator "because translation
 happens in the build". The only build that does it is this repository's, in `gates/translate.mjs`, which is not
 published. So a consumer writes WGSL for WebGPU alone, or GLSL for WebGL 2 alone, and one source drawn on both
 backends is true of the fixtures here.
@@ -4918,6 +4918,11 @@ backends is true of the fixtures here.
 2. **The conventions are written down**: how a translated source names its bindings, which way up it draws, and what
    fills `source.glsl` and `translated`. The measurement: the guide's example compiles under
    `tests/docs-code.test.ts`.
+   **Landed on 2026-12-17.** `docs/GUIDE-backends.md` has the two commands, an example that puts their output on a
+   frame, a table of names and the line every vertex stage ends with. The example compiles. It was also drawn once, by
+   hand and in no gate: the block was taken out of the guide, filled with what the guide's own commands wrote, and
+   opened on an RTX 5080. With WebGPU, and with it hidden, the two pixels read were the same. **Writing the rules down
+   found a defect**, a slice both stages read, which is a candidate below.
 3. **The translation step is published as a command** that runs a `naga` the consumer has installed, so the package
    gains no run-time dependency. A missing `naga` is refused in a sentence that says how to get it. The measurement:
    `gate:pack` translating a source from the packed tarball and reading the two fields back.
@@ -5539,11 +5544,12 @@ real card, and that `setGraph` returns its refusal from the call, which a build 
 `examples/orbit-shadow` does. **What makes it doubtful** is only its shape, since it may be an option on `createSurface`
 rather than a third way in.
 
-### One candidate left on 2026-12-17 by item 26, a defect read off the source and not run
+### One candidate left on 2026-12-17 by item 26, a defect and measured
 
 **`frameOf` drops `requires`.** It builds the filled frame field by field in `toy/frame.ts` and that field is not
 among them, where `glslFrameOf` beside it carries it. So a description that names `depth-clamp` or `timestamp`, the two
-needs no other field shows, is filled into a graph that `refusal` answers null for. **What would settle it** is a test
+needs no other field shows, is filled into a graph that `refusal` answers null for. Run on 2026-12-17: a description
+naming `depth-clamp` came back with `requires` undefined. **What would settle it** is a test
 that fills a description with `requires` and reads it back, and one line.
 
 ### One candidate left on 2026-12-17 by item 29, an idea and not an item
@@ -5571,6 +5577,15 @@ a multiple of 4. The pinned browser throws "Number of bytes to write must be a m
 built, naming neither the geometry nor the frame, and WebGL 2 draws the same one. So a single triangle with short
 indices cannot be drawn. **What would settle it** is the bytes padded on their way to the card, with the count left as it
 is, and a frame of nine in `fixtures/agreement.ts`. Whether a vertex buffer of an odd stride does the same was not asked.
+
+### One candidate left on 2026-12-17 by item 34, a defect and measured
+
+**A per-draw slice that both stages read draws black on WebGL 2.** naga writes the block once for each stage, the
+members ending `_vs` and `_fs`, and `resolveBlocks` in `gpu/webgl2.ts` stops at the first block carrying the binding's
+tag. The other stage's block is left on the shared uniforms' point. Under the software renderer WebGPU drew the
+slice's green, and WebGL 2 drew black and the context raised 0x502. `refusal` was not asked. The guide tells a reader
+to keep a slice to one stage until this is fixed. **What would settle it** is every block carrying the tag bound to
+its point, and a frame of it in `fixtures/agreement.ts`.
 
 ### Four candidates left on 2026-12-17 by item 31, three of them ideas and one since landed
 
