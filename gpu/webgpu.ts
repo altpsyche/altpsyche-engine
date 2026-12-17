@@ -46,7 +46,8 @@ import type { FrameTraffic } from '../graph/types.js';
 import type { RendererOptions } from './renderer.js';
 import type { BufferHandle, ModuleHandle, VertexHandle } from '../graph/handles.js';
 import { indexOf } from '../graph/handles.js';
-import { followsFrame, readsOf, sizeAt, sizeKey } from '../graph/refs.js';
+import { turnsOf } from '../graph/turns.js';
+import { followsFrame, readsOf, sizeAt } from '../graph/refs.js';
 import { Arena } from '../resource/arena.js';
 import { refillBuffers } from '../resource/refill.js';
 import type { Handle } from '../resource/arena.js';
@@ -580,7 +581,7 @@ export function createWebGPUBackend(
         textures,
         times,
         counting,
-        partner,
+        turns,
         at,
         declared,
         made,
@@ -870,31 +871,8 @@ export function createWebGPUBackend(
         // Which resource each index trades places with, if any. A pair is written by
         // one pass and read by the next frame's, so the two textures swap between
         // frames and the shader is handed one to read and one to write without ever
-        // learning which of them it got.
-        const partner = new Map<number, number>();
-        for (const [one, other] of frame.swap ?? []) {
-          const oneIndex = indexOf(one);
-          const otherIndex = indexOf(other);
-          const first = declared.find((entry) => entry.index === oneIndex);
-          const second = declared.find((entry) => entry.index === otherIndex);
-          if (!first || !second) {
-            throw new Error(
-              `the frame for "${frame.id}" swaps resource ${!first ? oneIndex : otherIndex}, which is no texture it declares`
-            );
-          }
-          // Both halves are the same shape, since the picture is read out of
-          // whichever of them the frame ended on and either may be the one a pass
-          // wrote. Refused here rather than left to a copy the card reports as out
-          // of range on the frames that swap and not on the frames that do not.
-          const shape = (resource: TextureResource) => `${sizeKey(resource.size)} ${resource.format}`;
-          if (shape(first.resource) !== shape(second.resource)) {
-            throw new Error(
-              `the frame for "${frame.id}" swaps resource ${oneIndex} and resource ${otherIndex}, which are not the same texture`
-            );
-          }
-          partner.set(oneIndex, otherIndex);
-          partner.set(otherIndex, oneIndex);
-        }
+        // learning which of them it got. What a pair may be is `validate`'s (item 25).
+        const turns = turnsOf(frame);
 
         /** What a texture is made able to do, which for half of a pair is what either
          * half is asked for (item 30). The halves trade places every frame, so a pass
@@ -904,11 +882,10 @@ export function createWebGPUBackend(
          * declares them, when it is made.
          *
          * Textures alone, because `validate` refuses a pair of buffers. **To reverse**:
-         * read `index` and nothing else. **What would change the answer**: `validate`
-         * refusing halves that declare different uses, which leaves `present` as the one
-         * thing a partner can be missing. */
+         * read `index` and nothing else, and have `validate` refuse halves that declare
+         * different uses. */
         const flagsFor = (index: number): number => {
-          const other = partner.get(index);
+          const other = turns.partner(index);
           return declared
             .filter((one) => one.index === index || one.index === other)
             .flatMap((one) => [
@@ -1009,17 +986,13 @@ export function createWebGPUBackend(
 
         const { pipelines, wired } = buildPipelines(device, frame, compiled, geometryOf, fullscreen, pipelineCache);
 
-        /** The resource a binding points at on this turn of the frame, which is the
-         * partner of what the source wrote on every other one. */
-        const turned = (index: number, swapped: boolean) => (swapped ? (partner.get(index) ?? index) : index);
-
         // One set of bind groups per turn rather than one rebuilt every frame. A
         // bind group holds a view of the texture it was made with, so swapping by
         // rebuilding would make a group per pipeline per frame for as long as the
         // shader runs. A frame with nothing to swap has one turn, so it makes the
         // groups it made before any of this existed and no more.
         const groups: Map<number, GPUBindGroup[]>[] =
-          partner.size > 0 ? [new Map(), new Map()] : [new Map<number, GPUBindGroup[]>()];
+          turns.count === 2 ? [new Map(), new Map()] : [new Map<number, GPUBindGroup[]>()];
         const wire = () => {
           for (const [turn, made] of groups.entries()) {
             made.clear();
@@ -1040,7 +1013,7 @@ export function createWebGPUBackend(
                         : `pipeline${pipeline.index}-group-${turn}`,
                     layout: pipeline.layouts[band] as GPUBindGroupLayout,
                     entries: entries.map((at) => {
-                      const index = turned(indexOf(at.resource), turn === 1);
+                      const index = turns.at(indexOf(at.resource), turn);
                       const bound = samplers.get(index) ?? textures.get(index)?.createView();
                       // A block of bytes is bound as itself, and the uniform block is
                       // what is left: a binding pointing at geometry never reaches
@@ -1174,7 +1147,6 @@ export function createWebGPUBackend(
           const passGroups = mergeGroups(current);
 
           resolved = groups.map((bound, turnIndex) => {
-            const swapped = turnIndex === 1;
             const recorded = bundles[turnIndex] ?? new Map<number, GPURenderBundle>();
             const turnRuns = runs.map((run, index): ResolvedRun => {
               const { pass, spec, drawn, depth, colour } = run;
@@ -1220,11 +1192,11 @@ export function createWebGPUBackend(
                   colour === undefined
                     ? undefined
                     : colour.map((attachment, at) => ({
-                        texture: textures.get(turned(indexOf(attachment.handle), swapped)) as GPUTexture,
+                        texture: textures.get(turns.at(indexOf(attachment.handle), turnIndex)) as GPUTexture,
                         resolveInto:
                           attachment.resolve === undefined
                             ? undefined
-                            : (textures.get(turned(indexOf(attachment.resolve), swapped)) as GPUTexture),
+                            : (textures.get(turns.at(indexOf(attachment.resolve), turnIndex)) as GPUTexture),
                         clear: attachment.clear,
                         store: kept.colour[at] ?? true,
                       })),
@@ -1281,7 +1253,7 @@ export function createWebGPUBackend(
               };
             });
             const picture =
-              shownIndex === undefined ? undefined : (textures.get(turned(shownIndex, swapped)) as GPUTexture);
+              shownIndex === undefined ? undefined : (textures.get(turns.at(shownIndex, turnIndex)) as GPUTexture);
             return { runs: mergedRuns, picture };
           });
         };
@@ -1299,7 +1271,7 @@ export function createWebGPUBackend(
           counting,
           pipelines,
           groups,
-          partner,
+          turns,
           at,
           declared,
           shown,
@@ -1355,7 +1327,7 @@ export function createWebGPUBackend(
           resolveTurns();
         }
         const current = resolved[turn] as { runs: ResolvedRun[]; picture: GPUTexture | undefined };
-        if (partner.size > 0) turn = turn === 0 ? 1 : 0;
+        if (turns.count === 2) turn = turn === 0 ? 1 : 0;
         // The executor takes it from here: the passes this program already
         // resolved to their resources become one encoder, submitted once. Flushing
         // the queued uploads, opening the encoder, recording every pass and copying

@@ -188,7 +188,7 @@ describe('the textures a swapping frame owns', () => {
     const { backend } = backendOver();
 
     expect(() => backend.program(stateFrame({ swap: [[texture(1), texture(4)]] }))).toThrow(
-      /swaps resource 4, which is no texture it declares/
+      /swaps resource 4, which it does not declare/
     );
   });
 });

@@ -388,7 +388,45 @@ export function validate(graph: FrameGraph): void {
   // What each texture is comes before what a pass does with it, so a texture that could
   // never be what it says is named for that and not for the pass that attaches it.
   shapes(graph);
+  pairs(graph);
   attachments(graph);
+}
+
+/**
+ * What two resources that trade places may be (item 25 step 1).
+ *
+ * The WebGPU backend held the one rule there was, that the halves are one shape. The
+ * rest reached a card: a texture paired with itself is read while it is written, and one
+ * in two pairs trades with whichever was listed last.
+ *
+ * **Halves may declare different uses.** The item planned to refuse that, and item 30
+ * had just made it draw: a half is made with the uses of both, so nothing a card refuses
+ * is left, and a frame drawing today would have stopped. **To reverse**: compare `use`
+ * beside the shape, and drop the union in each backend.
+ */
+function pairs(graph: FrameGraph): void {
+  const id = graph.id;
+  const traded = new Set<number>();
+  for (const pair of graph.swap ?? []) {
+    const [one, other] = pair.map(indexOf) as [number, number];
+    if (one === other) throw new Error(`the frame for "${id}" swaps resource ${one} with itself`);
+    for (const index of [one, other]) {
+      if (traded.has(index)) throw new Error(`the frame for "${id}" swaps resource ${index} in two pairs`);
+      traded.add(index);
+    }
+    const [first, second] = pair.map((half) => resourceOf(graph, half) as TextureResource) as [TextureResource, TextureResource];
+    // Either half may be the one a pass writes or the picture is copied out of, so a
+    // difference would show on every other frame and not on the first.
+    const shape = (half: TextureResource) => `${sizeKey(half.size)} ${half.format} ${half.samples ?? 1}`;
+    if (shape(first) !== shape(second)) {
+      throw new Error(`the frame for "${id}" swaps resource ${one} and resource ${other}, which are not the same texture`);
+    }
+    // A pass names one texture to test against and neither backend turns it, so the
+    // pair would stand still and say nothing.
+    if (first.format.startsWith('depth') || first.format.startsWith('stencil')) {
+      throw new Error(`the frame for "${id}" swaps resource ${one} and resource ${other}, which are ${first.format}, and depth does not swap`);
+    }
+  }
 }
 
 /**

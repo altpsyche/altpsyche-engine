@@ -30,6 +30,7 @@
  */
 import type { RenderPassSpec, FrameGraph } from './types.js';
 import { isRenderPass } from './types.js';
+import { turnsOf } from './turns.js';
 import { indexOf } from './handles.js';
 
 /** What a pass drawing the frame itself starts it at. Such a pass names no colour, so it
@@ -85,11 +86,8 @@ function halvesOf(pass: RenderPassSpec, frame: FrameGraph): { depth: boolean; st
  */
 export function frameStores(frame: FrameGraph): PassStore[] {
   const present = frame.present === undefined ? undefined : indexOf(frame.present);
-  const swapped = new Set<number>();
-  for (const [one, other] of frame.swap ?? []) {
-    swapped.add(indexOf(one));
-    swapped.add(indexOf(other));
-  }
+  const turns = turnsOf(frame);
+  const swapped = (resource: number) => turns.partner(resource) !== undefined;
 
   const halves = (pass: RenderPassSpec) => halvesOf(pass, frame);
 
@@ -130,12 +128,12 @@ export function frameStores(frame: FrameGraph): PassStore[] {
   };
 
   const keptColour = (resource: number, i: number) =>
-    present === resource || swapped.has(resource) || colourLoadedAfter(resource, i) || boundAfter(resource, i);
+    present === resource || swapped(resource) || colourLoadedAfter(resource, i) || boundAfter(resource, i);
   const keptDepth = (resource: number, i: number) =>
-    present === resource || swapped.has(resource) || depthLoadedAfter(resource, i, 'depth') || boundAfter(resource, i);
+    present === resource || swapped(resource) || depthLoadedAfter(resource, i, 'depth') || boundAfter(resource, i);
   const keptStencil = (resource: number, i: number) =>
     present === resource ||
-    swapped.has(resource) ||
+    swapped(resource) ||
     depthLoadedAfter(resource, i, 'stencil') ||
     boundAfter(resource, i);
 
@@ -175,11 +173,7 @@ export function frameStores(frame: FrameGraph): PassStore[] {
  *   than raster ordering, and so the one that forbids the merge.
  */
 export function mergeGroups(frame: FrameGraph): number[][] {
-  const partner = new Map<number, number>();
-  for (const [one, other] of frame.swap ?? []) {
-    partner.set(indexOf(one), indexOf(other));
-    partner.set(indexOf(other), indexOf(one));
-  }
+  const turns = turnsOf(frame);
 
   /** Whether a pass can be a group member at all: a render pass drawing its own
    * colour attachments, with no resolve, query, stencil or scissor, whose every
@@ -241,7 +235,7 @@ export function mergeGroups(frame: FrameGraph): number[][] {
     for (const binding of qSpec?.bindings ?? []) {
       const resource = indexOf(binding.resource);
       if (written.has(resource)) return false;
-      const twin = partner.get(resource);
+      const twin = turns.partner(resource);
       if (twin !== undefined && written.has(twin)) return false;
     }
     return true;

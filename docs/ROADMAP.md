@@ -4333,7 +4333,7 @@ table, and the count is the first thing on it that is wrong.
 
 ## Item 25 — a swap takes textures only, its rules live in one backend, and WebGL 2 ignores it
 
-**Opened on 2026-12-17, planned and not worked. Reviewed and corrected the same day.** `FrameGraphCommon.swap` is how
+**Opened on 2026-12-17, reviewed and corrected the same day.** `FrameGraphCommon.swap` is how
 a field grows out of its own last state: two resources trade places every frame, so a pass reads one and writes the
 other.
 
@@ -4361,6 +4361,11 @@ may do its job.
    backend's own check goes. `graph/` gains one function that says which resource a handle means on a given turn,
    which `graph/attachments.ts` builds twice today and `gpu/webgpu.ts` a third time. The measurement: one node test a
    rule, and the suite's total.
+   **Landed on 2026-12-17.** 13 node tests, 8 of them red before, and the suite reads 1,330 where it read 1,317. The
+   function is `turnsOf` in `graph/turns.ts`. **Two things are not as planned.** Halves that differ in `use` are not
+   refused: item 30 step 1 had made them draw, by making each half with the uses of both, and `gates/corpus.mjs` holds
+   a pair declared that way. Refusing it would have stopped a frame `0.9.0` draws. And the rules about a buffer wait for
+   step 3, since until then `validate` refuses any buffer in a pair and nothing could show them working.
 2. **WebGL 2 turns a texture pair**, at three places: the pass's targets, what it samples and what is presented. The
    line item 31 step 4 put in `graph/refusal.ts` goes in the same commit. A hand-written drawn graph adds 1 to a pair
    each frame. The measurement: the fixture reading 1, 2, 3, 4 on both backends, and what WebGL 2 read before item 31
