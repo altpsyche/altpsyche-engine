@@ -4513,6 +4513,11 @@ cast each.
 way at the middle. **What it cannot say**: the display paces those frames, so a read that made one slower and still in
 time does not show, and a large read was not tried. The window withheld 2 or 3 frames a run, which are in neither figure.
 
+**`gate:browser` was run once over the batch on 2026-12-17**, at step 4's tree and with item 31's blend fix in it: 5 of 5,
+with 36 of 36 corpus draws and 7 WebGL 2 skips, 34 of 34 in `agree`, 21 of 21 on the recording contract and 32 of 32
+surface checks. **No card has read steps 3 and 4.** Step 3 removed fields from both backends, so a release wants a
+fresh `gate:card`.
+
 ### Done when
 
 - A caller holding a `Surface`, and one holding a `FrameRenderer`, each read a buffer their graph names, on both
