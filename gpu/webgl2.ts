@@ -38,6 +38,7 @@ import {
 import type { RendererOptions } from './renderer.js';
 import type { BufferHandle, ResourceHandle, TextureHandle, VertexHandle } from '../graph/handles.js';
 import { indexOf } from '../graph/handles.js';
+import { passOrder, repeatCounts } from '../graph/repeats.js';
 import { turnsOf } from '../graph/turns.js';
 
 /** The blend one pass draws under, in the card's own fields (item 11). One state
@@ -1022,6 +1023,7 @@ export function createWebGL2Backend(
       // step 2). A multisample attachment is not turned: nothing reads one between
       // frames, so which of two a pass draws in is not a thing a picture can show.
       const turns = turnsOf(frame);
+      const counts = repeatCounts(frame, {});
       let turn = 0;
       /** The texture a handle means on a turn. */
       const textureAt = (handle: ResourceHandle, on: number) => textures.get(turns.at(indexOf(handle), on)) as TextureRecord;
@@ -1894,7 +1896,11 @@ export function createWebGL2Backend(
           // colours (item 47) — clearing it first where the pass says so, and
           // sampling any earlier pass's texture bound to a unit. This is the
           // multi-pass loop items 48 to 52 extend (item 46).
-          for (const plan of plans) {
+          //
+          // A repeated run is walked as often as it goes round. Whether another time
+          // follows is not asked, since this backend throws no attachment away (item 26).
+          for (const step of passOrder(frame, counts)) {
+            const plan = plans[step.pass]!;
             // The pass's first target is a single-sample colour texture or a
             // multisample renderbuffer (item 80); both carry a framebuffer and a
             // size, so the draw reads either through the one `primary`.

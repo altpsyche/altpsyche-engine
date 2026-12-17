@@ -4471,6 +4471,8 @@ caller writes that today by copying the passes N times into the graph, and to ch
    later pass reads is kept anyway, so the first frame read 50 either way and the other two were added.
 4. **WebGL 2 repeats drawn passes.** The measurement: the drawn fixture reading the same on both backends. WebGL 2
    never discards an attachment, so agreement between the two is the check.
+   **Landed on 2026-12-17.** `node gates/agree.mjs` is 46 of 46 over 23 frames, from 40 over 20. The three repeated
+   frames read 50, 60 and 50 on both backends, where WebGL 2 had read 20 for each. The suite reads 1,387.
 5. **The count is read from the feed.** The measurement: both fixtures given a different count on each of four frames,
    through `createSurface` and through `createFrameRenderer`, and nothing compiled after the first, shown on the
    recording double.

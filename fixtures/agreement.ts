@@ -17,6 +17,7 @@ import { buffer, pipelineHandle, sampler, texture, uniform, vertices } from '../
 import type {
   BindingSpec,
   FrameGraph,
+  PassSpec,
   RenderPipelineSpec,
   ResourceSpec,
   TextureResource,
@@ -61,7 +62,7 @@ const pipeline = (file: string, vertex: string, fragment: string, over: Partial<
   };
 };
 
-const frame = (id: string, parts: Pick<WgslFrameGraph, 'resources' | 'pipelines' | 'passes' | 'present' | 'swap'>): FrameGraph => ({
+const frame = (id: string, parts: Pick<WgslFrameGraph, 'resources' | 'pipelines' | 'passes' | 'present' | 'swap' | 'repeat'>): FrameGraph => ({
   id,
   authored: 'wgsl',
   translated: true,
@@ -320,6 +321,76 @@ const traded = (): Agreement[] => [
   },
 ];
 
+const ONTO = { operation: 'add', srcFactor: 'one', dstFactor: 'one' } as const;
+const RGBA = [{ format: 'rgba8unorm' }] as const;
+const START = { pipeline: at(0), draws: COVER, colour: [{ resource: texture(0), clear: [0, 0, 0, 1] }] } satisfies PassSpec;
+
+/**
+ * Runs that go round several times in one frame, ten of 255 a pass (item 26).
+ *
+ * Nothing presents the target a run writes, since a picture that is shown is kept whatever
+ * reads it. The second and the third are the two whose target nothing after the run reads,
+ * so a backend that throws it away between two times round loses the count. The first has
+ * it read after, and only counts the times round.
+ */
+const repeated = (): Agreement[] => [
+  {
+    name: 'a repeated pass adds to what it drew the time before',
+    frame: frame('agree-repeat', {
+      resources: [target('rgba8unorm'), { kind: 'buffer', bytes: 16, access: 'read' }],
+      pipelines: [
+        pipeline('trade', 'cover', 'step', { targets: [{ ...RGBA[0], blend: { color: ONTO, alpha: ONTO } }] }),
+        pipeline('trade', 'cover', 'peek', { bindings: [loads(0, 0)] }),
+      ],
+      // Timed, so a card that can time a pass is asked to write one set of times four times over.
+      passes: [START, { ...START, colour: [{ resource: texture(0) }], timed: buffer(1) }, { pipeline: at(1), draws: COVER }],
+      repeat: [{ from: 1, to: 1, count: 4 }],
+    }),
+    feeds: [{}, {}],
+    expect: [[50, 0, 0], [50, 0, 0]],
+  },
+  {
+    name: 'two repeated passes each read what the other wrote the time before',
+    frame: frame('agree-repeat-two', {
+      resources: [target('rgba8unorm'), target('rgba8unorm')],
+      pipelines: [
+        pipeline('trade', 'cover', 'step', { targets: [...RGBA] }),
+        pipeline('trade', 'cover', 'one', { targets: [...RGBA], bindings: [loads(0, 0)] }),
+        pipeline('trade', 'cover', 'one', { targets: [...RGBA], bindings: [loads(0, 1)] }),
+        pipeline('trade', 'cover', 'peek', { bindings: [loads(0, 1)] }),
+      ],
+      passes: [
+        START,
+        { pipeline: at(1), draws: COVER, colour: [{ resource: texture(1), clear: [0, 0, 0, 1] }] },
+        { pipeline: at(2), draws: COVER, colour: [{ resource: texture(0), clear: [0, 0, 0, 1] }] },
+        { pipeline: at(3), draws: COVER },
+      ],
+      repeat: [{ from: 1, to: 2, count: 3 }],
+    }),
+    feeds: [{}],
+    // One from the start, then two a time round, less the last write, which nothing shows.
+    expect: [60, 0, 0],
+  },
+  {
+    name: 'a repeated pass adds to the samples it kept, averaging them out each time',
+    frame: frame('agree-repeat-averaged', {
+      resources: [target('rgba8unorm'), target('rgba8unorm', { use: ['attachment'], samples: 4 })],
+      pipelines: [
+        pipeline('trade', 'cover', 'step', { targets: [{ ...RGBA[0], blend: { color: ONTO, alpha: ONTO } }], samples: 4 }),
+        pipeline('trade', 'cover', 'peek', { bindings: [loads(0, 0)] }),
+      ],
+      passes: [
+        { ...START, colour: [{ resource: texture(1), clear: [0, 0, 0, 1], resolve: texture(0) }] },
+        { ...START, colour: [{ resource: texture(1), resolve: texture(0) }] },
+        { pipeline: at(1), draws: COVER },
+      ],
+      repeat: [{ from: 1, to: 1, count: 4 }],
+    }),
+    feeds: [{}],
+    expect: [50, 0, 0],
+  },
+];
+
 export const AGREEMENTS: Agreement[] = [
   through('rgba16float'),
   through('rgba32float'),
@@ -436,4 +507,5 @@ export const AGREEMENTS: Agreement[] = [
   stacked('depth16unorm'),
   stacked('depth32float'),
   ...traded(),
+  ...repeated(),
 ];

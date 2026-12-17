@@ -22,3 +22,8 @@ struct Two { @location(0) first: vec4<f32>, @location(1) second: vec4<f32> };
   let first = textureLoad(was, vec2<i32>(at.xy), 0).r;
   return vec4<f32>(first, textureLoad(also, vec2<i32>(at.xy), 0).r, 0.0, 1.0);
 }
+// One step of a count, for a pass that adds to what it finds.
+@fragment fn step() -> @location(0) vec4<f32> { return vec4<f32>(10.0 / 255.0, 0.0, 0.0, 0.0); }
+@fragment fn peek(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+  return vec4<f32>(textureLoad(was, vec2<i32>(at.xy), 0).r, 0.0, 0.0, 1.0);
+}
