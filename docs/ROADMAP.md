@@ -11,10 +11,19 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 25, 26 and 27, planned and not worked.** Item 25 lets any resource swap and
-fixes a swap WebGL 2 ignores, item 26 repeats a run of passes within a frame, and item 27 reads a buffer back through
-the door. The order is item 25 steps 1 to 4, item 26, item 25 step 5, then item 27, which depends on neither and may
-go first. All three add to the door, so they ship as a feature release, and nothing is tagged until Siva says so.
+**What is open, as of 2026-12-17: items 25 to 37, planned and not worked.** They came out of one day's planning and a
+review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
+since an item keeps its number and the review put defects in front of features.
+
+1. **Defects**: items 28, 29 and 30. Each draws something wrong or fails without saying so. They change no name on the
+   door, so they could ship as a fix release, which is Siva's call.
+2. **Making `refusal` true**: item 31. The items after it add refusals to the same place.
+3. **Features**: item 27, then 25, then 26, then the decision in 37.
+4. **Reach**: items 32, 33 and 34. Step 1 of item 34 corrects the README and may go at any time.
+5. **Structure**: item 36, then item 35.
+
+Nothing is tagged until Siva says so.
+
 `0.8.0` is tagged and on npm, so the paragraph below, which waits on the tag of `0.7.1`, is history.
 
 **What was open on 2026-12-08: nothing but the tag.** Item 23's step 2 landed the same day once the pinned browser
@@ -4322,133 +4331,153 @@ table, and the count is the first thing on it that is wrong.
 - Every citation of this repository's design record in the site's `CLAUDE.md`
   resolves to a file here at the version the site installs.
 
-## Item 25 — a swap takes textures only and turns once a frame, and WebGL 2 ignores it
+## Item 25 — a swap takes textures only, its rules live in one backend, and WebGL 2 ignores it
 
-**Opened on 2026-12-17, planned and not worked.** `FrameGraphCommon.swap` is how a field grows out of its own last
-state: two resources trade places, so a pass reads one and writes the other. Three things about it are short of what
-the type suggests.
+**Opened on 2026-12-17, planned and not worked. Reviewed and corrected the same day.** `FrameGraphCommon.swap` is how
+a field grows out of its own last state: two resources trade places every frame, so a pass reads one and writes the
+other.
 
 - **WebGL 2 ignores it and nothing says so.** `gpu/webgl2.ts` and `submit/gl2.ts` never read `swap`, and `refusal`
-  does not name it, so a render-only graph declaring one is accepted and draws with the two textures never trading.
-  This is read off the source and has not been run. `declaredFrame` cannot reach it, since it gives both halves of a
-  pair the `storage` use, so a graph written by hand is the only way there.
-- **A buffer cannot swap.** `graph/validate.ts` asks for a texture on both sides. Particle state, a prefix sum and a
-  sort each read one buffer and write another, and a caller declares them today by writing every pass twice.
-- **It turns once a frame.** Once a run of passes can repeat within a frame, which is item 26, a pair inside that run
-  has to turn once an iteration.
+  answers null. On the recording double a feedback graph sampled the same texture and drew into the same framebuffer
+  on all four frames, so its count stays at 1.
+- **`validate` accepts pairs that cannot work.** A resource paired with itself passes, and so does one resource in two
+  pairs. Two halves of different sizes pass too, and are refused by the WebGPU backend alone. A swapped depth texture
+  is accepted and never turned.
+- **A buffer cannot swap.** `validate` asks for a texture on both sides. Particle state, a prefix sum and a sort each
+  read one buffer and write another.
 
-**The reason stands on the package's own merits**: a capability is data and is refused by name before a driver is
-reached, and the first of these breaks that rule today. The other two are the same idea held to one resource kind and
-one rate for no reason the specification gives. The consumer that found them is a terrain simulation over storage
-buffers planned in the site's repository, which is context and not the reason.
+**The reason stands on the package's own merits**: a description is refused by name before a driver is reached, and
+the first two break that today. Turning a pair once an iteration was step 5 here and is item 37 now, because item 26
+may do its job.
 
-**Decided here: the turn is carried across frames.** A pair that turns once an iteration has turned an odd number of
-times after an odd count, so the next frame has to start from where the last one ended. Starting every frame on the
-first turn would hand it the older half. **What it costs** is bind groups: each repeated run has a turn of its own, so
-one set per combination is 2^(1 + runs) sets, four for one run and eight for two, where the WebGPU backend makes two
-today. Step 5 chooses between making those and binding per pair, and writes the reason where it is decided.
+**Waits on** item 30 step 1, since a presented pair is the natural fixture, and on item 27 for step 4.
 
 ### Steps
 
-1. **A fixture that is red on WebGL 2.** A render-only graph, written by hand, adds 1 to a texture pair each frame. The
-   measurement: the value read back over four frames on both backends, which should be 1, 2, 3, 4 and on WebGL 2 is not.
-2. **WebGL 2 turns a texture pair.** The measurement: the same fixture reading the same four values on both backends.
-3. **`swap` and `validate` take a pair of buffers.** Two buffers of different sizes are refused by name, and so is a
-   buffer paired with a texture. WebGL 2 goes on refusing a buffer a shader writes, so a buffer pair is refused there
-   for that. The measurement: the node tests added and the suite's total.
+1. **Every rule about a pair has one home, in `graph/validate.ts`.** Refused by name: a resource paired with itself, a
+   resource in two pairs, halves that differ in kind, size, format, use, samples or access, a swapped depth
+   attachment, and a swapped buffer a pass also names in `timed`, `visible`, `indirect` or a per-draw slice. The
+   backend's own check goes. `graph/` gains one function that says which resource a handle means on a given turn,
+   which `graph/attachments.ts` builds twice today and `gpu/webgpu.ts` a third time. The measurement: one node test a
+   rule, and the suite's total.
+2. **WebGL 2 turns a texture pair.** A hand-written drawn graph adds 1 to a pair each frame. The measurement: the
+   fixture reading 1, 2, 3, 4 on both backends, and what WebGL 2 read before the change. The changelog says it under
+   changed behaviour, since a WebGL 2 graph that carried a swap draws a different picture after it.
+3. **`swap` takes a pair of buffers, both of them read-write.** A read-only pair is refused, since neither half could
+   ever change. WebGL 2 refuses a buffer pair through the capability a written buffer already implies. A half may not
+   carry first contents of its own until something needs it, because `refill` writes by index and would write the
+   wrong half after an odd turn. The measurement: the node tests added and the suite's total.
 4. **`declaredFrame` takes buffer names in `pairs`.** The measurement: a fixture whose buffer pair counts frames, read
-   back by `gate:browser`, and `cost` asserted over it.
-5. **A pair may turn once an iteration, and the turn is carried across frames.** Waits on item 26 step 3. The
-   measurement: a fixture repeating an odd number of times, whose value after each frame is the total iterations run.
+   back through item 27's door in `gate:browser`.
 
 ### Done when
 
 - A texture pair counts frames on both backends, and a buffer pair counts them on WebGPU.
-- A pair inside a run repeated an odd number of times reads the total iterations after every frame.
-- Each refusal in step 3 has a test that names it.
-- `cost` prices a buffer pair, and a fixture asserts the number.
+- Each rule in step 1 has a test that names it, and no backend states one of them.
 - `docs/GUIDE-frame-graph.md` and `docs/API.md` say which resources swap and when.
 
 ## Item 26 — a run of passes cannot be repeated within a frame
 
-**Opened on 2026-12-17, planned and not worked.** `passes` is a fixed list that runs once. A pressure solve that
-iterates, a cloth that relaxes its constraints, a blur that runs a pair of passes several times and any simulation that
-takes several steps a frame all run the same few passes N times over. A caller writes that today by copying the passes
-N times into the graph, and to change N it builds another graph.
+**Opened on 2026-12-17, planned and not worked. Reviewed the same day, and the plan was reworked.** `passes` is a
+fixed list that runs once. A pressure solve that iterates, a cloth that relaxes its constraints, a blur that runs a
+pair of passes several times and a simulation that takes several steps a frame all run the same few passes N times. A
+caller writes that today by copying the passes N times into the graph, and to change N it builds another graph.
+`indirect` does not cover it, since it is a count the card works out for one dispatch.
 
-`indirect` does not cover it. It is a count the card works out for one dispatch. This is a count the caller names for a
-run of passes.
-
-**The reason stands on the package's own merits**: the result is still a frame graph, so `cost` prices it and `refusal`
-reads it, which is the bound a new capability is admitted under.
+**The reason stands on the package's own merits**: the result is still a frame graph, so `cost` prices it and
+`refusal` reads it, which is the bound a new capability is admitted under.
 
 **Decided here, each with what would change it.**
 
-- **A count is a number, or a number read each frame with a declared `max` and a default.** `cost` prices the frame at
-  `max`, since the graph alone cannot say what a caller will ask for, and the type says the price is an upper bound. A
-  count read each frame with no `max` is refused.
-- **Both ways of drawing take the count.** `createSurface` reads it from a callback beside `uniforms`, and
-  `FrameRenderer.frame` and `draw` take it as an argument. With only the first, a capture could not draw what a page
-  shows. The default is what a caller that names none gets.
-- **A count of 0 skips the run**, so a pass that runs on some frames needs no second primitive.
-- **`timed` on a repeated pass times the whole run.** A time per iteration needs a query pair per iteration, and a
-  caller asking for one is what would change this.
-- **Repeats do not nest.** No case above needs it, and a nested one would multiply the turns item 25 counts.
+- **The type is a list beside `passes`**: `repeat?: { from: number; to: number; count: number | { uniform: string;
+  max: number; default: number } }[]`, where `from` and `to` are pass indices and `to` is included. Every reader of
+  `passes` keeps working, where passes nested inside a pass would change all of them. The list joins `frameKey`, since
+  two graphs that differ only in it are two programs.
+- **A count that changes is read from the uniforms the caller already feeds.** Both ways of drawing carry that feed,
+  so a page and a capture of it run the same number of steps with no new argument, and the value is not part of the
+  program key. What would change it is a caller that cannot put the count in its feed.
+- **The value is rounded down and held between 0 and `max`**, because `max` is what `cost` priced. One that is not
+  finite is refused with a `RangeError`, as `seek` refuses one. A name the feed leaves out gives `default`.
+- **`cost` prices a repeat at `max`**, and takes the counts as an optional third argument for a caller that knows
+  them.
+- **A count of 0 skips the run**, so a pass that runs on some frames needs no second primitive. A fixed count of 0 is
+  refused, for the reason a pass that writes nothing is.
+- **A pass's own `timed` and `visible` inside a run report the last iteration**, which is what replaying it does. The
+  time of the whole run is a candidate, not a step.
+- **Repeats do not nest or overlap.**
 
 ### Steps
 
-1. **The type and `validate`.** Refused by name: a range outside the list, two ranges that overlap, and a count read
-   each frame with no `max`. The measurement: the node tests added and the suite's total.
-2. **`cost` at `max`.** The measurement: a fixture with a repeat and its asserted cost.
-3. **WebGPU runs a fixed count.** The measurement: a fixture whose repeated pass adds 1 to a buffer, reading N back.
-4. **The count is read each frame.** The measurement: the same fixture given a different count on each of four frames,
-   through the surface and through the renderer, and once given none, read back each time. A changed count compiles
-   nothing, shown on the recording double.
-5. **WebGL 2 repeats drawn passes.** Compute is refused there as it is today. The measurement: a drawn fixture reading
-   the same on both backends.
+1. **The type, `validate` and the key.** Refused by name: an empty or reversed range, one outside the list, two that
+   overlap, a `max` below 1, a `default` above `max` and a fixed count of 0. The measurement: the node tests added, a
+   case in `tests/program-key-fields.test.ts`, and the suite's total.
+2. **What an attachment keeps is worked out round the loop.** `frameStores` looks only at later passes, so a repeated
+   pass that loads what it drew last time would have it thrown away between iterations, and `cost` reads the same
+   function. Inside a run, later wraps to the run's start. `mergeGroups` stops at the edge of a run. The order passes
+   run in becomes one function in `graph/`, read by `cost`, `frameStores`, `mergeGroups` and both backends. The
+   measurement: the stores of a pass repeated three times equal those of the same pass written out three times, on the
+   last iteration, and `cost` asserted over both.
+3. **WebGPU runs a fixed count.** The measurement: a drawn fixture that loads its target and adds to it N times, read
+   as pixels, and a computed one that adds 1 to a buffer, read back. The drawn one is what would catch step 2 being
+   wrong.
+4. **WebGL 2 repeats drawn passes.** The measurement: the drawn fixture reading the same on both backends. WebGL 2
+   never discards an attachment, so agreement between the two is the check.
+5. **The count is read from the feed.** The measurement: both fixtures given a different count on each of four frames,
+   through `createSurface` and through `createFrameRenderer`, and nothing compiled after the first, shown on the
+   recording double.
 6. **`declaredFrame` takes a repeat, and the guide and the reference describe it.** The measurement:
    `tests/api-signatures.test.ts`, `tests/docs-code.test.ts` and `gate:pack`.
 
-**What to check in step 3**: passes merged into one render pass replay recorded bundles, and a run whose edge falls
-inside a merged group would split it. The merge has to stop at the edge of a run, and a test should say so.
-
 ### Done when
 
-- A fixed count and a count read each frame both read back exactly, on WebGPU.
-- A drawn repeat reads the same on both backends.
-- The cost of a repeat is asserted at `max`.
-- What `timed` means on a repeated pass is in the type and held by a test.
-- The guide shows a repeat written with `declaredFrame`.
+- A fixed count and a count from the feed both read back exactly, through both ways of drawing.
+- A drawn repeat that accumulates reads the same on both backends.
+- `cost` is asserted at `max` and at a count it was given.
+- What `timed` and `visible` mean inside a run is in their types and held by a test.
 
 ## Item 27 — the package writes numbers into buffers that no caller on the door can read
 
-**Opened on 2026-12-17, planned and not worked.** A pass may name a buffer in `timed` for the two times it took, and one
-in `visible` for the samples its draw got through. Both are written on the card, and nothing on the door reads either.
-`Arena.read` in `resource/arena.ts` copies a buffer back, and `gates/times.mjs` reaches it by casting the backend to
-`any`, which is this package going round its own door to see its own result. A buffer a compute pass fills has the same
-gap.
+**Opened on 2026-12-17, planned and not worked. Reviewed and corrected the same day.** A pass may name a buffer in
+`timed` for the two times it took, and one in `visible` for the samples its draw got through. Both are written on the
+card, and nothing on the door reads either. `Arena.read` copies a buffer back, and `gates/times.mjs` and
+`gates/surface.mjs` both reach it by casting the backend to `any`. A buffer a compute pass fills has the same gap.
 
-**The reason stands on the package's own merits**: a measurement a caller can ask for and cannot see is half a feature.
-**The rule it has to answer is in CONTRIBUTING.md**: the edge, `host/`, is occupied and adding capability does not go
-there. The answer is the one item 17 gave for `Surface.read()`. The graph already names these buffers and the edge
-already carries the graph, so this reads back what was carried and adds nothing a graph does not describe.
+**The reason stands on the package's own merits**: a measurement a caller can ask for and cannot see is half a
+feature. **The rule it has to answer is in CONTRIBUTING.md**: the edge, `host/`, is occupied and adding capability
+does not go there. The answer is the one item 17 gave for `Surface.read()`: the graph already names these buffers and
+the edge already carries the graph, so this reads back what was carried.
 
-**Decided here: a read waits for the frame and never holds it up.** It is queued with the next submission and resolves
-later with the bytes and the number of the frame they came from. When too many are waiting, a read is dropped with a
-reason rather than queued without limit. `null` means the card has gone, as it does for `read()`. **WebGL 2 refuses it
-by name**: nothing on that backend fills a buffer, which `gpu/webgl2.ts` records above its own arena, and answering with
-no bytes would read as an empty buffer.
+**It goes before items 25 and 26**, because both measure themselves by reading a buffer back and would otherwise add a
+cast each.
+
+**Decided here.**
+
+- **A read is submitted at once and does not wait for a next frame.** A renderer has no loop and a stopped surface may
+  never draw again, so a read queued for the next frame could wait for ever. The copy that exists already works this
+  way, and the queue's order makes it see the last frame drawn.
+- **It resolves with the bytes and the number of the last frame drawn.** A handle means what it meant during that
+  frame, so for a swapped buffer the name a pass wrote reads what it just wrote.
+- **WebGL 2 reads the buffers it holds**, through `getBufferSubData`, which is core there. Refusing would give one
+  backend a method the other has to throw from.
+- **`null` means the card has gone or the surface was disposed.** Too many reads waiting is a thrown sentence, so a
+  caller cannot take a dropped read for a lost card.
 
 ### Steps
 
-1. **`readBuffer` on `Surface` and on `FrameRenderer`, against the recording double.** It takes the buffer's handle and an
-   optional range. The step also settles how a caller that wrote names in `declaredFrame` gets a handle. The measurement:
-   node tests for the order of the queue, the frame number, the dropped read and the lost card, and the suite's total.
-2. **The WebGPU copy.** The measurement: a counter buffer read back through both, equal to the frames drawn.
-3. **`gates/times.mjs` reads through the door.** The measurement: no `any` cast left in its readback, and the gate's
-   output.
-4. **The WebGL 2 refusal.** The measurement: the test and the sentence it quotes.
-5. **The reference and the guide describe it.** The measurement: `tests/api-signatures.test.ts`,
+1. **`readBuffer` on `Surface` and on `FrameRenderer`, against the recording doubles.** The renderer's takes the
+   graph, since a handle belongs to one. Refused by name: a graph with no live program, a handle that is no buffer, a
+   per-draw slice, and a range that is not in whole fours or runs past the end. Reads waiting when a surface is
+   disposed, resized or given another graph resolve rather than hang. The double's `device.lost` never resolves today,
+   so the test of a lost card extends it. The step settles how a caller that wrote names in `declaredFrame` gets a
+   handle. The measurement: the node tests and the suite's total.
+2. **Both backends copy, and the staging buffer is reused.** The measurement: a counter buffer read back on WebGPU
+   equal to the frames drawn, and a read-only buffer read back on WebGL 2 equal to what was uploaded. Headless, every
+   `mapAsync` is refused once a canvas has been drawn to, so the surface's half runs on a detached canvas and the
+   on-page half waits on `gate:card`.
+3. **No gate reaches round the door.** `gates/times.mjs` and `gates/surface.mjs` use `readBuffer`, and the fields they
+   reached through are deleted. The measurement: a search for `arena.read` and `bufferHandle` under `gates/` reading
+   0, and both gates' output.
+4. **The reference and the guide describe it.** The measurement: `tests/api-signatures.test.ts`,
    `tests/docs-code.test.ts` and `gate:pack`.
 
 **Blocked, and it holds up nothing above**: that a read does not slow a frame needs a frame time on a real card, so it
@@ -4456,10 +4485,284 @@ waits on a `gate:card` run with Siva present.
 
 ### Done when
 
-- A caller holding a `Surface`, and one holding a `FrameRenderer`, each read a buffer their graph names.
-- `gates/times.mjs` casts nothing to read its times.
-- A lost card gives `null`, and WebGL 2 gives a refusal that names the reason.
+- A caller holding a `Surface`, and one holding a `FrameRenderer`, each read a buffer their graph names, on both
+  backends.
+- A test over a swapped pair says which half a handle reads, once item 25 step 3 lands.
+- No gate casts to read a buffer.
 - The commit says no card has read the frame time, or quotes the reading.
+
+## Item 28 — two caches hand back work made for a different frame
+
+**Opened on 2026-12-17, planned and not worked, and first in the queue.** Both were found by a review and read again
+on the recording doubles by a throwaway script the same day. Neither has been seen in a browser.
+
+- **A scene that moves draws its first frame for ever.** `sceneView` writes each frame's bytes into one array it keeps
+  and hands that array out again. `resource/refill.ts` skips an array it has already written, by identity, so the card
+  is never told. A camera moved over four draws, its matrix read 0.00, -1.29, -1.64, -1.74 on the page's side, and the
+  views buffer was written once. `examples/orbit-shadow` moves its camera this way, so it should show it.
+- **The WebGPU pipeline cache leaves two inputs out of its key.** A compute module's `constants` and a geometry's
+  `topology` are both baked into a pipeline and neither is in `structureKey`. Two frames with `N` at 4 and then 9 made
+  one pipeline, at 4. A triangle list and then a line list made one pipeline, of triangles.
+
+**The reason stands on the package's own merits**: each draws a wrong picture and reports nothing. `refill`'s comment
+says a caller that changes an array in place has broken an invariant, and the caller that does it is this package's
+own.
+
+**Why 1,060 tests did not see it**: nearly all of them build a backend directly, and both caches sit above that,
+behind `createFrameRenderer`.
+
+### Steps
+
+1. **`sceneView` hands out new bytes for every graph.** The `Arena` it takes then holds nothing a caller needs, and
+   whether the parameter goes now or is deprecated first is settled in the step. `docs/API.md` states the rule for
+   every caller: changed bytes are a new array. The measurement: a test through `createFrameRenderer` on each double,
+   where four draws with a moving camera write the views buffer four times, red before the change. `npm run example
+   orbit-shadow` is looked at before and after, and the commit says what was seen.
+2. **Every input a pipeline is made from is in its key.** The measurement: a test each for `constants` and `topology`,
+   red before the change, and one that holds the key to the fields the code that makes a pipeline reads.
+
+### Done when
+
+- A scene whose camera or objects move draws the move on both backends, shown through the door.
+- Two frames that differ only in a compute constant, or only in topology, make two pipelines.
+
+## Item 29 — a build that fails leaks, and a frame the card refuses tells nobody
+
+**Opened on 2026-12-17, planned and not worked.**
+
+- **A refused build keeps what it had made.** WebGL 2 makes its textures before it compiles. With a compile error set,
+  the double recorded one texture made and none deleted. WebGPU is built in the same order, read off the source. An
+  editor that compiles on every keystroke leaks a frame's targets each time.
+- **A validation error on WebGPU reaches no caller.** Nothing under `gpu/`, `host/`, `submit/` or `graph/` pushes an
+  error scope. `onRefused` hears about a module that did not compile and about nothing else, so a layout that
+  disagrees with its shader is a line in the console and a blank canvas.
+
+**The reason stands on the package's own merits**: a refusal here is a sentence, and these two are the cases where a
+caller gets none.
+
+### Steps
+
+1. **A build that throws frees what it made, on both backends.** The measurement: a node test on each double where
+   every texture and buffer made before the throw is destroyed, red before the change.
+2. **A validation scope around a program's build and its first draw, reported through `onRefused`.** The sentence
+   names the frame. Later draws are left out, since a scope every frame costs a promise every frame. The measurement:
+   a node test on the double, which has to learn to raise one, and a browser fixture with a wrong layout whose
+   sentence is quoted.
+
+### Done when
+
+- A hundred refused builds leave no texture and no buffer alive on either double.
+- A pipeline layout that disagrees with its shader reaches the caller's `onRefused` in a browser.
+
+## Item 30 — the WebGPU path assumes the frame's size and format, and the clock counts time nobody saw
+
+**Opened on 2026-12-17, planned and not worked.** Four defects of one size, read off the source, the first also on the
+recording double.
+
+- **A presented pair copies from a texture that cannot be copied.** Only the half `present` names is made with
+  `COPY_SRC`, and on every other frame the picture is in its partner. The double showed one half without the flag and
+  a copy from each half in turn. A card should refuse it, and none has been asked.
+- **Sizes and formats are the frame's where they should be the texture's.** `present` and `into` copy the frame's
+  width and height whatever the texture's, and a scissor is held to the frame where the target may be larger.
+- **A canvas that is not in the document is never drawn to**, which includes every `OffscreenCanvas`.
+- **A hidden tab makes the clock jump.** `host/surface.ts` adds the whole time since the last frame, so a page left
+  for a minute comes back a minute later in its animation.
+
+### Steps
+
+1. **Both halves of a pair carry the uses of both.** Buffers as well as textures. The measurement: a node test on the
+   flags, and a presented pair drawn for four frames in `gate:browser` with no device error.
+2. **A copy and a scissor read the texture's own size, and a `present` that is not the frame's size and format is
+   refused by `validate`.** The measurement: node tests for a target larger than the frame and for the refusal.
+3. **An `OffscreenCanvas` is presented to.** A caller that only reads pixels says so, rather than the backend guessing
+   it from the document. The measurement: a node test, and a worker drawing one in `gate:browser`.
+4. **A long gap moves the clock by one frame's worth.** The most a gap may add is settled in the step and written
+   where it is decided. The measurement: a node test with a gap of a minute.
+
+### Done when
+
+- Each of the four has a test that was red before its change.
+
+## Item 31 — the two backends draw different pictures and `refusal` does not say so
+
+**Opened on 2026-12-17, planned and not worked.** `refusal` works out 3 of the 13 capabilities from a graph and trusts
+`requires` for the rest, and `declaredFrame` never sets `requires`. So a graph that only computes is answered null for
+WebGL 2, which was run. Read off the source unless it says otherwise:
+
+- **Refused late.** A pass naming `timed` is answered null and then throws in the WebGL 2 build, which was run, where
+  its own type says an untimed picture still draws. A depth test on a pass that draws the frame directly does the
+  same.
+- **Drawn differently.** WebGL 2 makes every colour texture `RGBA8`, whatever format it declares, which was run with
+  `rgba16float`. It reads every texture through the first sampler declared. A pass that draws the frame directly is
+  cleared to black on WebGPU and not cleared on WebGL 2. WebGPU writes an integer uniform as a float.
+- **Checked on one side.** `submit/plan.ts` holds rules about targets and depth that only the WebGPU path runs.
+
+**The reason stands on the package's own merits**: what the package claims is that a frame can be refused by name
+before a driver is reached. This item makes that true.
+
+### Steps
+
+1. **`refusal` reads every capability a graph shows.** Compute, storage textures, indirect draws, occlusion and
+   multisampling are all in the data. `requires` stays for what is not. The measurement: a test a capability, each a
+   graph that says nothing in `requires`, and the corpus skipping the same presets as before.
+2. **The rules in `submit/plan.ts` about a description move to `graph/validate.ts`.** The measurement: each rule red
+   on both backends' paths, and a search showing one home for each sentence, as item 4 did.
+3. **What one backend cannot hold is refused by name.** `refusal` learns the texture and vertex formats WebGL 2 draws,
+   and a depth test on the frame itself. The measurement: a test each, and the table in `docs/GUIDE-backends.md`
+   corrected with them.
+4. **What both can do, both do.** A float target WebGL 2 supports is made in its own format, each texture is read
+   through its own sampler, the frame is cleared alike, `timed` without the feature leaves its buffer alone, and one
+   function writes uniforms by type for both backends. One commit each. The measurement: for each, a fixture that
+   reads differently on the two backends before and the same after.
+
+### Done when
+
+- No preset and no fixture here is answered null by `refusal` and then thrown on by a build.
+- Each difference listed above is either gone or refused by name.
+
+## Item 32 — a graph is never checked against what the device can hold
+
+**Opened on 2026-12-17, planned and not worked.** `requestWebGPUDevice` asks for every feature an adapter has and none
+of its limits, so a device has the specification's defaults on any card: 8 storage buffers a stage, whatever the
+adapter offers. Nothing compares a graph with a limit on either backend, so a graph that asks for too much is refused
+by the driver and not by name.
+
+### Steps
+
+1. **A caller may ask for limits by name.** The default stays the specification's, so a graph that runs on one machine
+   is not quietly one that fails on another. The measurement: node tests, and the device report before and after.
+2. **`refusal` reads limits.** It names the limit, the resource or pipeline and both numbers: storage buffers a stage,
+   the size of a binding, texture size, colour targets, and on WebGL 2 the size of a uniform block, which is what a
+   read-only storage buffer becomes there. The measurement: a test each.
+
+### Done when
+
+- A graph one past each limit in step 2 is refused in a sentence that names it.
+
+## Item 33 — drawing state both backends have and no graph can ask for
+
+**Opened on 2026-12-17, planned and not worked.** In the order a reader meets them: a pipeline cannot cull a face. A
+draw is always the whole of its geometry, with no first index and no count. A uniform block written with `vec3f`,
+`vec4f` or `mat4x4f` is refused, though WGSL defines each as another name for `vec3<f32>`, `vec4<f32>` and
+`mat4x4<f32>`.
+
+**The reason stands on the package's own merits**: the first two are core in both APIs, and the third is ordinary
+WGSL.
+
+### Steps
+
+1. **The short names lay out as the long ones.** The measurement: a test a name.
+2. **A pipeline names the face it culls and which winding is the front.** It is in the pipeline key. The measurement:
+   a fixture reading the same on both backends, and the key's test.
+3. **A draw names a range of its geometry.** The range is checked against the geometry by `validate`. The measurement:
+   a fixture drawing two halves of one geometry in two colours, the same on both backends.
+
+### Done when
+
+- Each is in the guide, has a fixture both backends draw, and is priced by `cost` where it changes what is drawn.
+
+**Seen and left out**: a second vertex buffer, attributes that advance once an instance, depth bias, a canvas with
+alpha, and textures that are not 2D. Each is a real gap, and each waits for its own argument.
+
+## Item 34 — a consumer cannot translate WGSL, and the README says the build does it
+
+**Opened on 2026-12-17, planned and not worked.** The README says no page downloads a translator "because translation
+happens in the build". The only build that does it is this repository's, in `gates/translate.mjs`, which is not
+published. So a consumer writes WGSL for WebGPU alone, or GLSL for WebGL 2 alone, and one source drawn on both
+backends is true of the fixtures here.
+
+### Steps
+
+1. **The README says what is true today.** The measurement: the sentence before and after. It goes first and alone,
+   since the rest may take a while.
+2. **The conventions are written down**: how a translated source names its bindings, which way up it draws, and what
+   fills `source.glsl` and `translated`. The measurement: the guide's example compiles under
+   `tests/docs-code.test.ts`.
+3. **The translation step is published as a command** that runs a `naga` the consumer has installed, so the package
+   gains no run-time dependency. A missing `naga` is refused in a sentence that says how to get it. The measurement:
+   `gate:pack` translating a source from the packed tarball and reading the two fields back.
+
+### Done when
+
+- A project with only the published package and `naga` draws one WGSL source on both backends.
+
+## Item 35 — a program owns every resource, so a count that changes rebuilds them all
+
+**Opened on 2026-12-17. The reading is done and the plan is step 1.** A cached program holds its pipelines and also
+every buffer and texture its graph names, and its key includes the passes. A scene that grew from 1 object to 20, one
+a frame, made 60 buffers and 41 shader modules on the recording double for 1 pipeline. Up to 16 of those programs stay
+alive. A texture's bytes are still written into the key as text, which item 18 stopped for buffers and geometry. And
+whatever a program was keeping between frames starts again when any of the key changes.
+
+**It is the largest item here and nothing above waits on it.** Item 26 reads its count from the feed so that it does
+not add to this.
+
+### Steps
+
+1. **Plan it.** Which facts about a draw are fed each frame and which are structure, and what a resource is keyed by
+   once two programs may share one. No code. The measurement: the steps written here, each with its own.
+2. **A texture's bytes leave the key**, as item 18 did for the rest. It stands alone and may go before the plan. The
+   measurement: the key's length and the time to make it for a 1024 by 1024 texture, before and after, and a changed
+   texture still drawn.
+
+### Done when
+
+- Written by step 1.
+
+## Item 36 — each backend is one function, and the code the two share is written twice
+
+**Opened on 2026-12-17, planned and not worked.** `program()` in `gpu/webgpu.ts` is about 900 lines and in
+`gpu/webgl2.ts` about 1,350, each one closure. Outside them, `host/probe.ts` repeats both backends' device reports,
+and what each buffer is for is worked out once in each backend, which is how `timed` came to throw in one of them.
+`submit/frame-resources.ts`, `submit/transient-pool.ts` and `planFromDescription` are used by tests alone, while
+`docs/ARCHITECTURE.md` describes them as built.
+
+**It moves code and changes no picture**, so it goes after the items above have added the tests that would see a
+mistake.
+
+### Steps
+
+1. **The device report has one home, and so does what each buffer is for.** The measurement: node tests unchanged, and
+   the search that shows one copy of each.
+2. **`program()` is split by what it does**: resources, pipelines, passes and drawing, in each backend. One commit a
+   backend. The measurement: the recording contract unchanged, call for call, and the longest function before and
+   after.
+3. **Code only tests reach is used or deleted**, and `docs/ARCHITECTURE.md` says which. The measurement: the files
+   gone, or the caller named.
+4. **The door is read name by name.** Names that are this repository's own build steps are deprecated through
+   `deprecate.ts` before any is removed. The measurement: the count of run-time names before and after, and
+   `gate:pack`.
+
+### Done when
+
+- The recording contract is unchanged from before step 1.
+- No fact about a device or a buffer's purpose is stated in two files.
+
+## Item 37 — whether a pair should turn once an iteration
+
+**Opened on 2026-12-17, split from item 25, and decided after item 26 lands.** A simulation that takes several steps a
+frame reads one resource and writes another on each step.
+
+**Item 26 may already be enough.** A run of two steps, the first from A to B and the second from B to A, repeated half
+as many times, ends where it started and needs no turn. What it costs is an even number of steps, a second pipeline
+for each pass, and through `declaredFrame` a source that declares each resource's names twice and writes each pass
+twice, since a binding there is found by its name.
+
+**If it is built**, the repeat names the pairs it turns, since a pass outside the run may read the same pair and the
+bindings cannot say which was meant. The turn is carried across frames, because an odd count leaves the newer half on
+the other side. Bind groups are made for the turns a pipeline can see, so a frame with one turn makes the same calls
+it makes today.
+
+### Steps
+
+1. **Write one real simulation both ways** and compare the length of its source, the pipelines made and what a reader
+   has to keep in mind. The measurement: the first two as numbers, and the decision with its reason.
+2. **If it is built**, the fixture repeats a count that is odd on one frame and even on the next, with a pass outside
+   the run that reads the pair and presents it. The measurement: the total iterations read back after every frame.
+
+### Done when
+
+- The decision is written here with the comparison, and either the fixture reads right or the item is closed.
 
 ## What is still to be settled, and it does not block item 1
 
@@ -4866,13 +5169,18 @@ difference worth noting: `scene/maths.ts`'s header is the file item 3 would put 
 and a door of its own is the moment that paragraph is read by someone new — so this one may arrive as
 step 4 of item 3 rather than as a candidate of its own.
 
-### Three candidates left on 2026-12-17, each an idea and none an item
+### Four candidates left on 2026-12-17, each an idea and none an item
 
 These came out of planning items 25 to 27.
 
 **A pass inside a repeat reads which iteration it is in.** It would reuse the byte offset a draw's own uniforms arrive
 by, which compute dispatches do not take today. **What makes it doubtful** is that a buffer a pass inside the run
-increments answers the same question with no new capability.
+increments answers the same question with no new capability. That answer is WebGPU's alone, since WebGL 2 has no
+buffer a shader can write, so a blur whose direction changes each time is the case that would argue for it.
+
+**The time a whole repeated run took.** A pass inside a run reports its last iteration. The run's own time would need
+the first iteration to write one end and the last to write the other. **What makes it doubtful** is that no card has
+been asked whether it takes that.
 
 **A pass that copies one resource to another.** It would serve a snapshot or a history buffer, and `cost` would price
 the bytes moved. **What makes it doubtful** is that a compute pass copies a buffer today, and no caller has shown that
@@ -4912,7 +5220,7 @@ shaders.** Each was read against this tree, and what it asks for is recorded her
 
 | planned shader | what it needs from here |
 | --- | --- |
-| Deep Time, a terrain simulation over storage buffers taking many steps a frame | items 25 and 26 to run, and item 27 to compare it with the page it is ported from |
+| Deep Time, a terrain simulation over storage buffers taking many steps a frame | item 26 to run, items 25 and 37 if its source is not to be written twice, and item 27 to compare it with the page it is ported from. One of its passes binds 8 storage buffers, the default limit item 32 is about |
 | Frost, a snow system | nothing. Its height field is written twice a frame, by a pass that adds snow and a pass that lets it slump, and two textures each bound under two names with `aliases` cover that with no swap. A declaration of that shape passed `declaredFrame`, `validate` and `cost` on 2026-12-17 and built on the recording double; nothing was drawn. Item 27 would give two of its steps their measurement |
 | an ocean ported from a Shadertoy scene | nothing. It is one fragment pass with no texture and no state kept between frames |
 
