@@ -11,12 +11,12 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: item 38, then items 25 to 27 and 31 to 37, planned and not worked.** Items 28 to 30 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 25 to 27 and 31 to 37, planned and not worked, and the tag of `0.9.0`.** Items 28 to 30 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
-1. **Defects**: landed, as items 28, 29 and 30. **Item 38 goes next**: what item 29 left open, then `0.9.0` prepared.
-   Item 30 adds an option and two refusals, so it is a minor, and when it is tagged is Siva's call.
+1. **Defects**: landed, as items 28, 29, 30 and 38. They ship as `0.9.0`, a minor because item 30 adds an option and two
+   refusals. **It is prepared and not tagged**, and when it is tagged is Siva's call.
 2. **Making `refusal` true**: item 31. The items after it add refusals to the same place.
 3. **Features**: item 27, then 25, then 26, then the decision in 37.
 4. **Reach**: items 32, 33 and 34. Step 1 of item 34 corrects the README and may go at any time.
@@ -61,16 +61,14 @@ it" is thrown out and replaced by a reason that stands on the package's own meri
 **Where the package stands, as the baseline any item below is measured against.** The renderer is
 built to the whole WebGPU core specification, every capability has a fixture the gates draw, and the
 gates are green: 4 of 4 browser gates, **21 of 21 on the recording contract**, **36 of 36 corpus
-draws** with 0 failed and 7 WebGL 2 skips, **22 of 22 surface checks**, **17 of 17 consumer checks
-under `gate:pack`**, and **1,060 node tests over 88 files**, **all re-taken on 2026-12-13 at `0.8.0`,
-with every item in this file landed or closed.** Against `0.7.0`'s 1,008 over 85, the node tests grew
-by fifteen and two files with the `r32float` pair fix prepared as `0.7.1`, which ships inside `0.8.0`,
-and by thirty-seven with `0.8.0`'s three declaration changes, which arrived from a session rather
-than through this file. The door carries **73 run-time names** as counted on 2026-09-14, and neither
-`0.7.0` nor `0.8.0` adds one: `0.8.0` adds two types and an optional argument. **No card has read the `0.8.0`
-tree**; the last reading is of `0.7.0` on 2026-09-26, 37 PASS and 0 FAIL on `nvidia / blackwell`,
-eleven presets compared with ten at 0 of 1,440,000 channels differing and `core-texture` at 40 at
-worst 1, the widened list empty.
+draws** with 0 failed and 7 WebGL 2 skips, **27 of 27 surface checks**, **17 of 17 consumer checks
+under `gate:pack`**, and **1,136 node tests over 92 files**, **all re-taken on 2026-12-17 at `0.9.0`,
+with items 25 to 27 and 31 to 37 open.** Against `0.8.0`'s 1,060 over 88, the node tests grew by
+seventy-six and four files and the surface checks by five, all of them items 28, 29, 30 and 38. The
+door carries **73 run-time names** as counted on 2026-09-14, and no release since has added one.
+**No card has read the `0.9.0` tree.** The last reading was taken on 2026-12-17 at item 30's step 3, 38
+PASS and 0 FAIL on `nvidia / blackwell`, and two changes to what runs have landed since: the clock's,
+and item 38's.
 
 **Three of those numbers moved since 2026-09-12 and not one of them is an improvement.** The line
 above read 19 on the recording contract, 33 corpus draws and 989 node tests over 84 files. The
@@ -4813,7 +4811,7 @@ it makes today.
 
 ## Item 38 — a refused frame is silent the second time, and `0.9.0` is prepared
 
-**Opened on 2026-12-17, from what item 29 left open.** The renderer keeps a program the card refused, so an equal frame
+**Opened and landed on 2026-12-17, both steps, from what item 29 left open.** The renderer kept a program the card refused, so an equal frame
 handed in later hits it, draws nothing and says nothing. An editor that undoes to a broken source is the case: the
 error is told once and the second time the canvas is blank.
 
@@ -4841,6 +4839,8 @@ around that pipeline, and what the card then refuses is the draw, which is the c
 2. **Prepare `0.9.0`**: the version, the lock and a changelog entry for items 28 to 30 and step 1, naming what a caller
    has to change. The measurement: `gate:browser` and `gate:pack`, once over the batch. `gate:card` is not run and the
    release commit says what it last read. Nothing is pushed, tagged or published.
+   **Landed on 2026-12-17.** `gate:browser` 4 of 4 and `gate:pack` 17 of 17. In the pinned browser the misbound layout
+   handed in three times, once as a copy and twice as one object, gave one sentence three times.
 
 ### Done when
 

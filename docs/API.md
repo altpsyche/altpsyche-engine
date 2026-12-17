@@ -98,10 +98,10 @@ refused: a module that does not compile, in the compiler's words with a line and
 the card finds invalid while the program is built or first drawn, such as a pipeline whose layout
 disagrees with its shader. `frame` is the one refused, which may no longer be the one you are drawing.
 Each frame object is told once, so a loop redrawing a refused one builds it once, and an equal frame
-handed in later is refused again. Later draws are not watched, since watching one costs a promise every frame, and an error heard here
-does not also reach the device's `uncapturederror`. A surface whose showing graph is refused goes back
-to the last one that was not, and leaves the picture alone where you have already moved on. WebGL 2
-answers from the call itself and never uses this.
+handed in later is refused again. Later draws are not watched, since watching one costs a promise
+every frame, and an error heard here does not also reach the device's `uncapturederror`. A surface
+whose showing graph is refused goes back to the last one that was not, and leaves the picture alone
+where you have already moved on. WebGL 2 answers from the call itself and never uses this.
 
 **Every frame is drawn on the canvas it was given, whatever kind of canvas that is**: one on the
 page, one not on it yet, or an `OffscreenCanvas` in a worker. **`RendererOptions.pixelsOnly: true`

@@ -9,6 +9,68 @@ carries fixes. A caret range on a `0.x` version tracks the last number alone, so
 `^0.3.0` will not pick up a later `0.4.0`: a consumer moves to a feature release by
 asking for it.
 
+## 0.9.0
+
+**A feature release: a frame the card refuses is told to you, a caller that only reads pixels can say
+so, and a set of wrong pictures is fixed.** `RendererOptions` gains the optional `pixelsOnly`, and
+`onRefused` is handed the refused frame as a second argument. No name is added to the door and none
+moves, so no import line changes. A caret on `^0.8.x` will not pick this up, since a `0.x` caret
+tracks the last number alone.
+
+### What you may have to change
+
+- **A `present` of a fixed size is refused.** The texture a frame presents is copied onto the canvas,
+  and a copy neither scales nor converts. Give it `{ scale: 1 }` in `rgba8unorm` or
+  `rgba8unorm-srgb`. A size in pixels is refused even where it equals the canvas, and so is the
+  stretch WebGL 2 used to do. A frame of another size needs a pass that draws it at the frame's.
+- **A texture handed in as `into` is refused where it cannot hold the frame**: smaller than the frame
+  on either side, or in a format other than `rgba8unorm` and its sRGB reading. The draw throws and
+  names both. A larger one takes the frame in its top-left corner.
+- **A headless run that reads pixels over WebGPU passes `pixelsOnly: true`.** Every frame is now drawn
+  on its canvas, including a canvas that is not on the page, which used to be left alone. Under a
+  software renderer that drawing can spend the device, and the read after it is refused in a sentence
+  naming this option.
+- **One frame moves a surface's clock by 250 ms at most.** A page left in a hidden tab carries on from
+  where it was, and one drawing under four frames a second runs slower than the clock on the wall. To
+  keep wall time, call `seek` when the page is shown again.
+
+### Added: a frame the card refuses reaches `onRefused`
+
+WebGPU takes an invalid call and reports it afterwards, so a layout that disagreed with its shader was
+a line in the console over a blank canvas. What the card finds invalid in a program's build and first
+draw now arrives on `onRefused` in a sentence naming the frame. A module that does not compile still
+arrives in the compiler's own words. Later draws are not watched. What is heard there no longer
+reaches the device's `uncapturederror`.
+
+Each frame object is told once, so a loop redrawing a refused frame builds it once. **An equal frame
+handed in later is refused again**, where it used to draw nothing and say nothing. If you hand over a
+fresh equal frame every tick, each one built is a refusal you hear.
+
+A surface whose showing graph is refused goes back to the last one that was not. It used to go back to
+the graph before the latest swap, which could be the refused one. With neither `onRefused` nor
+`onError` given, a surface writes the refusal to the console.
+
+### Added: `RendererOptions.pixelsOnly`
+
+It says you read frames and show none, so both backends leave the canvas alone and `frame` hands back
+the same pixels.
+
+### Fixed
+
+- **A scene that moves draws the move.** `sceneView` wrote every graph into the same arrays, and an
+  array already uploaded is not uploaded again, so a moving camera or object drew its first frame for
+  ever. Each graph carries new arrays. **The rule holds for your own buffers**: changed bytes are a
+  new array.
+- **Two frames that differ only in a compute constant, or only in topology, no longer share a
+  pipeline** on WebGPU. The second was drawn with the first's.
+- **An `OffscreenCanvas` is drawn to on WebGPU.** It stayed blank and said nothing.
+- **A presented pair of textures changes every frame** on WebGPU. Only one half could be copied out
+  of, so every second frame was refused. A half also carries the uses its partner declares.
+- **A scissor is held to the texture the pass writes** and not to the frame, on WebGPU, as it already
+  was on WebGL 2.
+- **A build that throws gives back what it made**, on both backends. An editor compiling on every
+  keystroke kept a frame's textures for each refusal.
+
 ## 0.8.0
 
 **A feature release: a frame declaration says three things it could not.** `declaredFrame` takes an
