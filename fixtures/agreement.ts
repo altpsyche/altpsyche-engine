@@ -391,6 +391,27 @@ const repeated = (): Agreement[] => [
   },
 ];
 
+/** Those frames with the count fed, a different one each draw. The last leaves the name out
+ * and gets the default. A run skipped shows the 10 the pass before it started from. */
+const fedRepeats = (): Agreement[] =>
+  repeated().map(({ name, frame: fixed }, which) => {
+    // The second goes up by two a time round. It shows texture 1, which a skipped run never
+    // writes, so it is skipped nowhere here.
+    const two = which === 1;
+    const steps = two ? [1, 3, 2] : [1, 5, 0];
+    const red = (count: number) => (two ? count * 20 : 10 + count * 10);
+    return {
+      name: `${name}, as often as it is fed`,
+      frame: {
+        ...fixed,
+        id: `${fixed.id}-fed`,
+        repeat: fixed.repeat!.map((run) => ({ ...run, count: { uniform: 'u_steps', max: 5, default: 4 } })),
+      },
+      feeds: [...steps.map((u_steps) => ({ u_steps })), {}],
+      expect: [...steps, 4].map((count): Pixel => [red(count), 0, 0]),
+    };
+  });
+
 export const AGREEMENTS: Agreement[] = [
   through('rgba16float'),
   through('rgba32float'),
@@ -508,4 +529,5 @@ export const AGREEMENTS: Agreement[] = [
   stacked('depth32float'),
   ...traded(),
   ...repeated(),
+  ...fedRepeats(),
 ];

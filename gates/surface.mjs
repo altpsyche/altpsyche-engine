@@ -16,8 +16,11 @@ const PORT = Number(process.env.PORT ?? 3161);
 
 // The descriptions are built by the library's own builders, so a probe of the live
 // surface cannot pass against a shape only it makes.
-const { glslFrame, wgslFrame } = await loadFromRoot('toy/frame.ts');
+const { glslFrame, glslFrameOf, wgslFrame } = await loadFromRoot('toy/frame.ts');
 const { COUNTER, COUNTED, ROUND, TRADED, WAS, NOW } = /** @type {typeof import('../fixtures/counter.js')} */ (await loadFromRoot('fixtures/counter.ts'));
+const { AGREEMENTS } = /** @type {typeof import('../fixtures/agreement.js')} */ (await loadFromRoot('fixtures/agreement.ts'));
+/** A drawn run that goes round as often as it is fed, in each backend's language. */
+const ADDING = /** @type {import('../graph/types.js').WgslFrameGraph} */ (AGREEMENTS.find((one) => one.frame.id === 'agree-repeat-fed')?.frame);
 const corpus = await loadCorpus();
 /** @param {string} id */
 const fixture = (id) => {
@@ -409,7 +412,7 @@ await gpuPage.goto(`http://127.0.0.1:${PORT}/`);
 await gpuPage.addScriptTag({ path: bundle });
 
 const gpuResults = await gpuPage.evaluate(
-  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw, counter, counted, round, traded, handed, held }) => {
+  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw, counter, counted, round, adding, traded, handed, held }) => {
     /** @param {number} ms */
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const canvas = document.createElement('canvas');
@@ -757,24 +760,84 @@ const gpuResults = await gpuPage.evaluate(
       trading.dispose();
     }
 
-    // A dispatch that goes round five times a frame, each time adding one to what the time
-    // before left in the buffer (item 26).
+    // A dispatch that goes round as often as it is fed, each time adding one to what the
+    // time before left in the buffer (item 26). Drawn through a renderer and through a
+    // surface, over what the two are fed, and neither may compile after the first frame.
+    let compiled = 0;
+    const makeModule = device.createShaderModule.bind(device);
+    device.createShaderModule = (spec) => {
+      compiled++;
+      return makeModule(spec);
+    };
+    const steps = [2, 0, 7.9, undefined];
+    const summed = '2,2,9,14';
+    const fedAt = (/** @type {number} */ at) => ({ u_time: at, ...(steps[at] === undefined ? {} : { u_steps: steps[at] }) });
+    const sumIn = async (/** @type {Promise<{ bytes: ArrayBuffer } | null>} */ read) => new Uint32Array((await read)?.bytes ?? new ArrayBuffer(4))[0];
+    const roundName = 'a repeated dispatch runs as often as each frame is fed';
+
     const rounding = await window.createFrameRenderer(document.createElement('canvas'), { backend: 'webgpu', device, pixelsOnly: true });
     if (!rounding) {
-      checks.push({ name: 'a repeated dispatch adds to its buffer every time round', ok: false, detail: 'no webgpu context' });
+      checks.push({ name: `${roundName}, through a renderer`, ok: false, detail: 'no webgpu context' });
     } else {
       rounding.resize(64, 32);
       const sums = [];
-      for (let at = 1; at <= 4; at++) {
-        rounding.draw(round, { u_time: at });
-        sums.push(new Uint32Array((await rounding.readBuffer(round, counted))?.bytes ?? new ArrayBuffer(4))[0]);
+      /** @type {number[]} */
+      const builds = [];
+      for (let at = 0; at < steps.length; at++) {
+        rounding.draw(round, fedAt(at));
+        sums.push(await sumIn(rounding.readBuffer(round, counted)));
+        builds.push(compiled);
       }
       checks.push({
-        name: 'a repeated dispatch adds to its buffer every time round',
-        ok: `${sums}` === '5,10,15,20',
-        detail: `${sums} after four frames of five`,
+        name: `${roundName}, through a renderer`,
+        ok: `${sums}` === summed && builds[0] > 0 && builds.every((count) => count === builds[0]),
+        detail: `${sums} after ${steps.map((one) => one ?? 'none')}, modules compiled ${builds}`,
       });
       rounding.dispose();
+    }
+
+    const roundCanvas = document.createElement('canvas');
+    const turning = await window.createSurface(roundCanvas, round, { backend: 'webgpu', device, pixelsOnly: true, uniforms: fedAt });
+    if (!turning) {
+      checks.push({ name: `${roundName}, through a surface`, ok: false, detail: 'no webgpu context' });
+    } else {
+      const sums = [];
+      for (let at = 0; at < steps.length; at++) {
+        turning.seek(at);
+        sums.push(await sumIn(turning.readBuffer(counted)));
+      }
+      checks.push({
+        name: `${roundName}, through a surface`,
+        ok: `${sums}` === summed,
+        detail: `${sums} after ${steps.map((one) => one ?? 'none')}`,
+      });
+      turning.dispose();
+    }
+    device.createShaderModule = makeModule;
+
+    // The same of a drawn run, ten of 255 a time round over a start of ten, on each backend
+    // and through each way of drawing.
+    for (const backend of /** @type {const} */ (['webgpu', 'webgl2'])) {
+      const options = { backend, ...(backend === 'webgpu' ? { device } : {}), pixelsOnly: true };
+      /** @type {Record<string, number>[]} */
+      const feeds = [{ u_steps: 1 }, { u_steps: 0 }, { u_steps: 5 }, {}];
+      const drawing = await window.createFrameRenderer(document.createElement('canvas'), options);
+      const showing = await window.createSurface(document.createElement('canvas'), adding[backend], { ...options, uniforms: (at) => feeds[at] ?? {} });
+      const reds = { renderer: /** @type {(number | undefined)[]} */ ([]), surface: /** @type {(number | undefined)[]} */ ([]) };
+      drawing?.resize(16, 16);
+      showing?.resize(16, 16);
+      for (let at = 0; at < feeds.length; at++) {
+        reds.renderer.push((await drawing?.frame(adding[backend], feeds[at] ?? {}))?.[0]);
+        showing?.seek(at);
+        reds.surface.push((await showing?.read())?.[0]);
+      }
+      drawing?.dispose();
+      showing?.dispose();
+      checks.push({
+        name: `a repeated draw runs as often as each frame is fed on ${backend}, through a renderer and a surface`,
+        ok: `${reds.renderer}` === '20,10,60,50' && `${reds.surface}` === '20,10,60,50',
+        detail: `red ${reds.renderer} and ${reds.surface}`,
+      });
     }
 
     // A buffer's contents replaced while the page runs, which is a runtime write
@@ -870,6 +933,7 @@ const gpuResults = await gpuPage.evaluate(
     counter: COUNTER,
     counted: COUNTED,
     round: ROUND,
+    adding: { webgpu: ADDING, webgl2: /** @type {import('../graph/types.js').FrameGraph} */ (glslFrameOf(ADDING)) },
     traded: { frame: TRADED, was: WAS, now: NOW },
     handed: /** @type {any} */ (HANDED),
     held: /** @type {import('../graph/handles.js').BufferHandle} */ (0),

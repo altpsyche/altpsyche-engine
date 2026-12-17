@@ -1023,7 +1023,7 @@ export function createWebGL2Backend(
       // step 2). A multisample attachment is not turned: nothing reads one between
       // frames, so which of two a pass draws in is not a thing a picture can show.
       const turns = turnsOf(frame);
-      const counts = repeatCounts(frame, {});
+      let counts = repeatCounts(frame, {});
       let turn = 0;
       /** The texture a handle means on a turn. */
       const textureAt = (handle: ResourceHandle, on: number) => textures.get(turns.at(indexOf(handle), on)) as TextureRecord;
@@ -1811,6 +1811,7 @@ export function createWebGL2Backend(
         },
 
         setUniforms(values: Record<string, UniformValue>) {
+          counts = repeatCounts(frame, values);
           if (blockLayoutMap && words && ubo) {
             for (const [name, value] of Object.entries(values)) {
               const placed = blockLayoutMap.get(name);

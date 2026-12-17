@@ -5,7 +5,11 @@ import { validate } from '../graph/validate';
 import { frameStores, mergeGroups } from '../graph/attachments';
 import { cost } from '../graph/cost';
 import { passOrder, repeatCounts } from '../graph/repeats';
+import { AGREEMENTS } from '../fixtures/agreement';
+import { createWebGL2Backend } from '../gpu/webgl2';
+import { createFrameRenderer } from '../gpu/renderer';
 import { createWebGPUBackend } from '../gpu/webgpu';
+import { createFakeGL } from './support/fake-gl';
 import { createFakeGPU } from './support/fake-gpu';
 import { frameOf, glslFrameOf } from '../toy/frame';
 
@@ -219,5 +223,50 @@ describe('a repeat on WebGPU', () => {
       passes: [frame.passes[0]!, { ...frame.passes[1]!, timed: buffer(2), visible: buffer(3) } as PassSpec],
     });
     expect(gpu.calls('resolveQuerySet').map((call) => call.into)).toEqual(['buffer2', 'buffer3', 'buffer2', 'buffer3', 'buffer2', 'buffer3']);
+  });
+});
+
+describe('a count read from what a frame is fed', () => {
+  const steps: Record<string, number>[] = [{ u_steps: 3 }, { u_steps: 0 }, { u_steps: 99 }, {}];
+  // Beside the passes outside the run, held to a max of 8 and a default of 4.
+  const rounds = [3, 0, 8, 4];
+
+  it('changes between frames on WebGPU and builds nothing after the first', async () => {
+    const gpu = createFakeGPU();
+    const renderer = (await createFrameRenderer(gpu.canvas, { backend: 'webgpu', device: gpu.device, pixelsOnly: true }))!;
+    renderer.resize(16, 16);
+    const frame = adding(fed());
+    const made = () => gpu.trace.filter((entry) => entry.call.startsWith('create') && entry.call !== 'createCommandEncoder').length;
+    const seen = steps.map((feed) => {
+      const before = gpu.calls('beginRenderPass').length;
+      renderer.draw(frame, feed);
+      return { opened: gpu.calls('beginRenderPass').length - before, made: made() };
+    });
+    expect(seen.map((one) => one.opened - 1)).toEqual(rounds);
+    expect(new Set(seen.map((one) => one.made)).size).toBe(1);
+    expect(seen[0]!.made).toBeGreaterThan(0);
+  });
+
+  it('changes between frames on WebGL 2 and links nothing after the first', async () => {
+    const gl = createFakeGL();
+    const renderer = (await createFrameRenderer(gl.canvas, { backend: 'webgl2', pixelsOnly: true }))!;
+    renderer.resize(16, 16);
+    const shown = AGREEMENTS.find((one) => one.frame.id === 'agree-repeat-fed')!.frame as WgslFrameGraph;
+    const frame = glslFrameOf({ ...shown, repeat: [{ from: 1, to: 1, count: fed() }] })!;
+    const seen = steps.map((feed) => {
+      const before = gl.of('drawArrays').length;
+      renderer.draw(frame, feed);
+      return { drew: gl.of('drawArrays').length - before, linked: gl.of('linkProgram').length };
+    });
+    expect(seen.map((one) => one.drew - 2)).toEqual(rounds);
+    expect(new Set(seen.map((one) => one.linked)).size).toBe(1);
+  });
+
+  it('is refused where it is no number, and that frame draws nothing', async () => {
+    const gpu = createFakeGPU();
+    const renderer = (await createFrameRenderer(gpu.canvas, { backend: 'webgpu', device: gpu.device, pixelsOnly: true }))!;
+    renderer.resize(16, 16);
+    expect(() => renderer.draw(adding(fed()), { u_steps: NaN })).toThrow(RangeError);
+    expect(gpu.calls('submit')).toHaveLength(0);
   });
 });

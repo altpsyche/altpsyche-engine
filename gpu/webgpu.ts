@@ -538,7 +538,7 @@ export function createWebGPUBackend(
       // which entry of either list a pass opens, for a pass that opens one.
       let resolvedAgain: typeof resolved = [];
       let heads = new Map<number, number>();
-      const counts = repeatCounts(frame, {});
+      let counts = repeatCounts(frame, {});
 
       /** What one frame runs on a turn, with each repeated run in as often as it goes round. */
       const runsOn = (on: number): ResolvedRun[] => {
@@ -1384,6 +1384,7 @@ export function createWebGPUBackend(
         },
 
         setUniforms(feed: Record<string, UniformValue>) {
+          counts = repeatCounts(frame, feed);
           for (const [name, value] of Object.entries(feed)) {
             const start = at.get(name);
             if (start === undefined) continue;

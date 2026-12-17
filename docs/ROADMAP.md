@@ -4476,6 +4476,10 @@ caller writes that today by copying the passes N times into the graph, and to ch
 5. **The count is read from the feed.** The measurement: both fixtures given a different count on each of four frames,
    through `createSurface` and through `createFrameRenderer`, and nothing compiled after the first, shown on the
    recording double.
+   **Landed on 2026-12-17.** In `node gates/surface.mjs`, 38 of 38 from 35, the dispatch fed 2, 0, 7.9 and nothing
+   reads 2, 2, 9, 14 through a renderer and through a surface, and the drawn run fed 1, 0, 5 and nothing reads 20, 10,
+   60, 50 both ways on both backends. `node gates/agree.mjs` is 52 of 52 over 26 frames. Two modules compiled on the
+   first of those frames and none after, in the browser as well as on the double. The suite reads 1,393.
 6. **`declaredFrame` takes a repeat, and the guide and the reference describe it.** The measurement:
    `tests/api-signatures.test.ts`, `tests/docs-code.test.ts` and `gate:pack`.
 
