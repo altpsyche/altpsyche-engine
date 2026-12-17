@@ -18,6 +18,7 @@ const PORT = Number(process.env.PORT ?? 3161);
 // surface cannot pass against a shape only it makes.
 const { glslFrame, glslFrameOf, wgslFrame } = await loadFromRoot('toy/frame.ts');
 const { COUNTER, COUNTED, ROUND, TRADED, WAS, NOW } = /** @type {typeof import('../fixtures/counter.js')} */ (await loadFromRoot('fixtures/counter.ts'));
+const { BY_PAIR, BY_TURNS, FIELD, stepping } = /** @type {typeof import('../fixtures/steps.js')} */ (await loadFromRoot('fixtures/steps.ts'));
 const { AGREEMENTS } = /** @type {typeof import('../fixtures/agreement.js')} */ (await loadFromRoot('fixtures/agreement.ts'));
 /** A drawn run that goes round as often as it is fed, in each backend's language. */
 const ADDING = /** @type {import('../graph/types.js').WgslFrameGraph} */ (AGREEMENTS.find((one) => one.frame.id === 'agree-repeat-fed')?.frame);
@@ -412,7 +413,7 @@ await gpuPage.goto(`http://127.0.0.1:${PORT}/`);
 await gpuPage.addScriptTag({ path: bundle });
 
 const gpuResults = await gpuPage.evaluate(
-  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw, counter, counted, round, adding, traded, handed, held }) => {
+  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw, counter, counted, round, adding, traded, stepped, handed, held }) => {
     /** @param {number} ms */
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const canvas = document.createElement('canvas');
@@ -840,6 +841,37 @@ const gpuResults = await gpuPage.evaluate(
       });
     }
 
+    // A simulation taking several steps a frame, with two passes that write for each other,
+    // against the same one as a pair taking one step a frame (item 37). Each pixel is the
+    // field's own 32 bits, so the two agree exactly or they do not agree.
+    const stepper = await window.createFrameRenderer(document.createElement('canvas'), { backend: 'webgpu', device, pixelsOnly: true });
+    if (!stepper) {
+      checks.push({ name: 'several steps in one frame end where as many frames of one do', ok: false, detail: 'no webgpu context' });
+    } else {
+      stepper.resize(stepped.side, stepped.side);
+      const unlike = [];
+      const moved = [];
+      let before = '';
+      for (const { steps, fed } of stepped.frames) {
+        const turns = await stepper.frame(stepped.byTurns, fed);
+        // A frame of no steps has no pair frame to read, so it is held to the one before.
+        const now = `${turns}`;
+        moved.push(now !== before);
+        before = now;
+        if (steps === 0) continue;
+        for (let step = 1; step < steps; step++) stepper.draw(stepped.byPair, {});
+        const pair = await stepper.frame(stepped.byPair, {});
+        unlike.push(turns.reduce((count, byte, at) => count + (byte === pair[at] ? 0 : 1), 0));
+      }
+      const expected = stepped.frames.map(({ steps }) => steps > 0);
+      checks.push({
+        name: 'several steps in one frame end where as many frames of one do',
+        ok: unlike.every((bytes) => bytes === 0) && `${moved}` === `${expected}`,
+        detail: `${stepped.frames.map(({ steps }) => steps)} steps a frame, bytes unlike ${unlike}, moved ${moved}`,
+      });
+      stepper.dispose();
+    }
+
     // A buffer's contents replaced while the page runs, which is a runtime write
     // the way feeding the uniform block is, done here on a renderer of its own so
     // the surface checks above keep the numbers they recorded. The per-draw preset
@@ -935,6 +967,7 @@ const gpuResults = await gpuPage.evaluate(
     round: ROUND,
     adding: { webgpu: ADDING, webgl2: /** @type {import('../graph/types.js').FrameGraph} */ (glslFrameOf(ADDING)) },
     traded: { frame: TRADED, was: WAS, now: NOW },
+    stepped: { byPair: BY_PAIR, byTurns: BY_TURNS, side: FIELD, frames: [1, 2, 0, 5, 16, 3].map((steps) => ({ steps, fed: stepping(steps) })) },
     handed: /** @type {any} */ (HANDED),
     held: /** @type {import('../graph/handles.js').BufferHandle} */ (0),
     perdraw: { description: perdrawDescription, texts: perdrawTexts, block: perdraw.block, uniforms: perdraw.entry.uniforms, bytes: perdrawBytes, copies: COPIES },

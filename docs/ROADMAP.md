@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 32 to 37, planned and not worked.** Items 25 to 31 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 32 to 36, planned and not worked.** Items 25 to 31, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -19,8 +19,8 @@ since an item keeps its number and the review put defects in front of features.
    refusals. **It is tagged and on npm as of 2026-12-17**, published by hand because GitHub starts no job while the
    account has a billing lock. So it carries no provenance attestation, and neither does `0.8.0`.
 2. **Making `refusal` true**: item 31, landed and not released. The items after it add refusals to the same place.
-3. **Features**: items 27, 25 and 26, landed and not released. Next is the decision in 37.
-4. **Reach**: items 32, 33 and 34. Step 1 of item 34 corrects the README and may go at any time.
+3. **Features**: items 27, 25 and 26, landed and not released. Item 37 is closed, and what it asked about is not built.
+4. **Reach**: items 32, 33 and 34, and item 32 is next. Step 1 of item 34 corrects the README and may go at any time.
 5. **Structure**: item 36, then item 35.
 
 Nothing is tagged until Siva says so.
@@ -4936,9 +4936,9 @@ mistake.
 - The recording contract is unchanged from before step 1, apart from the calls step 3 removes.
 - No fact about a device or a buffer's purpose is stated in two files.
 
-## Item 37 — whether a pair should turn once an iteration
+## Item 37 — whether a pair should turn once an iteration — **closed 2026-12-17, not built**
 
-**Opened on 2026-12-17, split from item 25, and decided after item 26 lands.** A simulation that takes several steps a
+**Opened on 2026-12-17, split from item 25, and decided after item 26 landed.** A simulation that takes several steps a
 frame reads one resource and writes another on each step.
 
 **Item 26 may already be enough.** A run of two steps, the first from A to B and the second from B to A, repeated half
@@ -4955,7 +4955,27 @@ it makes today.
 
 1. **Write one real simulation both ways** and compare the length of its source, the pipelines made and what a reader
    has to keep in mind. The measurement: the first two as numbers, and the decision with its reason.
-2. **If it is built**, the fixture repeats a count that is odd on one frame and even on the next, with a pass outside
+   **Landed on 2026-12-17, and the decision is not to build it.** The simulation is a Gray and Scott reaction in
+   `fixtures/steps.ts`, and the pair taking one step a frame is the source a turn would need.
+
+   | | as a pair that turns | as two passes, today |
+   | --- | --- | --- |
+   | lines of WGSL | 26 | 35 |
+   | compute pipelines, and render | 1 and 1 | 3 and 1 |
+   | bind groups | 4 | 4 |
+   | dispatches for an odd count of n | n | n + 1 |
+
+   **Two readings above were wrong.** The count need not be even: a second run, fed 0 or 1, steps once and copies
+   back. And the arithmetic is not written twice, since a WGSL function may take the texture it reads. Only the
+   bindings and a three-line entry point a direction are. In `node gates/surface.mjs`, 39 of 39 from 38, frames of 1,
+   2, 0, 5, 16 and 3 steps each end on the same bits as that many frames of one step.
+
+   **The reason**: what is saved is nine lines and two pipelines. What it costs is a turn that carries across frames
+   in both backends, through what is bound, attached, stored, presented and read back, and a rule for a pass outside
+   the run. What a reader has to keep in mind is less today: the answer is always in `a`. **What would change it** is
+   a step of many passes, each of which is a pipeline twice, or a field whose copy is too dear. Neither was timed.
+   The suite reads 1,398 where it read 1,395.
+2. **Not taken, since it is not built.** If it were, the fixture repeats a count that is odd on one frame and even on the next, with a pass outside
    the run that reads the pair and presents it. The measurement: the total iterations read back after every frame.
 
 ### Done when

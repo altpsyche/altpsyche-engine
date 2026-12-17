@@ -421,6 +421,11 @@ changes.
 in `pairs` trades places once a frame and not once an iteration. Every time round ends with the answer
 back in `a`, however many there were.
 
+**For an odd number of steps, add a second run** that steps once and copies the answer home, `there` and
+then a pass that writes `b` into `a`, with a `max` of 1. Feed the first run half the steps rounded down,
+and the second the one left over. Where the two halves are textures, put the arithmetic in a function that
+takes a `texture_2d<f32>`, so `there` and `back` each call it and it is written once.
+
 **A sampled texture and a pre-filled buffer name their own bytes.** A texture the source samples
 declares `sampled: { format, source }` and a buffer filled before the frame runs declares
 `source` — a format and an address you supply, not the name of a generator this package holds.

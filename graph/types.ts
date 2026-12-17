@@ -783,7 +783,13 @@ export type PassSpec = RenderPassSpec | ComputePassSpec;
  * the buffer holds the last one's. Where the count is 0 nothing runs, and the buffer
  * keeps what an earlier frame left in it.
  *
- * Two resources in `swap` trade places once a frame and not once an iteration.
+ * Two resources in `swap` trade places once a frame and not once an iteration (item 37).
+ * Two passes that write for each other iterate without a trade, and a second run that
+ * steps once and copies back makes the count odd. `fixtures/steps.ts` is one simulation
+ * both ways: 35 lines against 26 and four pipelines against two, ending on the same bits.
+ * **To reverse**: a run names the pairs it turns, and the turn is carried across frames.
+ * **What would change the answer**: a step that is itself many passes, since each of them
+ * is a pipeline twice here, or a field whose copy on an odd count costs time a frame lacks.
  */
 export interface PassRepeat {
   /** The first pass of the run, by its index in `passes`. */
