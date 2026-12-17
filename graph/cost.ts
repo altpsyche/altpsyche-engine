@@ -25,12 +25,13 @@
  * at the end of the pass whatever its source does. A depth attachment keeping
  * both halves takes a load op and a store op for each half.
  */
-import type { PipelineSpec, ResourceSpec, RenderPipelineSpec, FrameGraph, TextureResource } from './types.js';
+import type { PipelineSpec, ResourceSpec, RenderPipelineSpec, FrameGraph, TextureResource, UniformValue } from './types.js';
 import { isRenderPass } from './types.js';
 import type { PipelineHandle } from './handles.js';
 import { indexOf } from './handles.js';
 import { frameStores } from './attachments.js';
 import { sizeAt } from './refs.js';
+import { passOrder, repeatCounts } from './repeats.js';
 
 /** What one frame costs, by its structure alone. Every field is a count except
  * `transientBytes`, and none is ever summed with another: they measure different
@@ -45,7 +46,8 @@ import { sizeAt } from './refs.js';
  * both backends' specified behaviour and is why a scissor is a clip and not an
  * optimisation. A caller looking to pay less draws less; `cost` says so by not moving. */
 export interface FrameCost {
-  /** How many passes the frame runs, render and compute alike. */
+  /** How many passes the frame runs, render and compute alike, one that repeats counted
+   * every time round. */
   passes: number;
   /** How many draw calls the render passes issue, summed over every pass's draw
    * list (item 26). An instanced or indirect draw counts as one (item 28), because
@@ -191,8 +193,18 @@ function bindKeyOf(spec: PipelineSpec): string {
 /**
  * The cost of one frame at one size, by structure alone. Pure and deterministic:
  * it touches no device and reads nothing but the graph and the size.
+ *
+ * A run of passes that repeats a number of times the frame is fed is priced at the most it
+ * may go round. `counts` is for a caller that knows the number, and takes the feed the
+ * frame is drawn with: a run it names is priced at that many and the rest at their most
+ * (item 26). It costs what the same passes written out that many times cost.
  */
-export function cost(graph: FrameGraph, size: { width: number; height: number }): FrameCost {
+export function cost(
+  graph: FrameGraph,
+  size: { width: number; height: number },
+  counts: Record<string, UniformValue> = {}
+): FrameCost {
+  let passes = 0;
   let draws = 0;
   let dispatches = 0;
   let pipelineSwitches = 0;
@@ -210,10 +222,14 @@ export function cost(graph: FrameGraph, size: { width: number; height: number })
   // here exactly where the card is asked for one there: an attachment nothing
   // reads afterwards is discarded rather than written back, and this is the
   // number that falls when it is.
-  const stores = frameStores(graph);
+  //
+  // A repeated pass keeps more on a time round that another follows than on its last.
+  const stores = { last: frameStores(graph), again: graph.repeat ? frameStores(graph, true) : [] };
 
-  for (const [index, pass] of graph.passes.entries()) {
-    const kept = stores[index]!;
+  for (const step of passOrder(graph, repeatCounts(graph, counts, 'max'))) {
+    const pass = graph.passes[step.pass]!;
+    const kept = (step.again ? stores.again : stores.last)[step.pass]!;
+    passes += 1;
     if (pass.pipeline !== lastPipeline) {
       pipelineSwitches += 1;
       lastPipeline = pass.pipeline;
@@ -281,7 +297,7 @@ export function cost(graph: FrameGraph, size: { width: number; height: number })
   for (const resource of graph.resources) transientBytes += transientBytesOf(resource, size);
 
   return {
-    passes: graph.passes.length,
+    passes,
     draws,
     dispatches,
     pipelineSwitches,

@@ -417,7 +417,7 @@ for channel.
 resolve(frame: Pick<FrameGraph, "id" | "authored" | "requires" | "translated"> & { resources?: readonly ResourceSpec[]; pipelines?: readonly PipelineSpec[]; passes?: readonly PassSpec[]; }, device: DeviceProfile): BackendSelection
 selectBackend(frame: Pick<FrameGraph, "authored" | "translated">, offer: DeviceOffer): BackendSelection
 refusal(graph: Pick<FrameGraph, "id" | "requires"> & { resources?: readonly ResourceSpec[]; pipelines?: readonly PipelineSpec[]; passes?: readonly PassSpec[]; }, device: DeviceCapabilities): string | null
-cost(graph: FrameGraph, size: { width: number; height: number; }): FrameCost
+cost(graph: FrameGraph, size: { width: number; height: number; }, counts?: Record<string, UniformValue>): FrameCost
 webgpuCapabilities(features: Iterable<string>): ReadonlySet<Capability>
 webgl2Capabilities(extensions: Iterable<string>): ReadonlySet<Capability>
 ```

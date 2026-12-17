@@ -4456,6 +4456,11 @@ caller writes that today by copying the passes N times into the graph, and to ch
    run in becomes one function in `graph/`, read by `cost`, `frameStores`, `mergeGroups` and both backends. The
    measurement: the stores of a pass repeated three times equal those of the same pass written out three times, on the
    last iteration, and `cost` asserted over both.
+   **Landed on 2026-12-17.** 10 node tests, and the suite reads 1,381. The order is `passOrder` in `graph/repeats.ts`.
+   `frameStores` answers twice, for the last time round and for one another follows, and over three frames each time
+   round stores what the same passes written out three times store. With the wrap taken out 5 of those tests are red.
+   **Seen here**: a run skipped still leaves the pass before it storing what the run would have read, since the program
+   is built once for every count, and `cost` says so.
 3. **WebGPU runs a fixed count.** The measurement: a drawn fixture that loads its target and adds to it N times, read
    as pixels, and a computed one that adds 1 to a buffer, read back. The drawn one is what would catch step 2 being
    wrong.

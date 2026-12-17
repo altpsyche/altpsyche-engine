@@ -28,8 +28,9 @@
  * answer on any machine, and `cost()` can assert the store count and a trace can
  * assert the pass count with neither a card nor a browser.
  */
-import type { RenderPassSpec, FrameGraph } from './types.js';
+import type { RenderPassSpec, FrameGraph, PassSpec } from './types.js';
 import { isRenderPass } from './types.js';
+import { runOf } from './repeats.js';
 import { turnsOf } from './turns.js';
 import { indexOf } from './handles.js';
 
@@ -83,20 +84,32 @@ function halvesOf(pass: RenderPassSpec, frame: FrameGraph): { depth: boolean; st
  * The Sets below hold resource *indices* — `indexOf(handle)` — since a resource
  * has no name to key by; two references are the same resource exactly when their
  * handles carry the same index.
+ *
+ * **A pass that repeats is read by itself** (item 26). `again` asks for a time round its
+ * run that another follows, where every pass of the run comes later, this one and the
+ * ones before it among them. Left out, the answer is for the last time round, and for a
+ * pass in no run the two are the same.
  */
-export function frameStores(frame: FrameGraph): PassStore[] {
+export function frameStores(frame: FrameGraph, again = false): PassStore[] {
   const present = frame.present === undefined ? undefined : indexOf(frame.present);
   const turns = turnsOf(frame);
   const swapped = (resource: number) => turns.partner(resource) !== undefined;
 
   const halves = (pass: RenderPassSpec) => halvesOf(pass, frame);
 
+  /** The passes still to come after pass `after`, which where its run goes round again
+   * are the run's own from the start as well as everything past it. */
+  const later = (after: number): PassSpec[] => {
+    const run = again ? runOf(frame, after) : undefined;
+    return [...(run ? frame.passes.slice(run.from, after + 1) : []), ...frame.passes.slice(after + 1)];
+  };
+
   /** Whether any pass after `after` binds resource index `resource` — samples it
    * or writes it as a storage resource — which reads what an earlier pass left in
    * it. */
   const boundAfter = (resource: number, after: number): boolean => {
-    for (let j = after + 1; j < frame.passes.length; j++) {
-      const spec = frame.pipelines[indexOf(frame.passes[j]!.pipeline)];
+    for (const pass of later(after)) {
+      const spec = frame.pipelines[indexOf(pass.pipeline)];
       if (spec?.bindings.some((binding) => indexOf(binding.resource) === resource)) return true;
     }
     return false;
@@ -105,8 +118,7 @@ export function frameStores(frame: FrameGraph): PassStore[] {
   /** Whether any later pass loads resource index `resource` as a colour attachment
    * — keeps and reads what an earlier pass wrote rather than clearing over it. */
   const colourLoadedAfter = (resource: number, after: number): boolean => {
-    for (let j = after + 1; j < frame.passes.length; j++) {
-      const pass = frame.passes[j]!;
+    for (const pass of later(after)) {
       if (isRenderPass(pass) && pass.colour?.some((a) => indexOf(a.resource) === resource && a.clear === undefined))
         return true;
     }
@@ -117,8 +129,7 @@ export function frameStores(frame: FrameGraph): PassStore[] {
    * `resource`. Which half is asked separately, since a pass may load one and
    * clear the other. */
   const depthLoadedAfter = (resource: number, after: number, half: 'depth' | 'stencil'): boolean => {
-    for (let j = after + 1; j < frame.passes.length; j++) {
-      const pass = frame.passes[j]!;
+    for (const pass of later(after)) {
       if (!isRenderPass(pass) || pass.depth === undefined || indexOf(pass.depth.resource) !== resource) continue;
       const keeps = halves(pass);
       if (half === 'depth' && keeps.depth && pass.depth.clear === undefined) return true;
@@ -170,7 +181,9 @@ export function frameStores(frame: FrameGraph): PassStore[] {
  *   which is pass state a bundle cannot replay;
  * - and `q` binds none of the attachments any earlier group member wrote, nor
  *   their swap partners — the one dependency that needs a pass boundary rather
- *   than raster ordering, and so the one that forbids the merge.
+ *   than raster ordering, and so the one that forbids the merge;
+ * - and both are in the same run of repeated passes or in none, so a group goes round
+ *   whole and a run that is skipped takes no other pass with it (item 26).
  */
 export function mergeGroups(frame: FrameGraph): number[][] {
   const turns = turnsOf(frame);
@@ -260,7 +273,8 @@ export function mergeGroups(frame: FrameGraph): number[][] {
       continue;
     }
     const render = pass as RenderPassSpec;
-    if (current && joins(frame.passes[current[0]!] as RenderPassSpec, render, written)) {
+    const sameRun = current !== null && runOf(frame, current[0]!) === runOf(frame, i);
+    if (current && sameRun && joins(frame.passes[current[0]!] as RenderPassSpec, render, written)) {
       current.push(i);
     } else {
       if (current) groups.push(current);
