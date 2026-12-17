@@ -4382,6 +4382,10 @@ may do its job.
    wrong half after an odd turn. Each half is made with the uses of both, as item 30 step 1 did for textures: one
    named by `timed`, `visible` or `indirect` is already refused by step 1 here, so what is left is checked rather than
    assumed. The measurement: the node tests added and the suite's total.
+   **Landed on 2026-12-17.** 12 node tests, and the suite reads 1,346 where it read 1,334. The rules a buffer pair adds
+   are here and not in step 1. Both halves are made with the same flags, so the union textures need has nothing to add.
+   **A read follows the pair**: the handle means the half it meant in the frame just drawn, which closes the last line
+   of item 27's `Done when`.
 4. **`declaredFrame` takes buffer names in `pairs`.** The measurement: a fixture whose buffer pair counts frames, read
    back through item 27's door in `gate:browser`.
 
@@ -4452,7 +4456,7 @@ caller writes that today by copying the passes N times into the graph, and to ch
 
 ## Item 27 — the package writes numbers into buffers that no caller on the door can read
 
-**Opened and landed on 2026-12-17, all four steps.** One line of its `Done when` waits on item 25. A pass may name a buffer in
+**Opened and landed on 2026-12-17, all four steps.** A pass may name a buffer in
 `timed` for the two times it took, and one in `visible` for the samples its draw got through. Both are written on the
 card, and nothing on the door reads either. `Arena.read` copies a buffer back, and `gates/times.mjs` and
 `gates/surface.mjs` both reach it by casting the backend to `any`. A buffer a compute pass fills has the same gap.
@@ -4533,8 +4537,8 @@ fresh `gate:card`.
 
 - A caller holding a `Surface`, and one holding a `FrameRenderer`, each read a buffer their graph names, on both
   backends.
-- A test over a swapped pair says which half a handle reads, once item 25 step 3 lands. **Still open**, since `validate`
-  refuses a swap of buffers until then.
+- A test over a swapped pair says which half a handle reads, once item 25 step 3 lands. **Held since 2026-12-17** by
+  `tests/read-buffer.test.ts`.
 - No gate casts to read a buffer.
 - The commit says no card has read the frame time, or quotes the reading.
 

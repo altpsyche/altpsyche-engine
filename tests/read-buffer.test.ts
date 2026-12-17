@@ -71,6 +71,24 @@ describe('a buffer read back from a renderer', () => {
     expect(gpu.calls('dispatchWorkgroups')).toHaveLength(1);
   });
 
+  it('reads the half of a pair its name meant in the frame just drawn', async () => {
+    const { gpu, renderer } = await rendererOver();
+    // The counter's one buffer and a second like it, trading places.
+    const twin = buffer(COUNTER.resources.length);
+    const graph: FrameGraph = { ...counting(), resources: [...COUNTER.resources, COUNTER.resources[COUNTED]!], swap: [[COUNTED, twin]] };
+    const from = async (handle: BufferHandle) => {
+      await renderer.readBuffer(graph, handle);
+      return gpu.calls('copyBufferToBuffer').at(-1)!.from;
+    };
+    const read: unknown[] = [];
+    for (let frame = 0; frame < 3; frame++) {
+      renderer.draw(graph, {});
+      read.push([await from(COUNTED), await from(twin)]);
+    }
+    const [one, other] = [`buffer${COUNTED}`, `buffer${twin}`];
+    expect(read).toEqual([[one, other], [other, one], [one, other]]);
+  });
+
   it('keeps one staging buffer for reads one after another, and one each for reads at once', async () => {
     const { gpu, renderer } = await rendererOver();
     renderer.draw(counting(), {});

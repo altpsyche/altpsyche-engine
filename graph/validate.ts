@@ -18,7 +18,7 @@
  * make (a texture the source never samples, a binding no resource backs) stay in
  * the build, because a graph carries no source to check them against.
  */
-import type { FrameGraph, ResourceSpec, TextureResource } from './types.js';
+import type { BufferResource, FrameGraph, ResourceSpec, TextureResource } from './types.js';
 import { isRenderPass, perDrawBinding, resourceOf, drawsCorners, drawsIndirectly, groupsIndirectly } from './types.js';
 import type { BufferHandle, ModuleHandle, PipelineHandle, ResourceHandle, TextureHandle } from './handles.js';
 import { indexOf } from './handles.js';
@@ -130,8 +130,7 @@ export function validate(graph: FrameGraph): void {
   }
   if (graph.present !== undefined) wantsResource(graph.present, 'texture', 'presents');
   for (const [one, other] of graph.swap ?? []) {
-    wantsResource(one, 'texture', 'swaps');
-    wantsResource(other, 'texture', 'swaps');
+    for (const half of [one, other]) wantsResource(half, undefined, 'swaps');
   }
 
   // The depth and stencil state a pipeline compiles in has to agree with the
@@ -414,7 +413,16 @@ function pairs(graph: FrameGraph): void {
       if (traded.has(index)) throw new Error(`the frame for "${id}" swaps resource ${index} in two pairs`);
       traded.add(index);
     }
-    const [first, second] = pair.map((half) => resourceOf(graph, half) as TextureResource) as [TextureResource, TextureResource];
+    const [first, second] = [graph.resources[one]!, graph.resources[other]!];
+    if (first.kind === 'buffer' && second.kind === 'buffer') {
+      tradedBuffers(graph, one, other);
+      continue;
+    }
+    if (first.kind !== 'texture' || second.kind !== 'texture') {
+      throw new Error(
+        `the frame for "${id}" swaps resource ${one}, which is a ${first.kind}, and resource ${other}, which is a ${second.kind}, and a pair is two textures or two buffers`
+      );
+    }
     // Either half may be the one a pass writes or the picture is copied out of, so a
     // difference would show on every other frame and not on the first.
     const shape = (half: TextureResource) => `${sizeKey(half.size)} ${half.format} ${half.samples ?? 1}`;
@@ -426,6 +434,40 @@ function pairs(graph: FrameGraph): void {
     if (first.format.startsWith('depth') || first.format.startsWith('stencil')) {
       throw new Error(`the frame for "${id}" swaps resource ${one} and resource ${other}, which are ${first.format}, and depth does not swap`);
     }
+  }
+}
+
+/**
+ * What two buffers that trade places may be (item 25 step 3).
+ *
+ * Both are read and written, since a pair nothing writes never changes. Neither has first
+ * contents: new contents are written to a buffer by its index, and after an odd number
+ * of frames that index is the other half. **To reverse that one**: have `refill` ask
+ * which turn it is. And neither is one the card reaches outside a binding. A query's
+ * answers and an indirect count are named by the pass, which neither backend turns, and a
+ * per-draw slice is records the page wrote.
+ */
+function tradedBuffers(graph: FrameGraph, one: number, other: number): void {
+  const said = `the frame for "${graph.id}" swaps buffer ${one} and buffer ${other}`;
+  const halves = [one, other].map((index) => ({ index, spec: graph.resources[index] as BufferResource }));
+  if (halves[0]!.spec.bytes !== halves[1]!.spec.bytes) throw new Error(`${said}, which are not the same length`);
+  for (const { index, spec } of halves) {
+    if (spec.access !== 'read-write') throw new Error(`${said}, and declares buffer ${index} read-only, so nothing could change it`);
+    if (spec.data || spec.source) throw new Error(`${said}, and gives buffer ${index} contents of its own`);
+  }
+  const names = (handle: ResourceHandle | undefined) => handle !== undefined && [one, other].includes(indexOf(handle));
+  for (const pass of graph.passes) {
+    if (names(pass.timed)) throw new Error(`${said}, and a pass writes its times into one of them`);
+    if (isRenderPass(pass) && names(pass.visible)) throw new Error(`${said}, and a pass counts samples into one of them`);
+    const counts = isRenderPass(pass)
+      ? pass.draws.filter(drawsIndirectly).map((draw) => draw.indirect)
+      : groupsIndirectly(pass.groups)
+        ? [pass.groups.indirect]
+        : [];
+    if (counts.some(names)) throw new Error(`${said}, and a pass reads its counts from one of them`);
+  }
+  if (graph.pipelines.some((spec) => names(perDrawBinding(spec)?.resource))) {
+    throw new Error(`${said}, and a pipeline reads one of them a slice a draw`);
   }
 }
 

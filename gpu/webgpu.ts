@@ -517,6 +517,9 @@ export function createWebGPUBackend(
       // swap never leaves the first turn, so a frame with no pair makes exactly the
       // calls it made before any of this existed.
       let turn = 0;
+      // The turn the last frame ran on, which is the one a read's handle is meant on: the
+      // half a pass wrote is the half its name reads back (item 27).
+      let drawnOn = 0;
       let bundles: Map<number, GPURenderBundle>[] = [];
 
       // The passes resolved to the resources they draw with, one list per turn.
@@ -881,7 +884,8 @@ export function createWebGPUBackend(
          * and a ladder are not in here, since both are written into the one texture that
          * declares them, when it is made.
          *
-         * Textures alone, because `validate` refuses a pair of buffers. **To reverse**:
+         * Textures alone, because `validate` holds both buffers of a pair to one access and
+         * to no use outside a binding, so their flags are already the same. **To reverse**:
          * read `index` and nothing else, and have `validate` refuse halves that declare
          * different uses. */
         const flagsFor = (index: number): number => {
@@ -1326,6 +1330,7 @@ export function createWebGPUBackend(
           }
           resolveTurns();
         }
+        drawnOn = turn;
         const current = resolved[turn] as { runs: ResolvedRun[]; picture: GPUTexture | undefined };
         if (turns.count === 2) turn = turn === 0 ? 1 : 0;
         // The executor takes it from here: the passes this program already
@@ -1380,7 +1385,7 @@ export function createWebGPUBackend(
 
         async readBuffer(buffer: BufferHandle, range: { offset: number; length: number }) {
           try {
-            return await copiedBack(buffers.get(indexOf(buffer)) as GPUBuffer, range);
+            return await copiedBack(buffers.get(turns.at(indexOf(buffer), drawnOn)) as GPUBuffer, range);
           } catch (cause) {
             if (await gone(device)) return null;
             throw cause;

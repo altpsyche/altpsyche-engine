@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { texture } from '../graph/handles';
+import { webgl2Capabilities } from '../gpu/select';
+import { buffer, moduleHandle, pipelineHandle, texture } from '../graph/handles';
+import { refusal } from '../graph/refusal';
 import { turnsOf } from '../graph/turns';
 import { validate } from '../graph/validate';
-import type { FrameGraph, ResourceSpec, TextureResource } from '../graph/types';
+import type { BufferResource, FrameGraph, PipelineSpec, RenderPipelineSpec, ResourceSpec, TextureResource } from '../graph/types';
 
 /**
  * Every rule about two resources that trade places, each refused by name (item 25).
@@ -36,7 +38,7 @@ describe('what a pair may not be', () => {
     ['halves of two sizes', swapping([half(), half({ size: { scale: 1 } })], [0, 1]), 'which are not the same texture'],
     ['halves of two formats', swapping([half(), half({ format: 'rgba16float' })], [0, 1]), 'which are not the same texture'],
     ['halves keeping two sample counts', swapping([half({ use: ['attachment'] }), half({ use: ['attachment'], samples: 4 })], [0, 1]), 'which are not the same texture'],
-    ['halves of two kinds', swapping([half(), { kind: 'sampler', filter: 'linear', wrap: 'clamp' }], [0, 1]), 'resource 1, which is a sampler'],
+    ['halves of two kinds', swapping([half(), { kind: 'sampler', filter: 'linear', wrap: 'clamp' }], [0, 1]), 'resource 1, which is a sampler, and a pair is two textures or two buffers'],
     ['a half nobody declared', swapping([half()], [0, 4]), 'swaps resource 4, which it does not declare'],
     ['a pair of depth textures', swapping([half({ format: 'depth24plus' }), half({ format: 'depth24plus' })], [0, 1]), 'depth does not swap'],
     ['a pair of masks', swapping([half({ format: 'stencil8' }), half({ format: 'stencil8' })], [0, 1]), 'depth does not swap'],
@@ -53,6 +55,69 @@ describe('what a pair may not be', () => {
       [3, 2]
     );
     expect(() => validate(graph)).not.toThrow();
+  });
+});
+
+describe('what a pair of buffers may not be', () => {
+  const held = (over: Partial<BufferResource> = {}): BufferResource => ({ kind: 'buffer', bytes: 16, access: 'read-write', ...over });
+  const pairOf = (over: Partial<FrameGraph> = {}, first = held(), second = held()): FrameGraph =>
+    ({ ...swapping([first, second, half()], [0, 1]), ...over }) as FrameGraph;
+  const compute: PipelineSpec = {
+    kind: 'compute',
+    compute: { module: moduleHandle(0), entry: 'step' },
+    workgroup: [1, 1, 1],
+    bindings: [],
+  };
+  const modules = [{ name: 'wgsl', wgsl: '' }];
+  const at = pipelineHandle(0);
+  const drawn = (over: Partial<RenderPipelineSpec> = {}): PipelineSpec => ({
+    kind: 'render',
+    source: { wgsl: { vertex: '', fragment: '' } },
+    fragment: { document: 'wgsl', entry: 'shade' },
+    bindings: [],
+    ...over,
+  });
+  const refused: [string, FrameGraph, string][] = [
+    ['two lengths', pairOf({}, held(), held({ bytes: 32 })), 'which are not the same length'],
+    ['a half that is read-only', pairOf({}, held({ access: 'read' })), 'declares buffer 0 read-only'],
+    ['a half with contents', pairOf({}, held(), held({ data: new Uint8Array(16) })), 'gives buffer 1 contents of its own'],
+    ['a half whose contents have an address', pairOf({}, held(), held({ source: 'a.bin' })), 'gives buffer 1 contents of its own'],
+    ['a buffer and a texture', { ...pairOf(), swap: [[buffer(0), texture(2)]] } as unknown as FrameGraph, 'a pair is two textures or two buffers'],
+    [
+      'a half a pass is timed into',
+      pairOf({ modules, pipelines: [compute], passes: [{ pipeline: at, groups: [1, 1, 1], timed: buffer(1) }] }),
+      'writes its times into one of them',
+    ],
+    [
+      'a half samples are counted into',
+      pairOf({ pipelines: [drawn()], passes: [{ pipeline: at, draws: [{ vertices: 3 }], visible: buffer(0) }] }),
+      'counts samples into one of them',
+    ],
+    [
+      'a half a dispatch reads its count from',
+      pairOf({ modules, pipelines: [compute], passes: [{ pipeline: at, groups: { indirect: buffer(0) } }] }),
+      'reads its counts from one of them',
+    ],
+    [
+      'a half a draw reads its count from',
+      pairOf({ pipelines: [drawn()], passes: [{ pipeline: at, draws: [{ indirect: buffer(1) }] }] }),
+      'reads its counts from one of them',
+    ],
+    [
+      'a half read a slice a draw',
+      pairOf({
+        pipelines: [drawn({ bindings: [{ group: 1, binding: 0, resource: buffer(0), visibility: ['vertex'], perDraw: { size: 16 } }] })],
+      }),
+      'a slice a draw',
+    ],
+  ];
+  it.each(refused)('%s', (_name, graph, said) => {
+    expect(() => validate(graph)).toThrow(said);
+  });
+
+  it('is nothing else, and WebGL 2 refuses one for the writing', () => {
+    expect(() => validate(pairOf())).not.toThrow();
+    expect(refusal({ ...pairOf(), id: 'trade' }, { backend: 'webgl2', capabilities: webgl2Capabilities([]) })).toContain('storage-buffer-readwrite');
   });
 });
 

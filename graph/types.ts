@@ -840,8 +840,12 @@ interface FrameGraphCommon {
    * texture it is writing, so a field that grows out of its own last state needs
    * two of them: one is read this frame and written the next. The trade is the
    * backend's rather than the shader's, so the source binds one name to read and
-   * one to write and never learns which of the two textures it was handed. */
-  swap?: [TextureHandle, TextureHandle][];
+   * one to write and never learns which of the two it was handed.
+   *
+   * A pair is two textures of one size and format, or two buffers of one length that
+   * are both `read-write` and start empty. A handle means what it meant in the frame
+   * just drawn, so `present` and a read of a buffer get the half that was written. */
+  swap?: ([TextureHandle, TextureHandle] | [BufferHandle, BufferHandle])[];
 }
 
 /** A WGSL-authored frame. Its render pipelines carry their own WGSL source, each
