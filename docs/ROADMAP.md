@@ -22,7 +22,8 @@ since an item keeps its number and the review put defects in front of features.
    Item 39 belongs here, and no step of it is taken until Siva says go.
 3. **Features**: items 27, 25 and 26, landed and not released. Item 37 is closed, and what it asked about is not built.
 4. **Reach**: items 32, 33 and 34, landed and not released.
-5. **Structure**: item 36, landed and not released. Item 35 is next, and its first step is a plan.
+5. **Structure**: item 36, landed and not released. Item 35 is next. It is planned, and no step of it is taken
+   until Siva says go.
 
 Nothing is tagged until Siva says so.
 
@@ -4941,26 +4942,89 @@ backends is true of the fixtures here.
 
 ## Item 35 — a program owns every resource, so a count that changes rebuilds them all
 
-**Opened on 2026-12-17. The reading is done and the plan is step 1.** A cached program holds its pipelines and also
-every buffer and texture its graph names, and its key includes the passes. A scene that grew from 1 object to 20, one
-a frame, made 60 buffers and 41 shader modules on the recording double for 1 pipeline. Up to 16 of those programs stay
-alive. A texture's bytes are still written into the key as text, which item 18 stopped for buffers and geometry. And
+**Opened on 2026-12-17, and planned the same day. Step 1 is the plan below. No code has been written, and none is until
+Siva says go.**
+
+A cached program holds its pipelines and also every buffer and texture its graph names, and its key includes the
+passes. A scene that grew from 1 object to 20, one a frame, made 60 buffers and 41 shader modules on the recording
+double for 1 pipeline. Up to 16 of those programs stay alive. A texture's bytes are still written into the key as text, which item 18 stopped for buffers and geometry. And
 whatever a program was keeping between frames starts again when any of the key changes.
 
 **It is the largest item here and nothing above waits on it.** Item 26 reads its count from the feed so that it does
 not add to this.
 
+### The reading the plan is written on, taken 2026-12-17
+
+Twenty frames each, on WebGPU's recording double, of a scene with one pipeline, one geometry, one buffer of objects and
+one of cameras. Both stages are in one document.
+
+| twenty frames in which | programs | buffers | shader modules | bind groups | pipelines |
+| --- | --- | --- | --- | --- | --- |
+| the objects move and nothing else | 1 | 4 | 2 | 1 | 1 |
+| the number drawn changes and no buffer does | 20 | 80 | 21 | 20 | 1 |
+| an object is added, 1 to 20 | 20 | 80 | 21 | 20 | 1 |
+
+**The second row is the finding.** The opening above blames the buffer that grew, and a count alone costs the same,
+because `draws` is in the key. So the count is the first thing to take out and the buffer's length the second. The
+modules are a third cause: they are compiled before the pipeline cache is asked, so a pipeline already held still pays
+for its text. A 1024 by 1024 `rgba8unorm` texture writes a key of 6,520,973 characters, and making it took 189 ms at the
+middle of seven.
+
+### What is structure and what is fed
+
+| fact of a frame | today | planned |
+| --- | --- | --- |
+| pipelines, shader text, bindings, formats, which passes run and in what order | key | key |
+| `swap`, `repeat`, `present`, a texture's size | key | key |
+| contents of geometry and buffers | fed | fed |
+| contents of a texture | key | fed, step 2 |
+| `vertices`, `instances`, `range` and `perDraw` of a draw | key | fed, step 4 |
+| how many draws a pass has | key | key |
+| length of a buffer that is filled from `data` | key | fed, step 5 |
+| length of a buffer the card writes | key | key |
+
+**The rule**: what a caller hands over every frame is fed, and what a pipeline, a layout or a target is made from is
+structure. A buffer the card writes stays in the key because making it longer throws away what it holds.
+
+**No resource is shared between two programs.** Steps 2 to 5 make one program serve the frames that make twenty today,
+so there is nothing left to share that a caller moves every frame. A store of resources keyed apart from programs
+would have to say who frees one, and what a pair's turn means to two owners. **To reverse**, key each resource by its
+own description and count its users. **What would change the answer**: two different graphs drawn every frame that each
+hold a large texture with the same contents.
+
 ### Steps
 
-1. **Plan it.** Which facts about a draw are fed each frame and which are structure, and what a resource is keyed by
-   once two programs may share one. No code. The measurement: the steps written here, each with its own.
-2. **A texture's bytes leave the key**, as item 18 did for the rest. It stands alone and may go before the plan. The
-   measurement: the key's length and the time to make it for a 1024 by 1024 texture, before and after, and a changed
-   texture still drawn.
+1. **Plan it.** **Landed on 2026-12-17**: the two tables above and the steps below.
+2. **A texture's bytes leave the key**, as item 18 did for the rest, and a changed texture is uploaded into the one the
+   program holds, with its ladder made again. It stands alone. The measurement: the key's length and the time to make it
+   for a 1024 by 1024 texture, against 6,520,973 characters and 189 ms, and a changed texture drawn right on both backends by
+   `node gates/agree.mjs`.
+3. **A shader module is made where a pipeline is, and not where one is already held.** It stands alone. A module the
+   compiler refused is still reported to every frame that names it, which item 38 fixed for pipelines and this must not
+   undo. The measurement: modules in the third row, 21 before and 2 after, and the tests of refusals unchanged.
+4. **A draw's numbers are fed.** A program takes them from the frame it is drawn with. WebGPU records its bundle again
+   when one moved and WebGL 2 reads them as it draws. `validate` holds a range to its geometry and an offset to its
+   buffer, and runs once for each program now, so those rules have to run when a number moves or a bad one reaches the
+   card. The measurement: the second row, 20 programs before and 1 after, 80 buffers before and 4 after, with the first
+   row unchanged, and a range past the end still refused by name on a program already built.
+5. **A buffer filled from `data` may change length.** It is made again at the new length, with the bind groups that name
+   it and nothing else. It is bound at the length of its contents, so `arrayLength` in the shader answers for what was
+   handed over. Whether it is made with room to spare is settled in the step by counting. The measurement: the third row,
+   20 programs before and 1 after, and a scene that shrinks drawn right by `node gates/agree.mjs`.
+6. **What starts again is written down.** A pair's contents, a buffer the card wrote and a texture nothing clears are
+   kept by a program, so they start again when the key changes. After step 5 that is an edit to a shader, a pass or a
+   target's size, and no longer a count. The guide to the frame graph says so. The measurement: a test that changes each
+   fact in the second table once and asserts which of them keep a pair's count.
+
+Steps 2 and 3 may go in either order. Step 5 needs step 4, since a buffer that grows comes with a count that does.
+Steps 2, 4 and 5 change `gpu/` on both backends, so the batch owes one `gate:browser` and a card reading before a tag.
 
 ### Done when
 
-- Written by step 1.
+- Twenty frames that add an object each make one program on both recording doubles, and so do twenty that change a count.
+- Twenty frames in which nothing but contents moves make the calls they make today.
+- No byte of a resource is in a program's key.
+- Every refusal a frame gets when its program is built, it gets when it is drawn with a program already held.
 
 ## Item 36 — each backend is one function, and the code the two share is written twice
 
