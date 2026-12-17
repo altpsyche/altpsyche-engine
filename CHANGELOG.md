@@ -125,6 +125,7 @@ Both still work, and neither is removed in this release.
 
 ### Fixed
 
+- **A `perDraw` slice that both stages read draws on WebGL 2.** It drew black.
 - **An odd count of `uint16` indices draws on WebGPU.** One triangle with short indices threw.
 - **`frameOf` keeps `requires`.** It was dropped, so a graph that named `depth-clamp` or `timestamp` was
   not refused on a machine without it.

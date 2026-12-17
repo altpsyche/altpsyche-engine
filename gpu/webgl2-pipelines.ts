@@ -72,19 +72,19 @@ function resolveBlocks(
   const names = indices.map((i) => gl.getActiveUniform(program, i)?.name ?? '');
   const offsets = (gl.getActiveUniforms(program, indices, gl.UNIFORM_OFFSET) as number[]) ?? [];
   const blockOf = (gl.getActiveUniforms(program, indices, gl.UNIFORM_BLOCK_INDEX) as number[]) ?? [];
-  // Each tagged block is the one holding a member whose name carries that binding's
-  // tag, bound to the point the binding was assigned. GLSL ES 3.00 has no binding
-  // qualifier, so each block is told its point here.
+  // A tagged block is one holding a member whose name carries that binding's tag. There is
+  // one for each stage that reads it, since the translator writes the block once a stage
+  // (item 40), and all of them are bound to the point the binding was assigned. GLSL ES
+  // 3.00 has no binding qualifier, so each block is told its point here.
   const taggedBlocks = new Set<number>();
   for (const { tag, point } of tagged) {
     // The whole number, so binding 1 does not answer to binding 10's block.
     const carries = new RegExp(`${tag}(?!\\d)`);
     for (let i = 0; i < count; i++) {
-      if ((blockOf[i] ?? -1) >= 0 && carries.test(names[i] ?? '')) {
+      if ((blockOf[i] ?? -1) >= 0 && !taggedBlocks.has(blockOf[i] as number) && carries.test(names[i] ?? '')) {
         const block = blockOf[i] as number;
         gl.uniformBlockBinding(program, block, point);
         taggedBlocks.add(block);
-        break;
       }
     }
   }

@@ -74,6 +74,29 @@ const frame = (id: string, parts: Pick<WgslFrameGraph, 'resources' | 'pipelines'
   ...parts,
 });
 
+/** Two draws of one slice each, read by both stages. The second has no reach, so it is red
+ * over the green only where its vertex stage was left on the first. */
+const inBothStages = (): FrameGraph => {
+  const records = new Float32Array(72);
+  records.set([1, 0, 0, 0, 0, 1, 0, 0], 0);
+  records.set([0, 0, 0, 0, 1, 0, 0, 0], 64);
+  return frame('agree-both-stages', {
+    resources: [
+      { kind: 'uniform', block: uniformBlockOf(wgslOf('both-stages')) },
+      { kind: 'buffer', bytes: 288, access: 'read', data: new Uint8Array(records.buffer) },
+    ],
+    pipelines: [
+      pipeline('both-stages', 'place', 'shade', {
+        bindings: [
+          binds(0, uniform(0)),
+          { group: 1, binding: 0, resource: buffer(1), visibility: ['vertex', 'fragment'], perDraw: { size: 32 } },
+        ],
+      }),
+    ],
+    passes: [{ pipeline: at(0), draws: [{ vertices: 3, perDraw: 0 }, { vertices: 3, perDraw: 256 }] }],
+  });
+};
+
 const COVER = [{ vertices: 3 }];
 const at = (index: number) => pipelineHandle(index);
 const target = (format: GPUTextureFormat, over: Partial<TextureResource> = {}): TextureResource => ({
@@ -732,4 +755,5 @@ export const AGREEMENTS: Agreement[] = [
   ...culled(),
   ...ranges(),
   ...rewritten(),
+  { name: 'a slice both stages of a draw read is the same slice in each', frame: inBothStages(), feeds: [{ u_lit: 0.5 }], expect: [0, 128, 0] },
 ];

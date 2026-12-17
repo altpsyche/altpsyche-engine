@@ -364,9 +364,6 @@ translator. The backend finds each thing by its name, because GLSL ES 3.00 has n
 helper's parameter. That texture is read through the first sampler its pipeline binds. Set `sampler`
 on the texture's binding to name another.
 
-**Read a `perDraw` slice in one stage.** A slice that both stages read draws wrongly on WebGL 2 today.
-Pass what the fragment stage needs from the vertex stage.
-
 **naga refuses a storage buffer for GLSL ES 3.00**, which has none, so that stage is written by hand:
 a uniform block with an array of a fixed length, indexed by `gl_InstanceID`.
 [core-draw-list.project.vert](../fixtures/source/glsl/handwritten/core-draw-list.project.vert) is one.

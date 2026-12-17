@@ -124,6 +124,22 @@ describe('a per-draw uniform slice on WebGL 2', () => {
     expect(bindings).toContainEqual({ block: 1, binding: 1 });
   });
 
+  it('binds the block of each stage that reads the slice', () => {
+    const { gl, backend } = backendOver((fake) => {
+      fake.blocks = [
+        { bytes: 16, members: [{ name: '_group_1_binding_0_vs.tint', offset: 0 }] },
+        { bytes: 16, members: [{ name: 'Uniforms.u_time', offset: 0 }] },
+        { bytes: 16, members: [{ name: '_group_1_binding_0_fs.tint', offset: 0 }] },
+      ];
+    });
+    const frame = perDrawFrame();
+    const [pipeline] = frame.pipelines as RenderPipelineSpec[];
+    const { group, binding } = pipeline!.bindings[0]!;
+    expect([group, binding]).toEqual([1, 0]);
+    backend.program(frame);
+    expect(gl.of('uniformBlockBinding').map((call) => [call.block, call.binding])).toEqual([[0, 1], [2, 1], [1, 0]]);
+  });
+
   it('tells binding 1 from binding 10', () => {
     const { gl, backend } = backendOver((fake) => {
       fake.blocks = [
