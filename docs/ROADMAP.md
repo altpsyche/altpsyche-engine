@@ -11,12 +11,12 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 25 to 27 and 31 to 37, planned and not worked.** Items 28 to 30 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: item 38, then items 25 to 27 and 31 to 37, planned and not worked.** Items 28 to 30 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
-1. **Defects**: landed, as items 28, 29 and 30. Item 30 adds an option and two refusals, so what is released next is a
-   minor, and when is Siva's call.
+1. **Defects**: landed, as items 28, 29 and 30. **Item 38 goes next**: what item 29 left open, then `0.9.0` prepared.
+   Item 30 adds an option and two refusals, so it is a minor, and when it is tagged is Siva's call.
 2. **Making `refusal` true**: item 31. The items after it add refusals to the same place.
 3. **Features**: item 27, then 25, then 26, then the decision in 37.
 4. **Reach**: items 32, 33 and 34. Step 1 of item 34 corrects the README and may go at any time.
@@ -4811,6 +4811,39 @@ it makes today.
 
 - The decision is written here with the comparison, and either the fixture reads right or the item is closed.
 
+## Item 38 — a refused frame is silent the second time, and `0.9.0` is prepared
+
+**Opened on 2026-12-17, from what item 29 left open.** The renderer keeps a program the card refused, so an equal frame
+handed in later hits it, draws nothing and says nothing. An editor that undoes to a broken source is the case: the
+error is told once and the second time the canvas is blank.
+
+**Read off the source: the program is one of two caches that keep it.** `PipelineCache` is shared by every program and
+keyed on structure, so it keeps the refused pipeline as well. Dropping the program alone would build an equal frame
+around that pipeline, and what the card then refuses is the draw, which is the consequence and not the cause.
+
+**Decided here.**
+
+- **A redraw is the same frame object and a frame handed in is another one**, or the same one given to
+  `Surface.setGraph` again once something else is showing. A renderer has no other way to tell a loop from a caller,
+  and frames are already fresh objects per edit, which `heldFrameKey` relies on.
+- **A refused program is let go when an equal frame asks for it**, and not when the refusal arrives. The frame being
+  redrawn has to keep something to draw with, or every tick builds it again.
+
+### Steps
+
+1. **An equal frame handed in again is refused again, with its cause.** The measurement: node tests red before the
+   change, two equal refused frames and two refusals heard, for a module that does not compile and for a layout that
+   disagrees with its shader; and a surface that redraws one refused frame over many ticks, with its builds counted.
+2. **Prepare `0.9.0`**: the version, the lock and a changelog entry for items 28 to 30 and step 1, naming what a caller
+   has to change. The measurement: `gate:browser` and `gate:pack`, once over the batch. `gate:card` is not run and the
+   release commit says what it last read. Nothing is pushed, tagged or published.
+
+### Done when
+
+- Two equal refused frames give two refusals naming the same cause, for both kinds.
+- One refused frame redrawn every tick is built no more than once.
+- The tree reads `0.9.0` in the manifest, the lock and the changelog, with both gates green over it.
+
 ## What is still to be settled, and it does not block item 1
 
 ### The bound the layer above the renderer is built to — **this is the next work, chosen by Siva on 2026-09-12**
@@ -5245,6 +5278,16 @@ real card, and that `setGraph` returns its refusal from the call, which a build 
 `createSurface` runs the loop over a backend its caller picked. A page that wants both joins them itself, as
 `examples/orbit-shadow` does. **What makes it doubtful** is only its shape, since it may be an option on `createSurface`
 rather than a third way in.
+
+### One candidate left on 2026-12-17 by item 29, an idea and not an item
+
+**A resize that throws partway leaves a program half remade.** Item 29 frees what a build made where the build throws,
+and a resize is not a build: it runs inside a draw, over a program the caller keeps. Read off `gpu/webgpu.ts`, and not
+measured: textures are freed and remade one at a time, and the size they were made at is written down after the last.
+A throw between two of them leaves the bind groups holding a texture that was destroyed. A later draw at the new size
+starts again, and one back at the old size does not, since the size still written down matches. **What makes it
+doubtful** is that WebGPU reports a texture it cannot make after the fact rather than by throwing, so nobody has shown
+a resize that throws on a real device. A double told to throw on the second texture would say what it costs.
 
 ---
 
