@@ -4600,6 +4600,11 @@ WebGL 2, which was run. Read off the source unless it says otherwise:
 - **Drawn differently.** WebGL 2 makes every colour texture `RGBA8`, whatever format it declares, which was run with
   `rgba16float`. It reads every texture through the first sampler declared. A pass that draws the frame directly is
   cleared to black on WebGPU and not cleared on WebGL 2. WebGPU writes an integer uniform as a float.
+- **Bound on one side.** A texture binding that leaves out `reads` is worked out by WebGPU from the texture's uses.
+  WebGL 2 looks for `reads` at `sample` and never binds it, which was run: of two textures, one was bound.
+- **Two uniforms under one name.** WebGL 2 drops a trailing underscore and number from the names in a uniform block,
+  because a translated source carries one. So `u_light_2` and `u_light` in one block become the same name, and a value
+  meant for one of them is written to the other or lost.
 - **Checked on one side.** `submit/plan.ts` holds rules about targets and depth that only the WebGPU path runs.
 
 **The reason stands on the package's own merits**: what the package claims is that a frame can be refused by name
@@ -4616,9 +4621,10 @@ before a driver is reached. This item makes that true.
    and a depth test on the frame itself. The measurement: a test each, and the table in `docs/GUIDE-backends.md`
    corrected with them.
 4. **What both can do, both do.** A float target WebGL 2 supports is made in its own format, each texture is read
-   through its own sampler, the frame is cleared alike, `timed` without the feature leaves its buffer alone, and one
-   function writes uniforms by type for both backends. One commit each. The measurement: for each, a fixture that
-   reads differently on the two backends before and the same after.
+   through its own sampler, the frame is cleared alike, `timed` without the feature leaves its buffer alone, a binding
+   that leaves out `reads` is worked out by one function in `graph/`, a name keeps its number unless the source was
+   translated, and one function writes uniforms by type for both backends. One commit each. The measurement: for each,
+   a fixture that reads differently on the two backends before and the same after.
 
 ### Done when
 
@@ -4666,8 +4672,9 @@ WGSL.
 
 - Each is in the guide, has a fixture both backends draw, and is priced by `cost` where it changes what is drawn.
 
-**Seen and left out**: a second vertex buffer, attributes that advance once an instance, depth bias, a canvas with
-alpha, and textures that are not 2D. Each is a real gap, and each waits for its own argument.
+**Seen and left out**: a second vertex buffer, attributes that advance once an instance, depth bias, a blend constant
+and a viewport a graph can set, a canvas with alpha, and textures that are not 2D. Each is a real gap, and each waits
+for its own argument.
 
 ## Item 34 — a consumer cannot translate WGSL, and the README says the build does it
 
@@ -4720,7 +4727,8 @@ not add to this.
 `gpu/webgl2.ts` about 1,350, each one closure. Outside them, `host/probe.ts` repeats both backends' device reports,
 and what each buffer is for is worked out once in each backend, which is how `timed` came to throw in one of them.
 `submit/frame-resources.ts`, `submit/transient-pool.ts` and `planFromDescription` are used by tests alone, while
-`docs/ARCHITECTURE.md` describes them as built.
+`docs/ARCHITECTURE.md` describes them as built. And WebGL 2 asks the driver for a sampler's location by name for every
+texture of every pass of every frame, where the same file keeps the other locations it asks for.
 
 **It moves code and changes no picture**, so it goes after the items above have added the tests that would see a
 mistake.
@@ -4732,15 +4740,17 @@ mistake.
 2. **`program()` is split by what it does**: resources, pipelines, passes and drawing, in each backend. One commit a
    backend. The measurement: the recording contract unchanged, call for call, and the longest function before and
    after.
-3. **Code only tests reach is used or deleted**, and `docs/ARCHITECTURE.md` says which. The measurement: the files
+3. **A sampler's location is asked for once, when the program is built.** The measurement: `getUniformLocation` calls on
+   the recording double over ten frames, before and after, with nothing else in the recording changed.
+4. **Code only tests reach is used or deleted**, and `docs/ARCHITECTURE.md` says which. The measurement: the files
    gone, or the caller named.
-4. **The door is read name by name.** Names that are this repository's own build steps are deprecated through
+5. **The door is read name by name.** Names that are this repository's own build steps are deprecated through
    `deprecate.ts` before any is removed. The measurement: the count of run-time names before and after, and
    `gate:pack`.
 
 ### Done when
 
-- The recording contract is unchanged from before step 1.
+- The recording contract is unchanged from before step 1, apart from the calls step 3 removes.
 - No fact about a device or a buffer's purpose is stated in two files.
 
 ## Item 37 — whether a pair should turn once an iteration
@@ -5174,9 +5184,9 @@ difference worth noting: `scene/maths.ts`'s header is the file item 3 would put 
 and a door of its own is the moment that paragraph is read by someone new — so this one may arrive as
 step 4 of item 3 rather than as a candidate of its own.
 
-### Four candidates left on 2026-12-17, each an idea and none an item
+### Six candidates left on 2026-12-17, each an idea and none an item
 
-These came out of planning items 25 to 27.
+These came out of planning items 25 to 27 and the review that followed.
 
 **A pass inside a repeat reads which iteration it is in.** It would reuse the byte offset a draw's own uniforms arrive
 by, which compute dispatches do not take today. **What makes it doubtful** is that a buffer a pass inside the run
@@ -5194,6 +5204,15 @@ to be too slow.
 **A density that can be changed while a surface runs.** `SurfaceOptions.dpr` is fixed when the surface is made. **What
 makes it doubtful** is that `Surface.resize` takes any size, so a caller multiplies by a scale of its own and gets the
 same picture.
+
+**A live surface that builds its pipelines without stopping the page.** Every pipeline is made by the call that waits
+for it, where WebGPU also offers one that does not. **What makes it doubtful** is that nobody has measured the wait on a
+real card, and that `setGraph` returns its refusal from the call, which a build that finishes later cannot do.
+
+**One call that picks a backend and runs the loop.** `openRenderer` picks and gives back a renderer with no loop, and
+`createSurface` runs the loop over a backend its caller picked. A page that wants both joins them itself, as
+`examples/orbit-shadow` does. **What makes it doubtful** is only its shape, since it may be an option on `createSurface`
+rather than a third way in.
 
 ---
 
