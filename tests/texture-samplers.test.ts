@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AGREEMENTS } from '../fixtures/agreement';
 import { createWebGL2Backend } from '../gpu/webgl2';
 import { readsOf } from '../graph/refs';
@@ -69,5 +69,14 @@ describe('a translated frame reading two textures', () => {
       ['_group_0_binding_1_vs', 1],
       ['_group_0_binding_1_fs', 1],
     ]);
+  });
+
+  it('asks the driver where each name is while it is built, and never while it draws', () => {
+    const gl = createFakeGL();
+    const asked = vi.spyOn(gl.canvas.getContext('webgl2') as WebGL2RenderingContext, 'getUniformLocation');
+    const program = createWebGL2Backend(gl.canvas, { pixelsOnly: true })!.program(glslFrameOf(frame as WgslFrameGraph)!);
+    expect(asked).toHaveBeenCalledTimes(4);
+    for (let at = 0; at < 10; at++) program.draw();
+    expect(asked).toHaveBeenCalledTimes(4);
   });
 });

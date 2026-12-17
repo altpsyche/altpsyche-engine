@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 35, 36 and 39. Item 36 has landed its steps 1 and 2, and the other two are planned and not worked.** Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 35, 36 and 39. Item 36 has landed its steps 1 to 3, and the other two are planned and not worked.** Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -4964,7 +4964,7 @@ not add to this.
 
 ## Item 36 — each backend is one function, and the code the two share is written twice
 
-**Opened on 2026-12-17. Steps 1 and 2 have landed.** `program()` in `gpu/webgpu.ts` was about 900 lines and in
+**Opened on 2026-12-17. Steps 1 to 3 have landed.** `program()` in `gpu/webgpu.ts` was about 900 lines and in
 `gpu/webgl2.ts` about 1,350, each one closure. Outside them, `host/probe.ts` repeats both backends' device reports,
 and what each buffer is for is worked out once in each backend, which is how `timed` came to throw in one of them.
 `submit/frame-resources.ts`, `submit/transient-pool.ts` and `planFromDescription` are used by tests alone, while
@@ -5002,6 +5002,11 @@ mistake.
    after, and `node gates/agree.mjs` is 74 of 74.
 3. **A sampler's location is asked for once, when the program is built.** The measurement: `getUniformLocation` calls on
    the recording double over ten frames, before and after, with nothing else in the recording changed.
+   **It had landed before this item was opened, and the reading above was wrong when it was written.** `6e12100`,
+   item 31 step 4, moved the lookup to the build when it gave each texture its own sampler. The corpus and the
+   agreement frames, each drawn ten times on the recording double, asked 231 times while drawing on the tree before
+   that commit and ask once now. The one left is the program an sRGB picture is shown through, which is made on the
+   first draw that needs it and kept. Nothing was holding it, so `tests/texture-samplers.test.ts` does.
 4. **Code only tests reach is used or deleted**, and `docs/ARCHITECTURE.md` says which. The measurement: the files
    gone, or the caller named.
 5. **The door is read name by name.** Names that are this repository's own build steps are deprecated through
