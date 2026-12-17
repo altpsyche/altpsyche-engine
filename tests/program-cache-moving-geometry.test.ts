@@ -55,8 +55,11 @@ const FRAMES = 60;
  * That was the per-tick serialisation a moving figure paid **before** the compile
  * it then also paid. Both are gone: the compile because the geometry no longer
  * identifies a program, and the escaping because the bytes are no longer in the
- * string. */
-const KEY_LENGTH = 1_319;
+ * string.
+ *
+ * **1,350 since 2026-12-17**: item 28 put the topology in the pipeline's part of the
+ * key, and the 31 characters are that field and its value as they are escaped there. */
+const KEY_LENGTH = 1_350;
 const CARRIED_BYTES = 7_696;
 /** What the key was before the bytes came out of it, kept so the assertion below
  * is a comparison rather than a number on its own. */

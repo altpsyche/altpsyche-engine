@@ -11,11 +11,11 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 25 to 37, planned and not worked.** They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 25 to 27 and 29 to 37, planned and not worked.** Item 28 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
-1. **Defects**: items 28, 29 and 30. Each draws something wrong or fails without saying so. They change no name on the
+1. **Defects**: items 29 and 30, with 28 landed. Each draws something wrong or fails without saying so. They change no name on the
    door, so they could ship as a fix release, which is Siva's call.
 2. **Making `refusal` true**: item 31. The items after it add refusals to the same place.
 3. **Features**: item 27, then 25, then 26, then the decision in 37.
@@ -4493,8 +4493,8 @@ waits on a `gate:card` run with Siva present.
 
 ## Item 28 — two caches hand back work made for a different frame
 
-**Opened on 2026-12-17, planned and not worked, and first in the queue.** Both were found by a review and read again
-on the recording doubles by a throwaway script the same day. Neither has been seen in a browser.
+**Opened and landed on 2026-12-17, both steps.** Both were found by a review and read again
+on the recording doubles by a throwaway script the same day. Neither had been seen in a browser then.
 
 - **A scene that moves draws its first frame for ever.** `sceneView` writes each frame's bytes into one array it keeps
   and hands that array out again. `resource/refill.ts` skips an array it has already written, by identity, so the card
@@ -4523,6 +4523,8 @@ behind `createFrameRenderer`.
    **it is removed in the next release that may change one**.
 2. **Every input a pipeline is made from is in its key.** The measurement: a test each for `constants` and `topology`,
    red before the change, and one that holds the key to the fields the code that makes a pipeline reads.
+   **Landed on 2026-12-17.** Each pair makes two pipelines where it made one. The third test watches what the WebGPU
+   build reads over every corpus preset, and before the change it named these two fields and no other.
 
 ### Done when
 

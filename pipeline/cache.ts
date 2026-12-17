@@ -50,18 +50,30 @@ export type PipelineHandle = number & { readonly [PIPELINE_HANDLE]: true };
  * pipelines naming one document by different names key together and two naming one
  * name over different bodies key apart. The vertex layout is resolved from the
  * geometry the pipeline reads, because that layout is spent when the pipeline is
- * made. Everything else a card bakes in — entry points, formats and blend, depth
- * and stencil, sample count, the constants a rung lands — travels on `spec`. */
+ * made. A compute stage's constants are resolved for the same reason: they sit on the
+ * module its `spec` only points at. Everything else a card bakes in — entry points,
+ * formats and blend, depth and stencil, sample count, a render pipeline's own
+ * constants — travels on `spec`.
+ *
+ * **An input the build reads and this leaves out draws a wrong picture and reports
+ * nothing**, because the cache outlives a program and hands the second of two frames
+ * the first's pipeline. `constants` and `topology` were both left out until item 28.
+ * `tests/pipeline-key-inputs.test.ts` watches what the WebGPU build reads and fails
+ * on a field that is not in here. */
 export interface PipelineStructure {
   kind: PipelineSpec['kind'];
   /** The source each stage runs and the entry point inside it, resolved to the
    * text the card compiles. A pipeline drawing the backend's own fullscreen
-   * corners names no vertex document, so that stage is absent here. */
-  stages: { code: string; entry: string }[];
+   * corners names no vertex document, so that stage is absent here. `constants` is a
+   * compute stage's alone, read off the module the stage names. */
+  stages: { code: string; entry: string; constants?: Record<string, number> }[];
   /** How one vertex is read out of the buffer this pipeline draws, absent where
-   * it reads none. Stride and the attributes' locations, offsets and formats, the
-   * three facts the card takes when the pipeline is made. */
-  vertex?: { stride: number; attributes: VertexResource['attributes'] };
+   * it reads none. Stride, the attributes' locations, offsets and formats, and the
+   * topology that says which vertices make one primitive, which are the facts the card
+   * takes when the pipeline is made. WebGL 2 takes the topology at the draw instead, so
+   * there two pipelines that differ only in it link one program more than they need,
+   * within one frame, which costs a link and draws nothing wrong. */
+  vertex?: { stride: number; attributes: VertexResource['attributes']; topology: VertexResource['topology'] };
   /** What each binding points at, resolved to the facts the card bakes into the
    * bind-group layout: the resource's kind, and — for the kinds whose layout entry
    * turns on more than kind — the buffer's access and the texture's format and use.
@@ -92,7 +104,7 @@ export interface PipelineStructure {
  * module is left as empty text rather than thrown on: a structure with no code is
  * a distinct structure, and the throw belongs where the pipeline is actually built
  * against the card, not where its key is taken. */
-function stagesOf(frame: FrameGraph, spec: PipelineSpec): { code: string; entry: string }[] {
+function stagesOf(frame: FrameGraph, spec: PipelineSpec): PipelineStructure['stages'] {
   // A render pipeline carries its two stages' text on its own source (item 99), so
   // the text keying the pipeline is read straight off `spec.source` rather than
   // resolved through a shared `modules` pool. A compute pipeline still names its
@@ -102,7 +114,13 @@ function stagesOf(frame: FrameGraph, spec: PipelineSpec): { code: string; entry:
   // GLSL one — so no bake map is read here.
   if (spec.kind === 'compute') {
     const module = moduleOf(frame, spec.compute.module);
-    return [{ code: module ? (module as { wgsl: string }).wgsl : '', entry: spec.compute.entry }];
+    return [
+      {
+        code: module ? (module as { wgsl: string }).wgsl : '',
+        entry: spec.compute.entry,
+        ...(module?.constants ? { constants: module.constants } : {}),
+      },
+    ];
   }
   // A render pipeline's two stage texts live on its source pair (item 99/103), the
   // entry points and the fullscreen marker on the pipeline itself. The pair's arm
@@ -126,7 +144,7 @@ function vertexOf(frame: FrameGraph, spec: PipelineSpec): PipelineStructure['ver
   if (spec.kind !== 'render' || spec.geometry === undefined) return undefined;
   const geometry = resourceOf(frame, spec.geometry);
   if (!geometry || geometry.kind !== 'vertices') return undefined;
-  return { stride: geometry.stride, attributes: geometry.attributes };
+  return { stride: geometry.stride, attributes: geometry.attributes, topology: geometry.topology };
 }
 
 /** What each binding's resource is, resolved to the facts a layout is built from

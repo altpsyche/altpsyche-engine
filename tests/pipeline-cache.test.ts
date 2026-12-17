@@ -58,7 +58,10 @@ describe('what the cache builds', () => {
     const differ: Partial<PipelineStructure>[] = [
       { stages: [{ code: 'fn main() { discard; }', entry: 'main' }] },
       { stages: [{ code: 'fn main() {}', entry: 'other' }] },
-      { vertex: { stride: 12, attributes: [{ location: 0, offset: 0, format: 'float32x3' }] } },
+      { vertex: { stride: 12, attributes: [{ location: 0, offset: 0, format: 'float32x3' }], topology: 'triangle-list' } },
+      { vertex: { stride: 12, attributes: [{ location: 0, offset: 0, format: 'float32x3' }], topology: 'line-list' } },
+      { stages: [{ code: 'fn main() {}', entry: 'main', constants: { N: 4 } }] },
+      { stages: [{ code: 'fn main() {}', entry: 'main', constants: { N: 9 } }] },
       { spec: { ...(structure().spec as object), targets: [{ format: 'rgba8unorm' }] } as PipelineSpec },
       {
         spec: {
