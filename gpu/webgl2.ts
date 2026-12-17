@@ -40,6 +40,8 @@ import type { BufferHandle, ResourceHandle, TextureHandle, VertexHandle } from '
 import { indexOf } from '../graph/handles.js';
 import { passOrder, repeatCounts } from '../graph/repeats.js';
 import { turnsOf } from '../graph/turns.js';
+import { bufferPurposes, wholeBuffers } from '../graph/purposes.js';
+import { webgl2Report } from './report.js';
 
 /** The blend one pass draws under, in the card's own fields (item 11). One state
  * for the whole pass rather than one per target: WebGL 2 has a single blend state
@@ -358,49 +360,11 @@ function storageBindings(
   spec: RenderPipelineSpec,
   frame: FrameGraph
 ): { resource: number; tag: TaggedBlock }[] {
-  const out: { resource: number; tag: TaggedBlock }[] = [];
-  for (const binding of spec.bindings) {
-    if (binding.perDraw !== undefined) continue;
-    const index = indexOf(binding.resource);
-    const resource = frame.resources[index];
-    if (resource?.kind !== 'buffer') continue;
-    out.push({
-      resource: index,
-      tag: { tag: `_group_${binding.group}_binding_${binding.binding}`, point: STORAGE_POINT_BASE + out.length },
-    });
-  }
-  return out;
+  return wholeBuffers(spec, frame.resources).map((binding, at) => ({
+    resource: indexOf(binding.resource),
+    tag: { tag: `_group_${binding.group}_binding_${binding.binding}`, point: STORAGE_POINT_BASE + at },
+  }));
 }
-
-/** The ceilings this report reads, by the names the specification gives them.
- * WebGL has nothing to enumerate the way WebGPU does: every ceiling is a name a
- * caller has to ask for, so the list is the question and what the gate prints
- * beside it is the answer. A name this context does not carry is left out rather
- * than reported as a zero, which would read as a device that can do nothing.
- *
- * They are read through the context by name rather than by number, so nothing
- * here depends on a hexadecimal value being transcribed correctly. */
-const CEILINGS = [
-  'MAX_TEXTURE_SIZE',
-  'MAX_3D_TEXTURE_SIZE',
-  'MAX_ARRAY_TEXTURE_LAYERS',
-  'MAX_CUBE_MAP_TEXTURE_SIZE',
-  'MAX_RENDERBUFFER_SIZE',
-  'MAX_COLOR_ATTACHMENTS',
-  'MAX_DRAW_BUFFERS',
-  'MAX_SAMPLES',
-  'MAX_VERTEX_ATTRIBS',
-  'MAX_TEXTURE_IMAGE_UNITS',
-  'MAX_VERTEX_TEXTURE_IMAGE_UNITS',
-  'MAX_UNIFORM_BUFFER_BINDINGS',
-  'MAX_UNIFORM_BLOCK_SIZE',
-  'MAX_VERTEX_UNIFORM_COMPONENTS',
-  'MAX_FRAGMENT_UNIFORM_COMPONENTS',
-  'MAX_VARYING_COMPONENTS',
-  'MAX_ELEMENTS_INDICES',
-  'MAX_ELEMENTS_VERTICES',
-  'UNIFORM_BUFFER_OFFSET_ALIGNMENT',
-];
 
 export function createWebGL2Backend(
   canvas: HTMLCanvasElement | OffscreenCanvas,
@@ -758,18 +722,7 @@ export function createWebGL2Backend(
     target: 'glsl' as const,
 
     report(): DeviceReport {
-      const named = gl as unknown as Record<string, unknown>;
-      const limits: Record<string, number> = {};
-      for (const name of CEILINGS) {
-        const pname = named[name];
-        if (typeof pname !== 'number') continue;
-        const value = gl.getParameter(pname);
-        if (typeof value === 'number') limits[name] = value;
-      }
-      // An extension is what WebGL calls an optional part of its API, so the
-      // extension list is what stands where WebGPU's features are. A context
-      // that supports none answers with nothing rather than throwing.
-      return { limits, features: [...(gl.getSupportedExtensions() ?? [])].sort() };
+      return webgl2Report(gl);
     },
 
     // The resident traffic this backend's arena has seen since the last reset,
@@ -805,40 +758,25 @@ export function createWebGL2Backend(
       // what it binds.
       const translated = frame.framebufferOrigin === 'top-left';
 
-      // The per-draw uniform buffers this frame's pipelines slice, one record a
-      // draw reached by the byte offset it names (item 27). A per-draw slice is a
-      // uniform bound with a dynamic offset, which GLSL ES 3.00 has where it has no
-      // storage buffer, so it is the one buffer kind this backend keeps: every
-      // other buffer is a storage buffer refused below. The size is one record's,
-      // fixed for the binding; the group and binding are what tell the linked
-      // program's per-draw block apart from the shared one.
-      const perDrawResources = new Map<number, { size: number; group: number; binding: number }>();
-      for (const spec of frame.pipelines) {
-        const slice = perDrawBinding(spec);
-        if (slice?.perDraw) {
-          perDrawResources.set(indexOf(slice.resource), { size: slice.perDraw.size, group: slice.group, binding: slice.binding });
-        }
-      }
+      // What each buffer is for, which decides the two kinds this backend keeps.
+      //
+      // `slices` are read one record a draw, reached by the byte offset it names (item 27).
+      // That is a uniform bound with a dynamic offset, which GLSL ES 3.00 has where it has
+      // no storage buffer.
+      //
+      // `drawnFrom` are the read-only storage buffers a render pipeline binds whole, the
+      // scene tier's per-object records and its shared views, each authored as a
+      // `{ kind: 'buffer', access: 'read' }` a WGSL shader indexes by `instance_index`
+      // (item 92). Each takes the raster path of a uniform block indexed by
+      // `gl_InstanceID`: the whole buffer is bound once per pass, and the shader reads its
+      // own record out of the array. A *read-write* storage buffer stays refused by name
+      // below, since only a compute or fragment stage this backend has not got fills one.
+      const purposes = bufferPurposes(frame);
       // The alignment this device takes a dynamic offset at, read rather than
       // assumed: `bindBufferRange` fails on an offset that is not a whole number of
       // it, so an offset the graph carries that this device cannot honour is refused
       // by name below rather than dropped silently.
       const perDrawAlignment = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number;
-
-      // The read-only storage buffers this frame's render pipelines bind — the scene
-      // tier's per-object records and its shared views, each authored as a
-      // `{ kind: 'buffer', access: 'read' }` a WGSL shader indexes by
-      // `instance_index` (item 92). GLSL ES 3.00 has no storage buffer, so each one
-      // takes the raster path of a uniform block indexed by `gl_InstanceID`: the
-      // whole buffer is bound once per pass, and the shader reads its own record out
-      // of the array. It is a second buffer kind this backend keeps beside the
-      // per-draw slice; a *read-write* storage buffer stays refused by name below,
-      // since only a compute or fragment stage this backend has not got fills one.
-      const storageResources = new Set<number>();
-      for (const spec of frame.pipelines) {
-        if (spec.kind !== 'render') continue;
-        for (const { resource } of storageBindings(spec, frame)) storageResources.add(resource);
-      }
 
       // The resource kinds this backend keeps: the frame's one uniform block, the
       // samplers that say how a texture is read between its pixels, a colour texture
@@ -873,8 +811,8 @@ export function createWebGL2Backend(
         // The one unread buffer still refused is a pass's `visible`, whose count is the
         // `occlusion` capability this backend does not have.
         if (resource.kind === 'buffer') {
-          if (perDrawResources.has(index)) continue;
-          if (frame.passes.some((pass) => isRenderPass(pass) && pass.visible !== undefined && indexOf(pass.visible) === index)) {
+          if (purposes.slices.has(index)) continue;
+          if (purposes.samples.has(index)) {
             throw new Error(`the frame for "${frame.id}" counts samples into resource ${index}, and this backend counts none`);
           }
           if (resource.access === 'read-write') {
@@ -1490,7 +1428,7 @@ export function createWebGL2Backend(
       // resource, so they are counted through `arena.wrote` the way the geometry
       // (item 77) and the WebGPU backend count theirs (item 22).
       const perDrawGLBuffers = new Map<number, WebGLBuffer>();
-      for (const index of perDrawResources.keys()) {
+      for (const index of purposes.slices) {
         const spec = frame.resources[index];
         if (!spec || spec.kind !== 'buffer') continue;
         const handle = own(arena, () => gl.createBuffer() as WebGLBuffer);
@@ -1516,7 +1454,7 @@ export function createWebGL2Backend(
       // `gl_InstanceID`, the shared views buffer one matrix per view; both reach the
       // card as bytes here, bound whole per pass below.
       const storageGLBuffers = new Map<number, WebGLBuffer>();
-      for (const index of storageResources) {
+      for (const index of purposes.drawnFrom) {
         const spec = frame.resources[index];
         if (!spec || spec.kind !== 'buffer') continue;
         const handle = own(arena, () => gl.createBuffer() as WebGLBuffer);

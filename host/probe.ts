@@ -29,6 +29,7 @@
  * that never returns a real adapter. That is the same seam `selectBackend`,
  * `validate`, `refusal` and `cost` take, and for the same reason.
  */
+import { webgl2Report, webgpuReport } from '../gpu/report.js';
 import { selectBackend, type DeviceOffer } from '../gpu/select.js';
 import type { BackendName, DeviceReport } from '../graph/types.js';
 
@@ -238,53 +239,6 @@ async function survivesCompositing(draw: () => void, lost: Promise<unknown>): Pr
   return alive;
 }
 
-/** The ceilings a WebGL 2 report reads, by the names the specification gives them.
- * Kept here rather than reaching the WebGL 2 backend for them, so this host stays
- * out of the eager import graph the way the backend does. */
-const WEBGL2_CEILINGS = [
-  'MAX_TEXTURE_SIZE',
-  'MAX_3D_TEXTURE_SIZE',
-  'MAX_ARRAY_TEXTURE_LAYERS',
-  'MAX_CUBE_MAP_TEXTURE_SIZE',
-  'MAX_RENDERBUFFER_SIZE',
-  'MAX_COLOR_ATTACHMENTS',
-  'MAX_DRAW_BUFFERS',
-  'MAX_SAMPLES',
-  'MAX_VERTEX_ATTRIBS',
-  'MAX_TEXTURE_IMAGE_UNITS',
-  'MAX_VERTEX_TEXTURE_IMAGE_UNITS',
-  'MAX_UNIFORM_BUFFER_BINDINGS',
-  'MAX_UNIFORM_BLOCK_SIZE',
-  'MAX_VERTEX_UNIFORM_COMPONENTS',
-  'MAX_FRAGMENT_UNIFORM_COMPONENTS',
-  'MAX_VARYING_COMPONENTS',
-  'MAX_ELEMENTS_INDICES',
-  'MAX_ELEMENTS_VERTICES',
-  'UNIFORM_BUFFER_OFFSET_ALIGNMENT',
-];
-
-function reportOfGL(gl: WebGL2RenderingContext): DeviceReport {
-  const named = gl as unknown as Record<string, unknown>;
-  const limits: Record<string, number> = {};
-  for (const name of WEBGL2_CEILINGS) {
-    const pname = named[name];
-    if (typeof pname !== 'number') continue;
-    const value = gl.getParameter(pname);
-    if (typeof value === 'number') limits[name] = value;
-  }
-  return { limits, features: [...(gl.getSupportedExtensions() ?? [])].sort() };
-}
-
-function reportOfDevice(device: GPUDevice): DeviceReport {
-  const limits: Record<string, number> = {};
-  const reported = device.limits as unknown as Record<string, unknown>;
-  for (const name in reported) {
-    const value = reported[name];
-    if (typeof value === 'number') limits[name] = value;
-  }
-  return { limits, features: [...device.features].sort() };
-}
-
 /**
  * Gather every fact a reading needs from the live browser. Toy tier: one fullscreen
  * canvas, on-screen, so the compositing trial is a trial of what the browser
@@ -321,7 +275,7 @@ async function gatherFromBrowser(): Promise<ProbeFacts> {
         webgpu = {
           renderer: info.description || info.vendor || 'unknown',
           architecture: info.architecture || 'unknown',
-          report: reportOfDevice(device),
+          report: webgpuReport(device),
           survivedCompositing: survived,
         };
       }
@@ -344,7 +298,7 @@ async function gatherFromBrowser(): Promise<ProbeFacts> {
       const debug = gl.getExtension('WEBGL_debug_renderer_info');
       const renderer = debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : 'not reported';
       const survived = await survivesCompositing(() => compositeGL(gl), never());
-      webgl2 = { renderer, architecture: 'unknown', report: reportOfGL(gl), survivedCompositing: survived };
+      webgl2 = { renderer, architecture: 'unknown', report: webgl2Report(gl), survivedCompositing: survived };
     }
   } finally {
     canvas.remove();

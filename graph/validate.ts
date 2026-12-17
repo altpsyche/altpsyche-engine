@@ -20,6 +20,7 @@
  */
 import type { BufferResource, DrawSpec, FrameGraph, PassRepeat, RenderPipelineSpec, ResourceSpec, TextureResource } from './types.js';
 import { isRenderPass, perDrawBinding, resourceOf, drawsCorners, drawsIndirectly, groupsIndirectly } from './types.js';
+import { bufferPurposes } from './purposes.js';
 import type { BufferHandle, ModuleHandle, PipelineHandle, ResourceHandle, TextureHandle } from './handles.js';
 import { indexOf } from './handles.js';
 import { followsFrame, sizeKey } from './refs.js';
@@ -517,20 +518,12 @@ function tradedBuffers(graph: FrameGraph, one: number, other: number): void {
     if (spec.access !== 'read-write') throw new Error(`${said}, and declares buffer ${index} read-only, so nothing could change it`);
     if (spec.data || spec.source) throw new Error(`${said}, and gives buffer ${index} contents of its own`);
   }
-  const names = (handle: ResourceHandle | undefined) => handle !== undefined && [one, other].includes(indexOf(handle));
-  for (const pass of graph.passes) {
-    if (names(pass.timed)) throw new Error(`${said}, and a pass writes its times into one of them`);
-    if (isRenderPass(pass) && names(pass.visible)) throw new Error(`${said}, and a pass counts samples into one of them`);
-    const counts = isRenderPass(pass)
-      ? pass.draws.filter(drawsIndirectly).map((draw) => draw.indirect)
-      : groupsIndirectly(pass.groups)
-        ? [pass.groups.indirect]
-        : [];
-    if (counts.some(names)) throw new Error(`${said}, and a pass reads its counts from one of them`);
-  }
-  if (graph.pipelines.some((spec) => names(perDrawBinding(spec)?.resource))) {
-    throw new Error(`${said}, and a pipeline reads one of them a slice a draw`);
-  }
+  const { times, samples, counts, slices } = bufferPurposes(graph);
+  const either = (used: { has(index: number): boolean }) => used.has(one) || used.has(other);
+  if (either(times)) throw new Error(`${said}, and a pass writes its times into one of them`);
+  if (either(samples)) throw new Error(`${said}, and a pass counts samples into one of them`);
+  if (either(counts)) throw new Error(`${said}, and a pass reads its counts from one of them`);
+  if (either(slices)) throw new Error(`${said}, and a pipeline reads one of them a slice a draw`);
 }
 
 /**

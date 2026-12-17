@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 35, 36 and 39, planned and not worked.** Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 35, 36 and 39. Item 36 has landed its step 1, and the other two are planned and not worked.** Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -4964,7 +4964,7 @@ not add to this.
 
 ## Item 36 — each backend is one function, and the code the two share is written twice
 
-**Opened on 2026-12-17, planned and not worked.** `program()` in `gpu/webgpu.ts` is about 900 lines and in
+**Opened on 2026-12-17, and step 1 has landed.** `program()` in `gpu/webgpu.ts` is about 900 lines and in
 `gpu/webgl2.ts` about 1,350, each one closure. Outside them, `host/probe.ts` repeats both backends' device reports,
 and what each buffer is for is worked out once in each backend, which is how `timed` came to throw in one of them.
 `submit/frame-resources.ts`, `submit/transient-pool.ts` and `planFromDescription` are used by tests alone, while
@@ -4978,6 +4978,13 @@ mistake.
 
 1. **The device report has one home, and so does what each buffer is for.** The measurement: node tests unchanged, and
    the search that shows one copy of each.
+   **Landed on 2026-12-17.** `gpu/report.ts` and `graph/purposes.ts`. **Each was in more places than written**:
+   `openRenderer` had a third loop over a context's ceilings, and `graph/limits.ts` and the rule for a traded pair each
+   worked out a buffer's use again. All of them ask the new files now. Over the corpus, the agreement frames, the
+   counters and the two simulations, drawn on both recording doubles with a resize between, the 11,575 calls are the
+   same before and after. The suite reads 1,488 where it read 1,482, the six being new. `npm run device-report` on
+   `nvidia / blackwell` reads the same before and after, which is the one thing that calls `probe()`. No browser gate
+   was run.
 2. **`program()` is split by what it does**: resources, pipelines, passes and drawing, in each backend. One commit a
    backend. The measurement: the recording contract unchanged, call for call, and the longest function before and
    after.

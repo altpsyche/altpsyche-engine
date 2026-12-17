@@ -48,6 +48,8 @@ import type { BufferHandle, ModuleHandle, VertexHandle } from '../graph/handles.
 import { indexOf } from '../graph/handles.js';
 import { passOrder, repeatCounts } from '../graph/repeats.js';
 import { turnsOf } from '../graph/turns.js';
+import { bufferPurposes } from '../graph/purposes.js';
+import { webgpuReport } from './report.js';
 import { followsFrame, readsOf, sizeAt } from '../graph/refs.js';
 import { Arena } from '../resource/arena.js';
 import { refillBuffers } from '../resource/refill.js';
@@ -455,18 +457,7 @@ export function createWebGPUBackend(
     target: 'wgsl' as const,
 
     report(): DeviceReport {
-      const limits: Record<string, number> = {};
-      // The ceilings sit on the prototype of what the device hands back, as
-      // getters rather than as values on the object, so a walk of the object's
-      // own keys finds none of them and only a walk of the chain reads them.
-      const reported = device.limits as unknown as Record<string, unknown>;
-      for (const name in reported) {
-        const value = reported[name];
-        if (typeof value === 'number') limits[name] = value;
-      }
-      // The features are a set rather than a list, so they come out in whatever
-      // order the browser holds them and are sorted here.
-      return { limits, features: [...device.features].sort() };
+      return webgpuReport(device);
     },
 
     // The resident traffic this backend's arena has seen since the last reset,
@@ -704,16 +695,10 @@ export function createWebGPUBackend(
           refillable.set(index, { buffer: built, bytes: bytes.byteLength, last: bytes });
         }
 
-        // Which buffers a query resolves into, so each carries the usage flag for a
-        // resolve. That two queries never share one buffer, and that each is long
-        // enough for its answers, are graph rules `validate` owns (item 19); this
-        // only reads which buffers are query targets, to build them with the right
-        // usage.
-        const queryTargets = new Set<number>();
-        for (const pass of frame.passes) {
-          if (pass.timed !== undefined) queryTargets.add(indexOf(pass.timed));
-          if (isRenderPass(pass) && pass.visible !== undefined) queryTargets.add(indexOf(pass.visible));
-        }
+        // What each buffer is for, which is what its usage flags are read off below. That two
+        // queries never share one, and that each is long enough for its answers, are rules
+        // `validate` owns (item 19).
+        const purposes = bufferPurposes(frame);
 
         // The query sets are the backend's own: nothing about how many answers a
         // pass needs, or which kind, is a choice a source or an entry could make, so
@@ -740,26 +725,7 @@ export function createWebGPUBackend(
           }
         }
 
-        const arguments_ = new Map<number, number>();
-        // The buffers every indirect draw or dispatch reads its counts from, and
-        // the space each needs. A render pass carries many draws (item 26), so
-        // every indirect one it names is sized, not just the first. Keyed by the
-        // buffer resource's index, which is the handle a draw or dispatch names it by.
-        for (const pass of frame.passes) {
-          const spec = frame.pipelines[indexOf(pass.pipeline)];
-          const ordered = isRenderPass(pass) && spec?.kind === 'render' && spec.geometry !== undefined;
-          const named: BufferHandle[] = isRenderPass(pass)
-            ? pass.draws.filter(drawsIndirectly).map((draw) => draw.indirect)
-            : groupsIndirectly(pass.groups)
-              ? [pass.groups.indirect]
-              : [];
-          const words = !isRenderPass(pass) ? 3 : ordered ? 5 : 4;
-          for (const handle of named) {
-            const argIndex = indexOf(handle);
-            arguments_.set(argIndex, Math.max(arguments_.get(argIndex) ?? 0, words * 4));
-          }
-        }
-        for (const [index, needed] of arguments_) {
+        for (const [index, needed] of purposes.counts) {
           const resource = frame.resources[index];
           if (!resource || resource.kind !== 'buffer') {
             throw new Error(
@@ -771,18 +737,6 @@ export function createWebGPUBackend(
               `the frame for "${frame.id}" reads ${needed} bytes of counts from resource ${index}, which is ${resource.bytes} bytes`
             );
           }
-        }
-
-        // Which buffers a pipeline reaches one per-draw slice of, so each is built
-        // as a uniform bound with a dynamic offset rather than as a storage buffer
-        // the shader writes (item 27). A per-draw buffer holds a record per draw and
-        // the draw names which — a `hasDynamicOffset` uniform binding on WebGPU — so
-        // its usage is UNIFORM rather than STORAGE, and it is not a query or indirect
-        // target either.
-        const perDrawBuffers = new Set<number>();
-        for (const spec of frame.pipelines) {
-          const slice = perDrawBinding(spec);
-          if (slice) perDrawBuffers.add(indexOf(slice.resource));
         }
 
         // Every block of bytes the description names, handed out empty. WebGPU zeroes
@@ -808,7 +762,7 @@ export function createWebGPUBackend(
             // has no other way of seeing, and the copy is refused over a usage as
             // well. A buffer the build filled is written into once here, so it
             // carries the flag for that as the shader-written textures do.
-            usage: perDrawBuffers.has(index)
+            usage: purposes.slices.has(index)
               ? // A per-draw buffer is bound as a uniform and read one slice at a
                 // time by a dynamic offset, so it carries UNIFORM rather than the
                 // storage flags, and COPY_DST because its records arrive from this
@@ -816,8 +770,8 @@ export function createWebGPUBackend(
                 GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
               : GPUBufferUsage.STORAGE |
                 GPUBufferUsage.COPY_SRC |
-                (arguments_.has(index) ? GPUBufferUsage.INDIRECT : 0) |
-                (queryTargets.has(index) ? GPUBufferUsage.QUERY_RESOLVE : 0) |
+                (purposes.counts.has(index) ? GPUBufferUsage.INDIRECT : 0) |
+                (purposes.times.has(index) || purposes.samples.has(index) ? GPUBufferUsage.QUERY_RESOLVE : 0) |
                 (spec.data ? GPUBufferUsage.COPY_DST : 0),
             })
           );

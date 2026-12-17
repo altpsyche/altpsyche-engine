@@ -20,6 +20,7 @@
 import type { BackendName, BindingSpec, PassSpec, PipelineSpec, ResourceSpec } from './types.js';
 import { isRenderPass } from './types.js';
 import { indexOf } from './handles.js';
+import { wholeBuffers } from './purposes.js';
 
 /** A device's ceilings by its own API's names: a `GPUDevice`'s `limits`, the `limits` of a
  * `DeviceReport`, or the few a caller asked a WebGL 2 context for. One that is not there is
@@ -75,9 +76,7 @@ export function pastLimits(
   }
 
   for (const [index, spec] of pipelines.entries()) {
-    const storage = spec.bindings.filter(
-      (at) => at.perDraw === undefined && resources[indexOf(at.resource)]?.kind === 'buffer'
-    );
+    const storage = wholeBuffers(spec, resources);
     for (const at of spec.bindings) {
       const resource = resources[indexOf(at.resource)];
       if (resource?.kind !== 'buffer') continue;

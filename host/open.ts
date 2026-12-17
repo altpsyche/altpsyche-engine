@@ -44,6 +44,7 @@ import type { FrameGraph, WgslFrameGraph } from '../graph/types.js';
 import type { DeviceOffer } from '../gpu/select.js';
 import { selectBackend, webgl2Capabilities, webgpuCapabilities } from '../gpu/select.js';
 import { WEBGL2_CEILINGS_READ } from '../graph/limits.js';
+import { webgl2Ceilings } from '../gpu/report.js';
 import { refusal } from '../graph/refusal.js';
 import type { DeviceCapabilities } from '../graph/refusal.js';
 import type { FrameRenderer, RendererOptions } from '../gpu/renderer.js';
@@ -200,12 +201,7 @@ function offeredWebGL2(): DeviceCapabilities | null {
           : null;
     const gl = canvas?.getContext('webgl2') as WebGL2RenderingContext | null | undefined;
     if (!gl) return null;
-    const enums = gl as unknown as Record<string, number>;
-    const limits: Record<string, number> = {};
-    for (const name of WEBGL2_CEILINGS_READ) {
-      const most: unknown = gl.getParameter(enums[name]!);
-      if (typeof most === 'number') limits[name] = most;
-    }
+    const limits = webgl2Ceilings(gl, WEBGL2_CEILINGS_READ);
     return { backend: 'webgl2', capabilities: webgl2Capabilities(gl.getSupportedExtensions() ?? []), limits };
   } catch {
     // A browser that refuses a context for its own reasons is a browser that does
