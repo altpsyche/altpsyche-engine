@@ -4816,7 +4816,7 @@ never calling `refusal` are under "Four candidates left on 2026-12-17 by item 31
 
 ## Item 32 — a graph is never checked against what the device can hold
 
-**Opened on 2026-12-17, planned and not worked.** `requestWebGPUDevice` asks for every feature an adapter has and none
+**Opened on 2026-12-17.** Before step 1, `requestWebGPUDevice` asked for every feature an adapter has and none
 of its limits, so a device has the specification's defaults on any card: 8 storage buffers a stage, whatever the
 adapter offers. Nothing compares a graph with a limit on either backend, so a graph that asks for too much is refused
 by the driver and not by name.
@@ -4825,6 +4825,11 @@ by the driver and not by name.
 
 1. **A caller may ask for limits by name.** The default stays the specification's, so a graph that runs on one machine
    is not quietly one that fails on another. The measurement: node tests, and the device report before and after.
+   **Landed on 2026-12-17.** 9 node tests, and the suite reads 1,407 where it read 1,398. The call is
+   `requestWebGPUDevice({ limits })`. In `node gates/surface.mjs`, 40 of 40 from 39, a device reports 8 storage buffers
+   a stage with nothing asked and 9 when asked for 9, from an adapter that has 10. **Decided here**: a limit past the
+   adapter's is lowered to it, since a device refused for asking too much comes back as `null`, which reads as a
+   browser without WebGPU. `openRenderer` takes no limits, since it takes the device.
 2. **`refusal` reads limits.** It names the limit, the resource or pipeline and both numbers: storage buffers a stage,
    the size of a binding, texture size, colour targets, and on WebGL 2 the size of a uniform block, which is what a
    read-only storage buffer becomes there. The measurement: a test each.

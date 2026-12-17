@@ -36,6 +36,19 @@ used. A page with more than one canvas should ask once with `requestWebGPUDevice
 the same device to each, because that function spends a fresh adapter every time it is called
 — six canvases letting the door ask on their behalf get six cards.
 
+**A device has the specification's limits until you ask for more**, whatever the card could do: 8
+storage buffers a stage, for one. That keeps a graph that draws on your machine from failing on
+another. Ask by name where a graph needs more, and hand the device over:
+
+```ts
+import { requestWebGPUDevice } from '@altpsyche/engine';
+
+const roomy = await requestWebGPUDevice({ limits: { maxStorageBuffersPerShaderStage: 10 } });
+roomy?.limits.maxStorageBuffersPerShaderStage; // 10, or less where the card has less
+```
+
+A card with less gives what it has, so you still get a device. `device.limits` says what came.
+
 `createFrameRenderer` is the primitive underneath and it still takes a backend by name, for a
 caller that already knows which one it wants. That is what [the README](../README.md) describes.
 

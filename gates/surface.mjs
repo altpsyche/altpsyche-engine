@@ -427,6 +427,18 @@ const gpuResults = await gpuPage.evaluate(
       return [{ name: 'a WGSL module draws', ok: false, detail: 'no WebGPU adapter, the browser needs a flag' }];
     }
 
+    // What a device is held to when nothing is asked for, and when two limits are by name:
+    // one within what the adapter has and one far past it (item 32).
+    const most = (await navigator.gpu.requestAdapter())?.limits;
+    const roomy = await window.requestWebGPUDevice({ limits: { maxStorageBuffersPerShaderStage: 9, maxTextureDimension2D: 2 ** 30 } });
+    const ceilings = [device, roomy].map((one) => [one?.limits.maxStorageBuffersPerShaderStage, one?.limits.maxTextureDimension2D]);
+    checks.push({
+      name: 'a device is given the limits asked for by name, up to what the adapter has',
+      ok: `${ceilings[0]}` === '8,8192' && `${ceilings[1]}` === `9,${most?.maxTextureDimension2D}`,
+      detail: `storage buffers a stage and texture side ${ceilings.join(' then ')}, the adapter has ${most?.maxStorageBuffersPerShaderStage},${most?.maxTextureDimension2D}`,
+    });
+    roomy?.destroy();
+
     // A WebGPU frame calls nothing this file can patch the way it patches
     // `drawArrays`, and the canvas cannot be read back either: it is left
     // alone on purpose, since a canvas drawn to here spends the device. What the backend draws into is a texture of its

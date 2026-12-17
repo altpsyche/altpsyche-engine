@@ -42,7 +42,7 @@ openRenderer(canvas: HTMLCanvasElement | OffscreenCanvas, frame: FrameGraph, opt
 createSurface(canvas: HTMLCanvasElement, graph: FrameGraph, options: SurfaceOptions): Promise<Surface | null>
 createFrameRenderer(canvas: HTMLCanvasElement | OffscreenCanvas, options?: RendererOptions): Promise<FrameRenderer | null>
 submit(renderer: FrameRenderer, graph: FrameGraph, uniforms: Record<string, UniformValue>, options?: SubmitOptions): void
-requestWebGPUDevice(): Promise<GPUDevice | null>
+requestWebGPUDevice(options?: { limits?: DeviceLimits; }): Promise<GPUDevice | null>
 resolveDensity(dpr: [number, number] | undefined, offered: number): number
 PROGRAM_CACHE_LIMIT: 16
 ```
@@ -174,7 +174,9 @@ holds its own still, and the two part.
 contract and not this package's answer to which backend should draw — `openRenderer` is that
 answer. **The card is still yours to own**: hand `openRenderer` a `device` and it uses it,
 leave it out and it asks for one, and a page with more than one canvas should ask once and
-hand the same device to each, because `requestWebGPUDevice` spends a fresh adapter every call.
+hand the same device to each, because `requestWebGPUDevice` spends a fresh adapter every call. It asks for every feature the card has
+and for no limit, so a device has the specification's. `limits` is a `DeviceLimits` and asks for more by
+WebGPU's own names, each held to what the card has; `device.limits` says what was given.
 
 `RendererOptions.backend` works through `openRenderer` as a narrowing rather than an override:
 the named backend is the only one offered to the selection, so a frame it cannot draw is
@@ -503,7 +505,7 @@ selection, which is a `DeviceProfile`. `browserProbeHost` is the browser half, i
 `readingOf` can be tested without a browser, and `readingRow` prints a reading as a table
 row.
 
-Types: `BackendSelection`, `DeviceOffer`, `DeviceProfile`, `DeviceCapabilities`, `Capability`,
+Types: `BackendSelection`, `DeviceLimits`, `DeviceOffer`, `DeviceProfile`, `DeviceCapabilities`, `Capability`,
 `FrameCost`, `DeviceReading`, `ProbeFacts`, `ProbeHost`, `ProbeTier`, `BackendFacts`.
 
 ## Reflection, over the source and not the built program

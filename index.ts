@@ -47,6 +47,7 @@ export type {
   SurfaceOptions,
 } from './host/surface.js';
 export { requestWebGPUDevice } from './gpu/webgpu-device.js';
+export type { DeviceLimits } from './gpu/webgpu-device.js';
 
 // The door that carries a backend selection through to a renderer (item 12). It
 // gathers what the machine offers, runs the selection, asks for a card only where
