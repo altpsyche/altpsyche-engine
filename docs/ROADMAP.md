@@ -4496,6 +4496,11 @@ cast each.
 3. **No gate reaches round the door.** `gates/times.mjs` and `gates/surface.mjs` use `readBuffer`, and the fields they
    reached through are deleted. The measurement: a search for `arena.read` and `bufferHandle` under `gates/` reading
    0, and both gates' output.
+   **Landed on 2026-12-17.** The search reads 0 lines, and `node gates/surface.mjs` 32 of 32. `node gates/times.mjs`
+   prints its two rows at 0 ns, which is what the recording double it draws on always gives: no card was timed. Both
+   backends lose their `arena` field, and the WebGPU program its `bufferHandle`. The surface gate draws its two
+   per-draw graphs through one renderer now, so the second is a refill of a live buffer where it was a new program,
+   and 16 words come back as written.
 4. **The reference and the guide describe it.** The measurement: `tests/api-signatures.test.ts`,
    `tests/docs-code.test.ts` and `gate:pack`.
 

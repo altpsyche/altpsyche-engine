@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createWebGPUBackend } from '../gpu/webgpu';
 import { createFakeGPU } from './support/fake-gpu';
 import { buffer, moduleHandle, pipelineHandle, uniform } from '../graph/handles.js';
-import type { BufferHandle, BufferResource, FrameGraph } from '@altpsyche/engine';
+import type { Backend, BufferHandle, BufferResource, FrameGraph } from '@altpsyche/engine';
 
 /**
  * A block of bytes a shader reads or writes.
@@ -185,20 +185,10 @@ describe('the contents a caller replaces between draws', () => {
   });
 });
 
-// `readBuffer` is gone (item 82); a caller reads a buffer's words back through the
-// arena's own `read` door (§9, item 89), naming the buffer by the arena handle the
-// program hands out for its index. `arena` and `bufferHandle` are the readback
-// bridge, kept off the public `Backend` type and off the drawable shape `program`
-// returns (item 90 deleted the `ShaderProgram` interface that named it), so a
-// caller reaches them through a cast the way the timestamp gate does. This
-// exercises the same WebGPU staging copy `readBuffer` routed through.
-const readWords = async (
-  backend: unknown,
-  program: unknown,
-  handle: BufferHandle
-): Promise<Uint32Array> =>
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  new Uint32Array(await (backend as any).arena.read((program as any).bufferHandle(handle)));
+/** One buffer whole, through the method both backends answer. What a caller reaches it
+ * through, and everything that refuses a read, is `tests/read-buffer.test.ts`. */
+const readWords = async (program: ReturnType<Backend['program']>, handle: BufferHandle): Promise<Uint32Array> =>
+  new Uint32Array((await program.readBuffer(handle, { offset: 0, length: 16 }))!);
 
 describe('the words a caller reads back', () => {
   it('copies the buffer out to one of its own rather than mapping the one the frame writes', async () => {
@@ -206,7 +196,7 @@ describe('the words a caller reads back', () => {
     const program = backend.program(holding());
     gpu.mapped = new Uint8Array(new Uint32Array([7, 0, 0, 0]).buffer);
 
-    await readWords(backend, program, buffer(1));
+    await readWords(program, buffer(1));
 
     // A buffer a shader writes cannot be mapped, and mapping the frame's own
     // would take it away from the next frame, so the copy is the whole mechanism.
@@ -222,7 +212,7 @@ describe('the words a caller reads back', () => {
     const program = backend.program(holding());
     gpu.mapped = new Uint8Array(new Uint32Array([1, 256, 65_536, 4_294_967_295]).buffer);
 
-    expect([...(await readWords(backend, program, buffer(1)))]).toEqual([1, 256, 65_536, 4_294_967_295]);
+    expect([...(await readWords(program, buffer(1)))]).toEqual([1, 256, 65_536, 4_294_967_295]);
   });
 
   it('keeps the words after the mapping is given up, since the memory behind one is gone', async () => {
@@ -230,20 +220,9 @@ describe('the words a caller reads back', () => {
     const program = backend.program(holding());
     gpu.mapped = new Uint8Array(new Uint32Array([42, 0, 0, 0]).buffer);
 
-    const words = await readWords(backend, program, buffer(1));
+    const words = await readWords(program, buffer(1));
     expect(gpu.calls('unmap')[0]?.label).toBe('read');
     expect(words[0]).toBe(42);
-  });
-
-  it('refuses a handle the frame declares no buffer for, by its index', () => {
-    const { backend } = backendOver();
-    const program = backend.program(holding());
-
-    // The refusal is `bufferHandle`'s now: it maps a resource index to its arena
-    // handle and throws before `arena.read` is ever reached, so a handle no buffer
-    // of this frame answers to is named rather than read as an empty buffer.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    expect(() => (program as any).bufferHandle(buffer(5))).toThrow(/declares no buffer 5/);
   });
 });
 
@@ -251,8 +230,7 @@ describe('the words a caller reads back', () => {
  * The buffer door meets the same spent device the pixel door does.
  *
  * Both readbacks map a staging buffer, so a browser that refuses one refuses the
- * other, and a caller reading words back through the arena would have met the
- * same bare DOM abort. The pixel door's own tests are in
+ * other, and a caller reading words back would have met the same bare DOM abort. The pixel door's own tests are in
  * `tests/renderer-webgpu.test.ts`; this holds the second door to the same
  * sentence so neither can be fixed alone.
  */
@@ -263,7 +241,7 @@ describe('a word readback refused by a browser that has spent its device', () =>
     program.draw();
     gpu.mapRefusal = new Error('A valid external Instance reference no longer exists');
 
-    await expect(readWords(backend, program, buffer(1))).rejects.toThrow(/canvas drawable has been taken/);
+    await expect(readWords(program, buffer(1))).rejects.toThrow(/canvas drawable has been taken/);
   });
 
   it('leaves a refusal alone where none was taken', async () => {
@@ -272,6 +250,6 @@ describe('a word readback refused by a browser that has spent its device', () =>
     const refusal = new Error('the buffer was destroyed');
     gpu.mapRefusal = refusal;
 
-    await expect(readWords(backend, program, buffer(1))).rejects.toBe(refusal);
+    await expect(readWords(program, buffer(1))).rejects.toBe(refusal);
   });
 });

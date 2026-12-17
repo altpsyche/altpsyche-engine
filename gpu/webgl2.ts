@@ -50,7 +50,7 @@ interface PassPlanBlend {
 }
 import { Arena } from '../resource/arena.js';
 import { refillBuffers } from '../resource/refill.js';
-import type { Handle, Range } from '../resource/arena.js';
+import type { Handle } from '../resource/arena.js';
 import type { WebGL2Texture } from '../graph/webgl2-formats.js';
 import type { GL2Geometry, GL2PerDraw } from '../submit/gl2.js';
 import { drawGL2Frame } from '../submit/gl2.js';
@@ -418,15 +418,7 @@ export function createWebGL2Backend(
   // per-draw slices (item 27) and the read-only storage buffers (item 92) — is
   // allocated and freed through here, so a handle to a deleted buffer is caught
   // rather than naming whatever the context hands back next.
-  // The buffers this backend keeps are all inputs it uploads once and reads: a
-  // read-write storage buffer is refused by name, and this backend has no compute
-  // stage or query to write one, so nothing here ever fills a buffer the page then
-  // reads back. A readback through the arena's §9 door (item 89) therefore has
-  // nothing to hand back and answers with no bytes, the true answer rather than a
-  // refusal. When a WebGL 2 path does want a real buffer read back, this is where a
-  // `gl.getBufferSubData` copy would go.
-  const readNoBuffer = async (_buffer: WebGLBuffer, _range: Range | undefined): Promise<ArrayBuffer> => new ArrayBuffer(0);
-  const arena = new Arena<WebGLBuffer>((buffer) => gl.deleteBuffer(buffer), readNoBuffer);
+  const arena = new Arena<WebGLBuffer>((buffer) => gl.deleteBuffer(buffer));
 
   const quadHandle = arena.allocate(() => gl.createBuffer() as WebGLBuffer);
   const quad = arena.resolve(quadHandle);
@@ -753,16 +745,9 @@ export function createWebGL2Backend(
 
   surfaceOf();
 
-  // Held in a variable, not returned as a literal, so it can carry `arena` beyond
-  // the `Backend` interface — the §9 readback door a caller reaches directly
-  // (item 89) — without growing the public surface. The same shape as the WebGPU
-  // backend, though this backend's arena answers a readback vacuously; see above.
   const backend = {
     name: 'webgl2' as const,
     target: 'glsl' as const,
-    // The backend's buffer arena, exposed for a readback by handle (item 89). Not
-    // on the `Backend` interface; matches the WebGPU backend's own `arena` field.
-    arena,
 
     report(): DeviceReport {
       const named = gl as unknown as Record<string, unknown>;

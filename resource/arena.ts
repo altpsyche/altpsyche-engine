@@ -78,13 +78,13 @@ export class Arena<T> {
   private uploadedBytes = 0;
 
   /** `readBack` is how this arena copies a resource's bytes off the card, which
-   * is device-specific the way `disposeOf` is — WebGPU maps a staging buffer,
-   * WebGL 2 has no page-readable buffer and answers vacuously — so the backend
-   * hands it in at construction rather than the arena knowing either API. An
-   * arena made without one has no `read`, and calling it says so rather than
-   * returning empty bytes that would read as a real answer. This is the §9
-   * readback door (item 89): a buffer's words leave the card through here, not
-   * through a program method. */
+   * is device-specific the way `disposeOf` is, so whoever makes the arena hands it
+   * in. An arena made without one has no `read`, and calling it says so rather than
+   * returning empty bytes that would read as a real answer.
+   *
+   * Neither backend hands one in: a buffer a graph names is read through
+   * `FrameRenderer.readBuffer`, which knows the graph and can refuse by it (item 27).
+   * This is for an arena a caller makes over a device of its own. */
   constructor(
     private readonly disposeOf: (resource: T) => void,
     private readonly readBack?: (resource: T, range: Range | undefined) => Promise<ArrayBuffer>

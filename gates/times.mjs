@@ -14,16 +14,15 @@
 // two-answer query set, resolved into the buffer the pass names (gpu/webgpu.ts,
 // and RoadToPureEngine.md's readings-not-a-matrix). The queries "already work and
 // are read by nothing" — this is the nothing that now reads them. The pair is read
-// back through the arena's own `read` door by handle (§9, item 89), not through a
-// program method; each timestamp is a little-endian u64 (two words), and
-// the elapsed nanoseconds is the second minus the first.
+// back through `readBuffer`, the door a page has; each timestamp is a little-endian
+// u64 (two words), and the elapsed nanoseconds is the second minus the first.
 //
 // **Only where the device supports them.** A device without the optional
 // `timestamp-query` feature draws the frame untimed and leaves the buffers as it
 // found them (the backend's own fallback), so this prints one honest line saying
 // the reading was unavailable rather than a column of zeroes dressed as timings.
 //
-// It reaches the backend through the recording double the fast suite uses — no
+// It reaches the renderer through the recording double the fast suite uses — no
 // card, no browser — so what runs here exercises the read path end to end but
 // cannot produce a real timing: the double's `resolveQuerySet` moves no bytes, so
 // each pair reads back zero. A real card is what fills these in, which is the
@@ -33,7 +32,7 @@ import { loadFromRoot } from './lib.mjs';
 const W = Number(process.env.W ?? 800);
 const H = Number(process.env.H ?? 600);
 
-const { createWebGPUBackend } = await loadFromRoot('gpu/webgpu.ts');
+const { createFrameRenderer } = /** @type {typeof import('../gpu/renderer.js')} */ (await loadFromRoot('gpu/renderer.ts'));
 const { createFakeGPU } = await loadFromRoot('tests/support/fake-gpu.ts');
 const { buffer, uniform, moduleHandle, pipelineHandle } = await loadFromRoot('graph/handles.ts');
 
@@ -100,17 +99,15 @@ function elapsedNanos(pair) {
 
 // The recording double: a run here reaches the fake device, not a card.
 const gpu = createFakeGPU();
-const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true });
-if (!backend) throw new Error('the fake canvas gave no WebGPU context');
-backend.resize(W, H);
+const renderer = await createFrameRenderer(gpu.canvas, { backend: 'webgpu', device: gpu.device, pixelsOnly: true });
+if (!renderer) throw new Error('the fake canvas gave no WebGPU context');
+renderer.resize(W, H);
 
 const timed = gpu.device.features.has('timestamp-query');
 
 console.log(`\nper-pass GPU times, at ${W}x${H} — reported, never asserted (item 54)\n`);
 
-const program = backend.program(frame);
-program.setUniforms({ u_time: 1, u_resolution: [W, H] });
-program.draw();
+renderer.draw(frame, { u_time: 1, u_resolution: [W, H] });
 
 if (!timed) {
   // The device drew the frame untimed and left the buffers alone, so there is no
@@ -121,16 +118,10 @@ if (!timed) {
   console.log(`${'pass'.padEnd(labelWidth)}  |     elapsed`);
   console.log(`${'-'.repeat(labelWidth)}  | -----------`);
   for (const { label, buffer } of timedPasses) {
-    // Read through the arena's own `read` door by handle (item 89), not through a
-    // program method: the buffer the pass resolved its timestamp pair into is named
-    // by its arena handle, and `read` copies the bytes back. Words rather than bytes
-    // because a timestamp is a count the card wrote itself. `arena` and
-    // `bufferHandle` are the readback bridge, kept off the public `Backend` type and
-    // off the drawable shape `program` returns (item 90 deleted the `ShaderProgram`
-    // interface that named it), so the gate reaches them through a cast.
-    const bytes = await /** @type {any} */ (backend).arena.read(/** @type {any} */ (program).bufferHandle(buffer));
-    const pair = new Uint32Array(bytes);
-    const nanos = elapsedNanos(pair);
+    // Words rather than bytes because a timestamp is a count the card wrote itself.
+    const reading = await renderer.readBuffer(frame, buffer);
+    if (!reading) throw new Error(`no reading for ${label}: the card has gone`);
+    const nanos = elapsedNanos(new Uint32Array(reading.bytes));
     console.log(`${label.padEnd(labelWidth)}  | ${String(nanos)} ns`);
   }
   console.log('');
@@ -139,5 +130,4 @@ if (!timed) {
   );
 }
 
-program.dispose();
-backend.dispose();
+renderer.dispose();
