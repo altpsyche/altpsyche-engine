@@ -2,7 +2,7 @@
  * What WebGL 2 can hold a texture or a vertex in, as data (item 31 step 3).
  *
  * `refusal` reads it to name a format the backend has no place for, and
- * `gpu/webgl2.ts` reads the same rows to make the texture, so the two cannot come to
+ * `gpu/webgl2-resources.ts` reads the same rows to make the texture, so the two cannot come to
  * disagree about what is drawn. The enums are written by name because `graph/` touches
  * no context: the backend looks each up on the one it holds.
  *

@@ -156,7 +156,7 @@ function namesDualSource(blend: GPUBlendState): boolean {
  * build, after `refusal` had answered null; a texture in a format the backend had no row
  * for was made as `RGBA8` and drawn wrong.
  *
- * **To reverse one**, build it in `gpu/webgl2.ts` and drop its line. The depth test on
+ * **To reverse one**, build it in `gpu/webgl2-program.ts` and drop its line. The depth test on
  * the frame itself is the likeliest: the frame is drawn into a framebuffer of the
  * backend's own, which could carry a depth renderbuffer.
  */

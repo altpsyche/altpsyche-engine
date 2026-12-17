@@ -18,7 +18,7 @@
  * that mattered: it goes through `glslFrameOf`, nothing at the door said it
  * existed, and it can come back null. So `selectBackend` would answer `webgl2`
  * for a WGSL frame carrying a translation, the caller would hand that frame
- * straight to the renderer, and `gpu/webgl2.ts` would throw `WebGL 2 was handed a
+ * straight to the renderer, and `gpu/webgl2-program.ts` would throw `WebGL 2 was handed a
  * wgsl frame to draw` — a refusal naming a step the caller was never told to
  * take. Worse was the silent case: a caller naming neither backend nor device got
  * WebGL 2 on a machine whose adapter would have come back, which is the worse

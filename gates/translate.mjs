@@ -178,7 +178,7 @@ export async function translateCorpus() {
          * hand-authored GLSL. Both halves of that are true. The answer is that the flip is
          * correct *for a hand-authored frame* and wrong for a translated one, so it is
          * conditioned on the frame rather than removed — `GlslFrameGraph.framebufferOrigin`
-         * carries which, and `gpu/webgl2.ts` reads it.
+         * carries which, and `gpu/webgl2-program.ts` reads it.
          *
          * **Why this package has a condition where wgpu and ANGLE have none.** Each of
          * those accepts one source language — wgpu takes WGSL and SPIR-V, ANGLE takes GL
