@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { probe, readingOf, readingRow, type BackendFacts, type ProbeFacts, type ProbeHost } from '../host/probe';
+import { describe, expect, it, vi } from 'vitest';
+import { deviceRow, probe, readingOf, readingRow, type BackendFacts, type ProbeFacts, type ProbeHost } from '../host/probe';
 
 /**
  * The reading, held to its shape and its judgement rather than to any one device's
@@ -128,7 +128,7 @@ describe('the two assertions read the facts they are about, not the adapter’s 
 
 describe('a reading prints a row a stranger can paste', () => {
   it('names every field on its own line, assertions as words', () => {
-    const row = readingRow(readingOf(facts(), '2026-08-24'));
+    const row = deviceRow(readingOf(facts(), '2026-08-24'));
     expect(row).toContain('backend         webgpu');
     expect(row).toContain('adapter returned');
     expect(row).toContain('survived a few on-screen frames');
@@ -137,7 +137,15 @@ describe('a reading prints a row a stranger can paste', () => {
   });
 
   it('spells out a failed assertion rather than printing a bare boolean', () => {
-    const row = readingRow(readingOf(facts({ webgpu: gpuFacts({ architecture: 'swiftshader' }) }), '2026-08-24'));
+    const row = deviceRow(readingOf(facts({ webgpu: gpuFacts({ architecture: 'swiftshader' }) }), '2026-08-24'));
     expect(row).toContain('SWIFTSHADER — a software renderer named as hardware');
+  });
+
+  it('still answers by the name it is leaving under, and says so once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const reading = readingOf(facts(), '2026-08-24');
+    expect([readingRow(reading), readingRow(reading)]).toEqual([deviceRow(reading), deviceRow(reading)]);
+    expect(warn.mock.calls).toEqual([[expect.stringContaining('readingRow is deprecated')]]);
+    warn.mockRestore();
   });
 });

@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 35, 36 and 39. Item 36 has landed its steps 1 to 4, and the other two are planned and not worked.** Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 35 and 39.** Item 36 landed all five steps the same day. Items 25 to 34, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -22,7 +22,7 @@ since an item keeps its number and the review put defects in front of features.
    Item 39 belongs here, and no step of it is taken until Siva says go.
 3. **Features**: items 27, 25 and 26, landed and not released. Item 37 is closed, and what it asked about is not built.
 4. **Reach**: items 32, 33 and 34, landed and not released.
-5. **Structure**: item 36, which is next, then item 35.
+5. **Structure**: item 36, landed and not released. Item 35 is next, and its first step is a plan.
 
 Nothing is tagged until Siva says so.
 
@@ -4964,7 +4964,7 @@ not add to this.
 
 ## Item 36 — each backend is one function, and the code the two share is written twice
 
-**Opened on 2026-12-17. Steps 1 to 4 have landed.** `program()` in `gpu/webgpu.ts` was about 900 lines and in
+**Opened and landed on 2026-12-17, all five steps.** `program()` in `gpu/webgpu.ts` was about 900 lines and in
 `gpu/webgl2.ts` about 1,350, each one closure. Outside them, `host/probe.ts` repeats both backends' device reports,
 and what each buffer is for is worked out once in each backend, which is how `timed` came to throw in one of them.
 `submit/frame-resources.ts`, `submit/transient-pool.ts` and `planFromDescription` are used by tests alone, while
@@ -5019,11 +5019,22 @@ mistake.
 5. **The door is read name by name.** Names that are this repository's own build steps are deprecated through
    `deprecate.ts` before any is removed. The measurement: the count of run-time names before and after, and
    `gate:pack`.
+   **Landed on 2026-12-17: two of 74 are leaving.** `readingRow` prints the layout of this repository's table of
+   devices, and `ONE_PASS` was a pipeline's name from when pipelines had names, which nothing reads now. The door has
+   74 names before and after, since neither is removed yet, and 72 once they are. The rest were kept because a
+   consumer has a use for them: the calls that load a description's texts and bytes, the ones that read a WGSL
+   source, and the ones that check a picture or a recording. `deprecate.ts` had never been in the publish build,
+   so the first name to use it would have shipped an import of a file that was not there. It is in the build now.
+   `gate:pack` is 17 of 17.
 
 ### Done when
 
 - The recording contract is unchanged from before step 1, apart from the calls step 3 removes.
 - No fact about a device or a buffer's purpose is stated in two files.
+
+**Read on 2026-12-17.** The first holds: the 11,575 calls recorded before step 1 and after step 5 are the same, and
+step 3 had no call to remove. The second holds by step 1's two files, which is what every caller reads. `npm test` is
+1,469 over 108 files, `gate:browser` 5 of 5, and no card gate was run over the item.
 
 ## Item 37 — whether a pair should turn once an iteration — **closed 2026-12-17, not built**
 

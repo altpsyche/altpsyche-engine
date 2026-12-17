@@ -36,8 +36,9 @@ not what it may: this column said "may import" until item 7 and three of its row
 edges while two overstated them, so a reader checking a row against the tree found it false either
 way. **A type-only edge is marked**, because it disappears at run time — nothing is emitted for it —
 so it costs no download and cannot make a cycle at run time, but it is still a compile-time
-dependency and a reader tracing one needs to know it is there. One row has changed since: `submit/`
-imported `toy/` until 2026-12-17, for a function only tests called.
+dependency and a reader tracing one needs to know it is there. Two rows have changed since, on
+2026-12-17: `submit/` imported `toy/` for a function only tests called and does not now, and `host/` imports
+`deprecate.ts`.
 
 | folder | owns | imports, as of 2026-09-11 |
 | --- | --- | --- |
@@ -49,7 +50,7 @@ imported `toy/` until 2026-12-17, for a function only tests called.
 | `declare/` | the frame declaration reader: `declaredFrame`, which turns a WGSL source and a `DeclaredFrame` into a graph and refuses the two where they disagree | `graph/`, `toy/`, the root modules |
 | `toy/` | the toy tier: frame shortcuts, source reflection | `graph/`, the root modules |
 | `scene/` | the scene tier: maths, scenes, materials, `sceneView` | `graph/`, `resource/` (types only) |
-| `host/` | the browser-facing edges: `createSurface`, `probe` | `gpu/`, `graph/` (types only), `toy/` |
+| `host/` | the browser-facing edges: `createSurface`, `probe` | `gpu/`, `graph/` (types only), `toy/`, `deprecate.ts` |
 | `trace/` | the recording double and frame coverage | **nothing** |
 | the root modules | `wgsl-layout.ts`, `wgsl-binding.ts`, `wgsl-references.ts`, `wgsl-pipelines.ts`, `shader-geometry.ts`, `deprecate.ts` — the WGSL reading a shader needs and the vertices a generated primitive is | `graph/` (types only) |
 | `index.ts` | the door, which is a list of re-exports and no logic | every folder above but `pipeline/` and `submit/`, and the root modules |

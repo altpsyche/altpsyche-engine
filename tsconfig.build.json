@@ -40,7 +40,8 @@
     "wgsl-binding.ts",
     "wgsl-samplers.ts",
     "wgsl-layout.ts",
-    "wgsl-references.ts"
+    "wgsl-references.ts",
+    "deprecate.ts"
   ],
   "exclude": ["dist", "node_modules"]
 }

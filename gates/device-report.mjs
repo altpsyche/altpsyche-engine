@@ -4,7 +4,7 @@
 //   npm run device-report
 //
 // This is not a gate. It asserts nothing and fails nothing; it opens a browser,
-// asks `probe()` what the device is, and prints the row `readingRow()` formats. A
+// asks `probe()` what the device is, and prints the row `deviceRow()` formats. A
 // stranger runs it on their own machine and contributes a reading nobody here can
 // take, because the package's device readings are evidence gathered from hardware
 // rather than a matrix written down (RoadToPureEngine.md §17 decision 11).
@@ -27,11 +27,12 @@ import { CARD_ARGS, CHROME, bundleForPage } from './lib.mjs';
 
 const PORT = Number(process.env.PORT ?? 3164);
 
-// The door's own `probe` and `readingRow`, bundled and hung off `window`, so this
-// prints exactly what a consumer's `probe()` returns rather than a restatement of
-// it that could drift from the shipped one.
+// The door's own `probe`, bundled and hung off `window`, so this prints exactly what a
+// consumer's `probe()` returns rather than a restatement of it that could drift from the
+// shipped one, and the row this repository keeps it as.
 const { bundle, staging } = bundleForPage({
-  'index.ts': ['probe', 'readingRow'],
+  'index.ts': ['probe'],
+  'host/probe.ts': ['deviceRow'],
 });
 
 const server = http.createServer((_request, response) => {
@@ -48,7 +49,7 @@ await page.addScriptTag({ path: bundle });
 
 const row = await page.evaluate(async () => {
   const reading = await window.probe();
-  return { row: window.readingRow(reading), reading };
+  return { row: window.deviceRow(reading), reading };
 });
 
 console.log('\n--- paste this into docs/DEVICES.md, one dated row ---\n');

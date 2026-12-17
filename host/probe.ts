@@ -29,6 +29,7 @@
  * that never returns a real adapter. That is the same seam `selectBackend`,
  * `validate`, `refusal` and `cost` take, and for the same reason.
  */
+import { deprecate } from '../deprecate.js';
 import { webgl2Report, webgpuReport } from '../gpu/report.js';
 import { selectBackend, type DeviceOffer } from '../gpu/select.js';
 import type { BackendName, DeviceReport } from '../graph/types.js';
@@ -183,11 +184,12 @@ export async function probe(host: ProbeHost = browserProbeHost()): Promise<Devic
 }
 
 /**
- * One line a stranger can paste into a pull request. Every field on its own row so
- * a reader skims it, and the two assertions — survived, not SwiftShader — read as
- * words rather than as booleans a reader has to invert.
+ * A reading as the row this repository keeps in `docs/DEVICES.md`, which is what
+ * `npm run device-report` prints. Every field on its own line so a reader skims it, and
+ * the two assertions — survived, not SwiftShader — read as words rather than as booleans
+ * a reader has to invert.
  */
-export function readingRow(reading: DeviceReading): string {
+export function deviceRow(reading: DeviceReading): string {
   return [
     `date            ${reading.date}`,
     `backend         ${reading.backend ?? 'none selected'}`,
@@ -199,6 +201,17 @@ export function readingRow(reading: DeviceReading): string {
     `features        ${reading.features.length ? reading.features.join(', ') : 'none'}`,
     `limits          ${Object.keys(reading.limits).length} reported`,
   ].join('\n');
+}
+
+/**
+ * A reading as a row for this repository's own table of devices.
+ *
+ * @deprecated since 0.10: it prints the layout of one file in this repository. Print the
+ * fields of the `DeviceReading` that `probe` answers with instead.
+ */
+export function readingRow(reading: DeviceReading): string {
+  deprecate('readingRow', 'Print the fields of the reading that probe() answers with.');
+  return deviceRow(reading);
 }
 
 /**

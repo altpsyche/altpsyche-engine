@@ -36,7 +36,7 @@ declare global {
     selectBackend: typeof Door.selectBackend;
     missing: typeof Door.missing;
     probe: typeof Door.probe;
-    readingRow: typeof Door.readingRow;
+    deviceRow: typeof import('../host/probe.js').deviceRow;
     createSurface: typeof Door.createSurface;
     requestWebGPUDevice: typeof Door.requestWebGPUDevice;
     refusal: typeof Door.refusal;

@@ -206,7 +206,8 @@ WGSL_FRAGMENT_ENTRY: "fragMain"
 `wgslFrame` expects two things of its source. The fragment entry point is called `fragMain`,
 which is what `WGSL_FRAGMENT_ENTRY` holds, and the uniforms are one struct at group 0, binding
 0. `uniformBlockOf(code)` gives you the `block` argument without writing the layout out a
-second time. `glslFrame` takes a pair, because WebGL 2 links two documents. The two
+second time. **`ONE_PASS` is deprecated**: a pass names its pipeline by handle, so nothing reads it.
+`glslFrame` takes a pair, because WebGL 2 links two documents. The two
 `…Description` functions build the same one-pass shape with no text in it, for when you want
 the shape and not a finished frame.
 
@@ -512,8 +513,10 @@ readingRow(reading: DeviceReading): string
 adapter came back, whether the device survived being composited, what the adapter says it is.
 It is a diagnostic, and a row for [DEVICES.md](DEVICES.md). It is **not** the input to
 selection, which is a `DeviceProfile`. `browserProbeHost` is the browser half, injected so
-`readingOf` can be tested without a browser, and `readingRow` prints a reading as a table
-row.
+`readingOf` can be tested without a browser.
+
+**`readingRow` is deprecated.** It prints the layout of this repository's own table and warns the first
+time it is called. Print the fields of the reading instead.
 
 Types: `BackendSelection`, `DeviceLimits`, `DeviceOffer`, `DeviceProfile`, `DeviceCapabilities`, `DeviceCeilings`, `Capability`,
 `FrameCost`, `DeviceReading`, `ProbeFacts`, `ProbeHost`, `ProbeTier`, `BackendFacts`.

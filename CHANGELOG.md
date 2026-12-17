@@ -101,6 +101,15 @@ to the backends says how the result goes on a frame, and what to do for a stage 
 It says which sampler a texture is read through, for a GLSL frame written by hand. A translated frame has
 it filled in.
 
+### Deprecated
+
+Both still work, and neither is removed in this release.
+
+- **`readingRow`** printed a reading in the layout of this repository's own table of devices. Print the
+  fields of what `probe()` answers with. It warns once, the first time it is called.
+- **`ONE_PASS`** was a pipeline's name from when pipelines had names. A pass holds a handle and nothing
+  reads it, so drop the import.
+
 ### Fixed
 
 - **WebGL 2 keeps a texture in the format it declares.** Every one was eight bits a channel, so a value

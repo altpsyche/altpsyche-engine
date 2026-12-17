@@ -16,7 +16,7 @@
  * cost.
  *
  * How a real deprecation uses both halves, which is the shape to copy when a name
- * on the door is first retired after 1.0:
+ * on the door is retired:
  *
  * ```ts
  * import { deprecate } from '../deprecate.js';
@@ -31,12 +31,9 @@
  * }
  * ```
  *
- * There is no such shim in the tree today, and that is on purpose: 0.x renames a
- * name away rather than deprecating it (decision 8 — deprecation runs a minimum of
- * one minor cycle and only forbids renames *after* 1.0), so nothing shipping is
- * deprecated yet. The mechanism stands ready for the first one, the way item 39's
- * loop rule stood ready for a file that did not exist. It is not re-exported
- * through the door: a consumer does not deprecate this package's names, the
+ * `readingRow` in `host/probe.ts` is the first to use both halves (item 36 step 5). A
+ * constant has only the tag, since reading one runs nothing: `ONE_PASS` in `toy/frame.ts`
+ * is that case. It is not re-exported through the door: a consumer does not deprecate this package's names, the
  * package does, so `deprecate` is internal and the door stays the size §17
  * decision 5 keeps it.
  */

@@ -31,12 +31,16 @@ import type {
   WgslRenderSource,
 } from '../graph/types.js';
 
-/** The name every one-pass shader's pipeline carries. Nothing reads it but the
- * pass that names it, and a description with two pipelines needs two names. */
+/**
+ * The name every one-pass shader's pipeline used to carry.
+ *
+ * @deprecated since 0.10: a pass names its pipeline by handle, so nothing reads this. Drop
+ * the import. It is a plain string and cannot warn as a function can.
+ */
 export const ONE_PASS = 'frame';
 
-/** What the build asks Slang to compile its fragment entry point as, and what a
- * hand-written WGSL source in this corpus is expected to call one. */
+/** What `wgslFrame` and `wgslDescription` expect a source to call its fragment entry
+ * point. */
 export const WGSL_FRAGMENT_ENTRY = 'fragMain';
 
 /** The three corners of the triangle that covers the frame. Both backends supply

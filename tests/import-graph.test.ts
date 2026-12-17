@@ -89,6 +89,7 @@ const SHIPPING = [
   'wgsl-references.ts',
   'wgsl-binding.ts',
   'shader-geometry.ts',
+  'deprecate.ts',
 ].map((p) => resolve(ROOT, p));
 
 /** The WebGPU backend and the files it is split into. `gpu/webgpu-device.ts` is not one: a
