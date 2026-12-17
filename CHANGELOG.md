@@ -74,6 +74,11 @@ one byte of a binding, one pixel of a texture or one colour too many is refused 
 both numbers, where the driver used to answer. Leave `limits` out and nothing changes. The type is
 `DeviceCeilings`.
 
+### Added: a uniform block may use WGSL's short names
+
+`uniformBlockOf` threw on `vec3f`, `vec2i` or `mat4x4f`. It lays each out as the long name it stands for,
+and `reflect` answers with the same type for both.
+
 ### Added: `BindingSpec.sampler`
 
 It says which sampler a texture is read through, for a GLSL frame written by hand. A translated frame has

@@ -17,6 +17,15 @@
  */
 import type { UniformSlot } from './graph/types.js';
 
+/** WGSL's own second names for the types below: `vec3f` is `vec3<f32>`, `vec3i` is
+ * `vec3<i32>` and `mat4x4f` is `mat4x4<f32>`. A `mat2x2f` is left as written, since
+ * its long name is refused too and the refusal should quote the source. */
+const SHORT_NAME = /^(vec[234]|mat3x3(?=f)|mat4x4(?=f))([fiu])$/;
+const SCALARS: Record<string, string> = { f: 'f32', i: 'i32', u: 'u32' };
+
+const longName = (type: string): string =>
+  type.replace(SHORT_NAME, (_, shape: string, scalar: string) => `${shape}<${SCALARS[scalar]}>`);
+
 /**
  * The fields of the one uniform struct a WGSL source declares, in the order the
  * struct writes them.
@@ -25,6 +34,12 @@ import type { UniformSlot } from './graph/types.js';
  * struct behind a `var<uniform>` binding, so reading the declarations means
  * finding which struct the binding names and then reading that struct's fields.
  * Comments are stripped first, because a commented-out field is not a field.
+ *
+ * A type is answered by its long name however it was written. It is done here and
+ * not in the table of shapes because `reflect` reads the same fields, and a
+ * backend takes from that type whether a value is written as a whole number and
+ * whether a matrix is padded. A short name known to the layout alone would be
+ * given the right bytes to fill and have the wrong ones put there.
  *
  * This is the same read the site's `shader-declarations` does for its controls,
  * kept here so the library carries no dependency on the site's content layer. The
@@ -41,7 +56,7 @@ export function wgslUniformFields(source: string): { name: string; type: string 
 
   return [...(struct[1] ?? '').matchAll(/(\w+)[ \t]*:[ \t]*([\w<>]+)/g)].map((field) => ({
     name: field[1] ?? '',
-    type: field[2] ?? '',
+    type: longName(field[2] ?? ''),
   }));
 }
 

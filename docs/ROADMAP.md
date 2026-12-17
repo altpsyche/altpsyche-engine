@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 33 to 36 and 39, planned and not worked.** Items 25 to 32, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 33 to 36 and 39. Item 33 is at its step 2, and the rest are planned and not worked.** Items 25 to 32, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -4852,7 +4852,7 @@ by the driver and not by name.
 
 ## Item 33 — drawing state both backends have and no graph can ask for
 
-**Opened on 2026-12-17, planned and not worked.** In the order a reader meets them: a pipeline cannot cull a face. A
+**Opened on 2026-12-17. Step 1 has landed.** In the order a reader meets them: a pipeline cannot cull a face. A
 draw is always the whole of its geometry, with no first index and no count. A uniform block written with `vec3f`,
 `vec4f` or `mat4x4f` is refused, though WGSL defines each as another name for `vec3<f32>`, `vec4<f32>` and
 `mat4x4<f32>`.
@@ -4863,6 +4863,11 @@ WGSL.
 ### Steps
 
 1. **The short names lay out as the long ones.** The measurement: a test a name.
+   **Landed on 2026-12-17.** 23 tests, and the suite reads 1,450 where it read 1,427. Eleven names, the whole-number
+   vectors with them. **The reading was narrower than the defect**: `reflect` passed a short name through unread, and
+   WebGPU takes from it whether a value is written as a whole number and whether a matrix is padded, so a layout fixed
+   alone would have fed `vec2i` the bits of floats. Both read the struct in one place and the name is changed there.
+   No browser drew one. **Step 2's fixture writes its uniforms with short names**, which is what closes that.
 2. **A pipeline names the face it culls and which winding is the front.** It is in the pipeline key. The measurement:
    a fixture reading the same on both backends, and the key's test.
 3. **A draw names a range of its geometry.** The range is checked against the geometry by `validate`. The measurement:

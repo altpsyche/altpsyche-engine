@@ -524,7 +524,8 @@ namesReachedBy(source: string, entry: string): Set<string>
 ```
 
 These read the **source**, not a compiled program, so they work before a device exists and
-give the same answer on both backends.
+give the same answer on both backends. A type may be written by either of its WGSL names, so
+`vec3f` and `vec3<f32>` lay out and reflect alike.
 
 ```ts
 import { missing, reflect, uniformBlockOf, wgslFrame } from '@altpsyche/engine';
