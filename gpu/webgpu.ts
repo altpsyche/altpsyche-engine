@@ -461,7 +461,18 @@ export function createWebGPUBackend(
       // (item 29). The canvas's area is read at each because a canvas that is not laid
       // out yet measures nothing, and every texture following it is then refused for a
       // size that is the page's and not the frame's.
-      const watch = watchRefusals(device, frame, onRefused);
+      //
+      // A refused frame's pipelines leave the shared cache before the caller is told, so
+      // an equal frame handed in again is refused by its cause (item 38). The card does
+      // not say which of them it refused, so a sound one may go too, and costs whoever
+      // asks for it next one compile. A program already holding one is not touched.
+      const heardRefusal =
+        onRefused &&
+        ((message: string, refused: FrameGraph) => {
+          for (const spec of frame.pipelines) pipelineCache.forget(pipelineStructureOf(frame, spec));
+          onRefused(message, refused);
+        });
+      const watch = watchRefusals(device, frame, heardRefusal);
       const hasArea = () => width > 0 && height > 0;
       let judged = false;
 
@@ -558,7 +569,7 @@ export function createWebGPUBackend(
       } = made_once;
 
       function buildResources() {
-        const compiled = compileModules(device, frame, watch.compiling, onRefused);
+        const compiled = compileModules(device, frame, watch.compiling, heardRefusal);
         const USES = {
           storage: GPUTextureUsage.STORAGE_BINDING,
           sample: GPUTextureUsage.TEXTURE_BINDING,

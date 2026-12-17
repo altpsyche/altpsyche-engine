@@ -291,6 +291,20 @@ export class PipelineCache<T> {
     return this.held.get(handle) as T;
   }
 
+  /** Lets go of the pipeline a structure built, so the next request for it builds
+   * another. It is for one the card refused after it was made (item 38): kept, it
+   * reaches every later frame of that structure, and the card then complains of the
+   * draw and not of what was wrong. A structure never built is nothing to let go of. */
+  forget(structure: PipelineStructure): void {
+    const key = structureKey(structure);
+    const handle = this.byKey.get(key);
+    if (handle === undefined) return;
+    const value = this.held.get(handle) as T;
+    this.byKey.delete(key);
+    this.held.delete(handle);
+    this.onEvict?.(value);
+  }
+
   /** How many distinct structures the cache currently holds. Read by a caller that
    * wants to know a repeat request built nothing new, and never above the bound. */
   get size(): number {

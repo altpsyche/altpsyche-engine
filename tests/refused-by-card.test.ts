@@ -138,6 +138,74 @@ describe('what the card refuses reaches onRefused', () => {
   });
 });
 
+/**
+ * A refused program is not handed back to an equal frame (ROADMAP item 38). Both the
+ * program and the pipelines it was built from are cached, and keeping either one makes
+ * the second refusal silent or makes it name the draw rather than what is wrong.
+ */
+describe('an equal frame handed in again after a refusal', () => {
+  const BROKEN = [
+    { type: 'error', message: 'unresolved identifier', lineNum: 3, linePos: 7 },
+  ] as unknown as GPUCompilationMessage[];
+
+  it('is refused again for a module that does not compile', async () => {
+    const refused = vi.fn();
+    const { gpu, renderer } = await rendererOver(refused);
+    gpu.compilation = BROKEN;
+    const frames = [frameOf(1), frameOf(1)];
+    for (const frame of frames) {
+      renderer.draw(frame, {});
+      await settle();
+    }
+
+    const said = 'line 3:7: unresolved identifier';
+    expect(refused.mock.calls).toEqual([[said, frames[0]], [said, frames[1]]]);
+    expect(refused.mock.calls[1]![1]).toBe(frames[1]);
+  });
+
+  it('is refused again for a layout that disagrees with its shader, and by its cause', async () => {
+    const refused = vi.fn();
+    const { gpu, renderer } = await rendererOver(refused);
+    gpu.invalid.set('createRenderPipeline', 'binding 3 is not in the layout').set('submit', 'the pipeline is invalid');
+    for (const frame of [frameOf(1), frameOf(1)]) {
+      renderer.draw(frame, {});
+      await settle();
+    }
+
+    const said = 'the graphics card refused the frame "frame-1": binding 3 is not in the layout';
+    expect(refused.mock.calls.map(([message]) => message)).toEqual([said, said]);
+  });
+
+  it('gives back the refused program it replaces', async () => {
+    const { gpu, renderer } = await rendererOver(vi.fn());
+    gpu.invalid.set('createRenderPipeline', 'refused');
+    renderer.draw(frameOf(1), {});
+    await settle();
+    const alive = gpu.lifetimes.leaked().length;
+    for (let at = 0; at < 10; at++) {
+      renderer.draw(frameOf(1), {});
+      await settle();
+    }
+
+    expect(gpu.calls('createRenderPipeline')).toHaveLength(11);
+    expect(gpu.lifetimes.leaked()).toHaveLength(alive);
+  });
+
+  it('builds nothing for two equal frames a loop goes on drawing, once each has been refused', async () => {
+    const refused = vi.fn();
+    const { gpu, renderer } = await rendererOver(refused);
+    gpu.invalid.set('createRenderPipeline', 'refused');
+    const pair = [frameOf(1), frameOf(1)];
+    for (let tick = 0; tick < 20; tick++) {
+      for (const frame of pair) renderer.draw(frame, {});
+      await settle();
+    }
+
+    expect(refused).toHaveBeenCalledTimes(2);
+    expect(gpu.calls('createRenderPipeline')).toHaveLength(2);
+  });
+});
+
 describe('what a surface goes back to when a refusal arrives late', () => {
   let pending: ((now: number) => void)[] = [];
   beforeEach(() => {
@@ -223,6 +291,39 @@ describe('what a surface goes back to when a refusal arrives late', () => {
     await settle();
 
     expect(showing()).toBe(1);
+  });
+
+  it('builds one refused frame once, however many ticks redraw it', async () => {
+    const canvas = document.createElement('canvas');
+    const gpu = createFakeGPU({ over: canvas });
+    gpu.invalid.set('createRenderPipeline', 'refused');
+    const refused = vi.fn();
+    const surface = await createSurface(canvas, frameOf(1), {
+      backend: 'webgpu',
+      device: gpu.device,
+      uniforms: () => ({}),
+      onRefused: refused,
+    });
+    surface!.start();
+    for (let tick = 1; tick <= 60; tick++) {
+      pending.shift()!(tick * 16);
+      await settle();
+    }
+
+    expect(gpu.calls('submit')).toHaveLength(60);
+    expect(gpu.calls('createRenderPipeline')).toHaveLength(1);
+    expect(refused).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses the same graph object again where it is handed in again, and goes back again', async () => {
+    const { refused, showing, swapRefused } = await surfaceOver(frameOf(1));
+    const broken = frameOf(2);
+    for (let at = 1; at <= 3; at++) {
+      swapRefused(broken);
+      await settle();
+      expect(refused).toHaveBeenCalledTimes(at);
+      expect(showing()).toBe(1);
+    }
   });
 
   it('puts a refusal in the console where the caller gave no handler at all', async () => {

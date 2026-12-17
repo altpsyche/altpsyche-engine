@@ -11,7 +11,7 @@
  */
 import type { BackendName, FrameGraph, UniformValue } from '../graph/types.js';
 import { heldFrameKey } from '../pipeline/cache.js';
-import { createFrameRenderer, PROGRAM_CACHE_LIMIT, submit, type FrameRenderer, type RendererOptions } from '../gpu/renderer.js';
+import { createFrameRenderer, handedInAgain, PROGRAM_CACHE_LIMIT, submit, type FrameRenderer, type RendererOptions } from '../gpu/renderer.js';
 
 export interface SurfaceOptions extends RendererOptions {
   /** Read once per frame rather than passed once, because the values a page
@@ -396,6 +396,10 @@ export async function createSurface(
         take(next);
         return null;
       }
+      // A graph this surface left is being handed in and not redrawn, so one that was
+      // refused before is refused out loud again and goes back again (item 38). The one
+      // already showing returned above: nothing changed, and it has had its say.
+      handedInAgain(renderer, next);
       // Compiling happens on the first draw rather than here, so the new source
       // is drawn straight away: it is the only way to find out whether it
       // compiled, and a paused surface would otherwise keep the old picture with

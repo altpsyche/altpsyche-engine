@@ -15,7 +15,7 @@
  * outside React had to build its own, which is why one of them never injected
  * the values the others did: they were written separately and drifted.
  */
-import type { BackendName, DeviceReport, FrameGraph, UniformValue } from '../graph/types.js';
+import type { Backend, BackendName, DeviceReport, FrameGraph, UniformValue } from '../graph/types.js';
 import { heldFrameKey } from '../pipeline/cache.js';
 
 /** How many compiled programs one renderer keeps warm at once. A program owns
@@ -93,6 +93,23 @@ export function submit(
   renderer.draw(graph, uniforms, options.into);
 }
 
+/** The frames each renderer has reported refused, which it goes on drawing with the
+ * program it has. See `programFor` for the rule and `handedInAgain` for the way out. */
+const reported = new WeakMap<FrameRenderer, WeakSet<FrameGraph>>();
+
+/**
+ * Says a caller handed this very frame in again, and is not redrawing it, so a refused
+ * one is built and refused again at its next draw (item 38).
+ *
+ * A renderer tells the two apart by the frame object, which is right for a loop and
+ * wrong for a surface given back a graph it had left. Only the surface knows which it
+ * was. It is a function beside the renderer and not a method on it because
+ * `FrameRenderer` is on the package's door and this is not for a caller.
+ */
+export function handedInAgain(renderer: FrameRenderer, frame: FrameGraph): void {
+  reported.get(renderer)?.delete(frame);
+}
+
 export interface RendererOptions {
   /** That this renderer is read and never looked at, so its canvas is left alone:
    * `frame` hands back the same pixels and nothing is drawn on the canvas. Absent,
@@ -131,7 +148,10 @@ export interface RendererOptions {
    * drawn another. A draw after a program's first is not watched, because watching one
    * costs a promise every frame, and neither is a canvas with no area. What is reported
    * here does not also reach the device's `uncapturederror`; with no handler given,
-   * nothing is watched and it goes there as before. */
+   * nothing is watched and it goes there as before.
+   *
+   * **Each frame object is told once.** Redrawing it builds nothing and says nothing
+   * more, and another frame equal to it is built and refused again. */
   onRefused?: (message: string, frame: FrameGraph) => void;
 }
 
@@ -208,11 +228,25 @@ export async function createFrameRenderer(
     );
   }
 
+  // A refused program is marked before the caller hears of it, so a caller drawing from
+  // inside its own handler already meets the mark. With no handler nothing is watched,
+  // and nothing here is ever marked.
+  const told = new WeakSet<FrameGraph>();
+  const onRefused =
+    options.onRefused &&
+    ((message: string, frame: FrameGraph) => {
+      told.add(frame);
+      const held = programs.get(heldFrameKey(frame));
+      // An equal frame may have replaced the program since, and its own answer is coming.
+      if (held?.from === frame) held.refused = true;
+      options.onRefused?.(message, frame);
+    });
+
   let backend;
   if (options.backend === 'webgpu') {
     if (!options.device) return null;
     const { createWebGPUBackend } = await import('./webgpu.js');
-    backend = createWebGPUBackend(canvas, options.device, { onRefused: options.onRefused, pixelsOnly: options.pixelsOnly });
+    backend = createWebGPUBackend(canvas, options.device, { onRefused, pixelsOnly: options.pixelsOnly });
   } else {
     const { createWebGL2Backend } = await import('./webgl2.js');
     backend = createWebGL2Backend(canvas, { pixelsOnly: options.pixelsOnly });
@@ -227,7 +261,12 @@ export async function createFrameRenderer(
   // deleted and re-inserted so it moves to the back, which leaves the stalest
   // key at the front where eviction takes it. So the current shader, drawn every
   // frame, can never be the one thrown out.
-  const programs = new Map<string, ReturnType<typeof backend.program>>();
+  //
+  // Each is held with the frame it was built from and whether the card refused it.
+  const programs = new Map<
+    string,
+    { program: ReturnType<Backend['program']>; from: FrameGraph; refused: boolean }
+  >();
   // Keyed on everything the compiled program is built from, which is `frameKey`'s
   // to decide: a program bakes in the frame's pipelines, resources and passes —
   // the pipeline state it compiles, the uniform block it lays a buffer out for, the
@@ -252,9 +291,26 @@ export async function createFrameRenderer(
   //
   // Held against the frame object by `heldFrameKey`, so the live loop, which redraws
   // one unchanged frame every tick, builds this string once rather than every frame.
+  //
+  // **A program the card refused is not handed to an equal frame** (item 38). It draws
+  // nothing and has had its say, so a caller that came back to a broken source got a
+  // blank canvas and no reason. The frame is built again and refused again.
+  //
+  // **A frame already reported keeps the refused program**, because a loop redraws one
+  // frame object every tick and would otherwise build it every tick. That is also why
+  // the program goes when an equal frame asks for it and not when the refusal arrives.
+  // What it costs is a caller handing over a fresh equal frame every tick, who builds
+  // one each time the last is refused and hears about each. **To reverse**: drop the
+  // block that reads `refused`. **What would change the answer**: a draw that said
+  // whether it was a redraw.
   const programFor = (shader: FrameGraph) => {
     const k = heldFrameKey(shader);
-    const cached = programs.get(k);
+    let cached = programs.get(k);
+    if (cached?.refused && !told.has(shader)) {
+      programs.delete(k);
+      cached.program.dispose();
+      cached = undefined;
+    }
     if (cached) {
       programs.delete(k);
       programs.set(k, cached);
@@ -264,18 +320,18 @@ export async function createFrameRenderer(
       // geometry would be the silent false hit the key used to prevent by missing.
       // `refill` writes only the arrays that are not already in the buffers, so a
       // page that does not move pays nothing for this line.
-      cached.refill(shader);
-      return cached;
+      cached.program.refill(shader);
+      return cached.program;
     }
     const program = backend.program(shader);
-    programs.set(k, program);
+    programs.set(k, { program, from: shader, refused: false });
     // Over the limit means the one just added pushed past it, so the front of
     // the map is the least recently used and its card resources are handed back
     // rather than kept alive behind a key nothing will ask for again.
     if (programs.size > PROGRAM_CACHE_LIMIT) {
       const stalest = programs.keys().next().value;
       if (stalest !== undefined) {
-        programs.get(stalest)?.dispose();
+        programs.get(stalest)?.program.dispose();
         programs.delete(stalest);
       }
     }
@@ -288,7 +344,7 @@ export async function createFrameRenderer(
     program.draw(into);
   };
 
-  return {
+  const renderer: FrameRenderer = {
     backend: backend.name,
 
     async frame(shader, uniforms, into) {
@@ -309,9 +365,11 @@ export async function createFrameRenderer(
     },
 
     dispose() {
-      for (const program of programs.values()) program.dispose();
+      for (const { program } of programs.values()) program.dispose();
       programs.clear();
       backend.dispose();
     },
   };
+  reported.set(renderer, told);
+  return renderer;
 }

@@ -4564,7 +4564,7 @@ caller gets none.
    `onRefused` is handed the frame as a second argument, because `host/surface.ts` could not tell whose refusal it
    had: one arriving after a second swap put the surface back on the refused graph. It goes back only where the
    refused graph is the one showing, and never to one that was refused.
-   **Left open**: a refused program stays in the renderer's cache, so handing the same frame in again draws nothing and
+   **Left open, and closed by item 38**: a refused program stays in the renderer's cache, so handing the same frame in again draws nothing and
    says nothing. It was so for a module that did not compile before this item, read on the double: two draws of two
    equal frames, one refusal heard.
 
@@ -4834,6 +4834,10 @@ around that pipeline, and what the card then refuses is the draw, which is the c
 1. **An equal frame handed in again is refused again, with its cause.** The measurement: node tests red before the
    change, two equal refused frames and two refusals heard, for a module that does not compile and for a layout that
    disagrees with its shader; and a surface that redraws one refused frame over many ticks, with its builds counted.
+   **Landed on 2026-12-17.** Two equal refused frames gave one refusal and give two, each naming the cause, for both
+   kinds. A surface redrawing one refused frame for 60 ticks builds it once. The second cache mattered as read: with
+   its part of the change taken out, the second refusal of the layout is not its cause. **What it costs** is a caller
+   handing over a fresh equal frame every tick, who builds and hears about one each time the last is refused.
 2. **Prepare `0.9.0`**: the version, the lock and a changelog entry for items 28 to 30 and step 1, naming what a caller
    has to change. The measurement: `gate:browser` and `gate:pack`, once over the batch. `gate:card` is not run and the
    release commit says what it last read. Nothing is pushed, tagged or published.

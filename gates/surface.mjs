@@ -496,6 +496,20 @@ const gpuResults = await gpuPage.evaluate(
       detail: `${said.length} said, ${movedOn ? 'the picture moves again' : 'the picture is frozen'}: ${(said[0] ?? 'nothing').replace(/\s+/g, ' ')}`,
     });
 
+    // The same broken graph handed in twice more, as an equal copy and as the object
+    // already refused. The sentence has to be the first one again: a pipeline kept from
+    // the first refusal is refused at the draw instead, which names no binding.
+    const first = said[0];
+    for (const again of [structuredClone(misbound), misbound]) {
+      surface.setGraph(again);
+      await sleep(500);
+    }
+    checks.push({
+      name: 'a refused graph handed in again is refused again by its cause, a copy or the same object',
+      ok: said.length === 3 && said.every((one) => one === first),
+      detail: `${said.length} said, ${new Set(said).size} of them different`,
+    });
+
     // The refusal arriving after the caller has moved on, which is an editor typing
     // faster than the card answers.
     said.length = 0;
