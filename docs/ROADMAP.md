@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 26 and 32 to 37, planned and not worked.** Items 25, 27 to 31 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 32 to 37, planned and not worked.** Items 25 to 31 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -19,7 +19,7 @@ since an item keeps its number and the review put defects in front of features.
    refusals. **It is tagged and on npm as of 2026-12-17**, published by hand because GitHub starts no job while the
    account has a billing lock. So it carries no provenance attestation, and neither does `0.8.0`.
 2. **Making `refusal` true**: item 31, landed and not released. The items after it add refusals to the same place.
-3. **Features**: items 27 and 25, landed and not released. Next is item 26, then the decision in 37.
+3. **Features**: items 27, 25 and 26, landed and not released. Next is the decision in 37.
 4. **Reach**: items 32, 33 and 34. Step 1 of item 34 corrects the README and may go at any time.
 5. **Structure**: item 36, then item 35.
 
@@ -4413,7 +4413,7 @@ and four frames. Reversed by taking `--card` out of `package.json`'s `gate:card`
 
 ## Item 26 — a run of passes cannot be repeated within a frame
 
-**Opened on 2026-12-17, planned and not worked. Reviewed the same day, and the plan was reworked.** `passes` is a
+**Opened and landed on 2026-12-17, all six steps.** `passes` was a
 fixed list that runs once. A pressure solve that iterates, a cloth that relaxes its constraints, a blur that runs a
 pair of passes several times and a simulation that takes several steps a frame all run the same few passes N times. A
 caller writes that today by copying the passes N times into the graph, and to change N it builds another graph.
@@ -4482,6 +4482,13 @@ caller writes that today by copying the passes N times into the graph, and to ch
    first of those frames and none after, in the browser as well as on the double. The suite reads 1,393.
 6. **`declaredFrame` takes a repeat, and the guide and the reference describe it.** The measurement:
    `tests/api-signatures.test.ts`, `tests/docs-code.test.ts` and `gate:pack`.
+   **Landed on 2026-12-17.** A declaration's `repeat` takes counts that may name a `const`, and `declaredFrame` asks the
+   rule `validate` asks, so a run is refused where it is written. The dispatch the browser counts is declared this way.
+   The suite reads 1,395, both document tests pass and so does `gate:pack`.
+
+**`gate:browser` was run once over the item on 2026-12-17**: 5 of 5, with 52 of 52 in `agree` and 38 of 38 surface
+checks. **No card has read it.** What a card would say that the software renderer cannot is whether a real driver keeps
+and discards a repeated target as asked, and takes one set of times written several times in a frame.
 
 ### Done when
 

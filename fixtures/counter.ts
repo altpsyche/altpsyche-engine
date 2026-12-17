@@ -5,6 +5,7 @@
  * The second word is that number turned over, so a read that starts four bytes in has an
  * answer of its own and a read of zeros is wrong at both.
  */
+import type { DeclaredFrame } from '../declare/declared-frame.js';
 import { declaredFrame } from '../declare/declared.js';
 import { bufferNamed } from '../graph/reading.js';
 import { WGSL_DOCUMENT, assembleFrame } from '../toy/frame.js';
@@ -22,16 +23,20 @@ fn plan() {
 @fragment
 fn shade() -> @location(0) vec4<f32> { return vec4<f32>(0.9, 0.3, 0.2, 1.0); }`;
 
-export const COUNTER = assembleFrame(
-  'counter',
-  declaredFrame('counter', COUNTER_WGSL, {
-    buffers: [{ name: 'counts', bytes: 16 }],
-    passes: [{ pipeline: 'plan', groups: [1, 1, 1] }, { pipeline: 'shade' }],
-  }),
-  new Map([[WGSL_DOCUMENT, COUNTER_WGSL]]),
-  new Map(),
-  uniformBlockOf(COUNTER_WGSL)
-);
+const counter = (id: string, over: Partial<DeclaredFrame> = {}) =>
+  assembleFrame(
+    id,
+    declaredFrame(id, COUNTER_WGSL, {
+      buffers: [{ name: 'counts', bytes: 16 }],
+      passes: [{ pipeline: 'plan', groups: [1, 1, 1] }, { pipeline: 'shade' }],
+      ...over,
+    }),
+    new Map([[WGSL_DOCUMENT, COUNTER_WGSL]]),
+    new Map(),
+    uniformBlockOf(COUNTER_WGSL)
+  );
+
+export const COUNTER = counter('counter');
 
 export const COUNTED = bufferNamed(COUNTER, 'counts');
 
@@ -86,8 +91,6 @@ export const NOW = bufferNamed(TRADED, 'now');
 
 /** The counter going round a number of times a frame that the frame is fed (item 26). The
  * shader does not declare `u_steps`, since a count is the frame's and need not be read. */
-export const ROUND = {
-  ...COUNTER,
-  id: 'counter-round',
+export const ROUND = counter('counter-round', {
   repeat: [{ from: 0, to: 0, count: { uniform: 'u_steps', max: 8, default: 5 } }],
-};
+});

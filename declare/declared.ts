@@ -32,12 +32,14 @@ import {
 } from '../wgsl-pipelines.js';
 import { GEOMETRY_PRIMITIVE } from '../shader-geometry.js';
 import { groupsToCover } from '../graph/refs.js';
+import { repeats } from '../graph/validate.js';
 import type { TransientSize } from '../graph/refs.js';
 import { countOf } from './count.js';
 import type { DeclaredCount } from './count.js';
 import type {
   BindingSpec,
   FrameGraph,
+  PassRepeat,
   PassSpec,
   PipelineSpec,
   RenderPassSpec,
@@ -1018,6 +1020,24 @@ export function declaredFrame(
     return { pipeline, draws: [{ vertices: FULLSCREEN_VERTICES }], ...attaches, ...said };
   });
 
+  const repeat = declared.repeat?.map(({ from, to, count: times }): PassRepeat => {
+    const round = `the times passes ${from} to ${to} go round`;
+    // A count is one or more everywhere else, and a run may be fed none or start with none.
+    // So a plain number goes to the rule about runs, which says what each may be.
+    const read = (what: string, written: DeclaredCount) => (typeof written === 'number' ? written : count(what, written));
+    if (typeof times !== 'object') return { from, to, count: read(round, times) };
+    return {
+      from,
+      to,
+      count: {
+        uniform: times.uniform,
+        max: read(`the most ${round}`, times.max),
+        default: read(`${round} by default`, times.default),
+      },
+    };
+  });
+  if (repeat) repeats({ id, passes, repeat });
+
   return {
     authored: 'wgsl',
     resources,
@@ -1035,5 +1055,6 @@ export function declaredFrame(
           }),
         }
       : {}),
+    ...(repeat && repeat.length > 0 ? { repeat } : {}),
   };
 }

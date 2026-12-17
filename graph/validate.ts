@@ -397,9 +397,9 @@ export function validate(graph: FrameGraph): void {
  *
  * A fixed count of 0 is refused, since a run that never happens is passes left out. A
  * count read from the feed may be 0, which is how a pass runs on some frames and not on
- * others.
+ * others. `declaredFrame` asks this too, so a run is refused where it is written.
  */
-function repeats(graph: FrameGraph): void {
+export function repeats(graph: Pick<FrameGraph, 'id' | 'passes' | 'repeat'>): void {
   const held: PassRepeat[] = [];
   for (const run of graph.repeat ?? []) {
     const { from, to, count } = run;

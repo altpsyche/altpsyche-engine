@@ -12,9 +12,9 @@ asking for it.
 ## Unreleased
 
 **A feature release when it goes: a buffer the card wrote can be read back, two buffers or two textures
-trade places on every backend that can hold them, and the two backends draw the same picture in places
-they did not.** The door gains `bufferNamed` and the `BufferReading` type, and no name moves, so no
-import line changes.
+trade places on every backend that can hold them, a run of passes can go round several times in a frame,
+and the two backends draw the same picture in places they did not.** The door gains `bufferNamed` and the
+types `BufferReading` and `PassRepeat`, and no name moves, so no import line changes.
 
 ### What you may have to change
 
@@ -51,6 +51,15 @@ It moves now. **`swap` also takes two buffers**, for particles, a running sum or
 `pairs` with `bytes` in place of `size`. WebGL 2 has no shader that writes a buffer and refuses that one
 by name. Each half takes `aliases`, which is how a later pass of the same frame reads what was just
 written.
+
+### Added: a run of passes goes round several times in one frame
+
+A solver, a blur or a simulation that takes several steps a frame had to write the same passes out that
+many times, and to change the number was another graph. `repeat: [{ from: 0, to: 1, count: 20 }]` says it
+once, on a graph and in a declaration. **The count may come from the uniforms you feed**, as
+`{ uniform: 'u_iterations', max: 40, default: 20 }`, and then it changes every frame and compiles nothing.
+0 skips the run. `cost` prices it at `max`, or at the count in a feed you hand it as a third argument. Both
+backends play it. The type is `PassRepeat`.
 
 ### Added: `BindingSpec.sampler`
 

@@ -722,12 +722,13 @@ export interface RenderPassSpec {
    *
    * A device without the optional feature for it draws this pass anyway and
    * leaves the buffer as it found it, since a picture that arrives untimed is
-   * still the picture. */
+   * still the picture. In a run that repeats, the times are the last time round's. */
   timed?: BufferHandle;
   /** The buffer the count of samples this pass's draw got through lands in,
    * absent for a pass nobody counted. It is the answer to how much of what was
    * drawn came out in front of everything else, so it falls as a nearer surface
-   * covers it and it is the one reading here that no picture shows.
+   * covers it and it is the one reading here that no picture shows. In a run that
+   * repeats, the count is the last time round's.
    *
    * It sits on the drawn pass rather than beside the times, because the card
    * counts what one draw got through and takes the times over a whole pass. */

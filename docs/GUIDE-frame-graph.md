@@ -366,6 +366,61 @@ name**: the source declares `var<storage, read> latest` at a binding of its own,
 `aliases: { write: ['latest'] }`. A pair of textures takes the same field, naming a `texture_2d`. A pair of textures draws on both backends and a pair of
 buffers on WebGPU alone.
 
+**A run of passes may go round several times in a frame**, which is how a solver iterates and how a blur
+gets wider. `repeat` says which passes, by their place in the list, and how many times:
+
+```ts
+import { cost, declaredFrame } from '@altpsyche/engine';
+
+const RELAX = `
+const CELLS = 256u;
+@group(0) @binding(0) var<storage, read_write> a: array<f32, CELLS>;
+@group(0) @binding(1) var<storage, read_write> b: array<f32, CELLS>;
+
+fn beside(at: u32) -> vec2<u32> { return vec2<u32>(max(at, 1u) - 1u, min(at + 1u, CELLS - 1u)); }
+
+@compute @workgroup_size(64)
+fn there(@builtin(global_invocation_id) at: vec3<u32>) {
+  let near = beside(at.x);
+  let held = at.x == 0u; // one end is kept at 1, and the rest warms from it
+  b[at.x] = select((a[near.x] + a[near.y]) * 0.5, 1.0, held);
+}
+
+@compute @workgroup_size(64)
+fn back(@builtin(global_invocation_id) at: vec3<u32>) {
+  let near = beside(at.x);
+  a[at.x] = (b[near.x] + b[near.y]) * 0.5;
+}
+
+@fragment
+fn shade() -> @location(0) vec4<f32> { return vec4<f32>(a[0], a[128], a[255], 1.0); }
+`;
+
+const relaxing = declaredFrame('relax', RELAX, {
+  buffers: [
+    { name: 'a', bytes: 'CELLS * 4' },
+    { name: 'b', bytes: 'CELLS * 4' },
+  ],
+  passes: [
+    { pipeline: 'there', groups: { cover: ['CELLS'] } },
+    { pipeline: 'back', groups: { cover: ['CELLS'] } },
+    { pipeline: 'shade' },
+  ],
+  repeat: [{ from: 0, to: 1, count: { uniform: 'u_iterations', max: 40, default: 20 } }],
+});
+cost(relaxing, { width: 800, height: 600 }).passes; // 81, the most it may run
+cost(relaxing, { width: 800, height: 600 }, { u_iterations: 8 }).passes; // 17
+```
+
+Feed `u_iterations` with the other uniforms and the number may change every frame with nothing compiled
+again. The shader does not have to declare it. A count of 0 skips the run, so a pass that runs on some
+frames and not on others is a run of one with a `max` of 1. Give `count` a plain number where it never
+changes.
+
+**Two passes that write for each other are the way to iterate**, as `there` and `back` are, since a pair
+in `pairs` trades places once a frame and not once an iteration. Every time round ends with the answer
+back in `a`, however many there were.
+
 **A sampled texture and a pre-filled buffer name their own bytes.** A texture the source samples
 declares `sampled: { format, source }` and a buffer filled before the frame runs declares
 `source` — a format and an address you supply, not the name of a generator this package holds.

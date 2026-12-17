@@ -5,8 +5,9 @@ import { validate } from '../graph/validate';
 import { frameStores, mergeGroups } from '../graph/attachments';
 import { cost } from '../graph/cost';
 import { passOrder, repeatCounts } from '../graph/repeats';
+import { declaredFrame } from '@altpsyche/engine';
+import type { DeclaredFrame } from '@altpsyche/engine';
 import { AGREEMENTS } from '../fixtures/agreement';
-import { createWebGL2Backend } from '../gpu/webgl2';
 import { createFrameRenderer } from '../gpu/renderer';
 import { createWebGPUBackend } from '../gpu/webgpu';
 import { createFakeGL } from './support/fake-gl';
@@ -268,5 +269,33 @@ describe('a count read from what a frame is fed', () => {
     renderer.resize(16, 16);
     expect(() => renderer.draw(adding(fed()), { u_steps: NaN })).toThrow(RangeError);
     expect(gpu.calls('submit')).toHaveLength(0);
+  });
+});
+
+describe('a repeat declared beside its passes', () => {
+  const SOURCE = `const ROUNDS = 6u;
+@group(0) @binding(0) var<storage, read_write> sum: array<u32, 4>;
+@compute @workgroup_size(1) fn add() { sum[0] += 1u; }
+@fragment fn shade() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }`;
+  const declared = (...repeat: NonNullable<DeclaredFrame['repeat']>) =>
+    declaredFrame('added', SOURCE, {
+      buffers: [{ name: 'sum', bytes: 16 }],
+      passes: [{ pipeline: 'add', groups: [1, 1, 1] }, { pipeline: 'shade' }],
+      repeat,
+    });
+
+  it('reaches the graph with every count worked out', () => {
+    expect(declared({ from: 0, to: 0, count: 'ROUNDS * 2' }).repeat).toEqual([{ from: 0, to: 0, count: 12 }]);
+    expect(declared({ from: 0, to: 0, count: { uniform: 'u_steps', max: 'ROUNDS', default: 0 } }).repeat).toEqual([
+      { from: 0, to: 0, count: { uniform: 'u_steps', max: 6, default: 0 } },
+    ]);
+    expect('repeat' in declared()).toBe(false);
+  });
+
+  it('is refused where it is declared, in the words a graph is refused in', () => {
+    expect(() => declared({ from: 0, to: 2, count: 3 })).toThrow('the frame for "added" repeats passes 0 to 2, and it has 2 passes');
+    expect(() => declared({ from: 0, to: 0, count: 0 })).toThrow('exactly 0 times, where a whole number from 1 is wanted');
+    expect(() => declared({ from: 0, to: 0, count: { uniform: 'u_steps', max: 'ROUNDS', default: 7 } })).toThrow('over its max of 6');
+    expect(() => declared({ from: 0, to: 0, count: 'TURNS' })).toThrow('TURNS');
   });
 });

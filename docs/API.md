@@ -282,6 +282,23 @@ trades places only with its own other half. On WebGPU the read half of an `r32fl
 `rg32float` or `rgba32float` pair is bound as unfilterable on a device without
 `float32-filterable`, so read it there with `textureLoad`.
 
+**`repeat` goes through a run of passes several times in one frame**, for a solver's iterations, a blur or a
+simulation that takes several steps:
+
+```ts
+FrameGraph.repeat?: PassRepeat[]      // { from, to, count }
+```
+
+`from` and `to` are places in `passes`, counted from 0 and both included. `count` is a whole number, or
+`{ uniform, max, default }` for one read every frame from the uniforms you feed. A fed count is rounded
+down and held between 0 and `max`, 0 skips the run, and a feed that leaves the name out gets `default`. A
+value that is no finite number throws a `RangeError` and that frame is not drawn. The shader need not
+declare the name, and changing the number compiles nothing. Both backends play it, and a declaration
+takes the same field with counts that may name a `const`. `validate` refuses by name a range that is
+reversed or outside the list, two that overlap, a fixed count of 0, and a pass that keeps what only a run
+the feed may skip wrote. A pass's `timed` and `visible` hold the last time round. A pair in `pairs` trades
+places once a frame and not once an iteration.
+
 **The dispatch count a compute pass carries:**
 
 ```ts
@@ -431,7 +448,8 @@ functions turn what a device reported into the capability set both readings take
 
 `cost` gives `passes`, `draws`, `dispatches`, `pipelineSwitches`, `bindSwitches`,
 `attachmentLoads`, `attachmentStores` and `transientBytes` at a size, before a pixel is drawn.
-`transientBytes` is what the frame's own scratch targets allocate; uploaded bytes are
+A run in `repeat` with a fed count is priced at its `max`. Pass the feed as the third argument to price
+the count it carries. `transientBytes` is what the frame's own scratch targets allocate; uploaded bytes are
 `Arena.traffic()`'s to report.
 
 `Capability` is fourteen names: `compute`, `storage-buffer`, `storage-buffer-readwrite`,

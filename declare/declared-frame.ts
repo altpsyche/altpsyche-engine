@@ -284,6 +284,16 @@ export interface DeclaredFrame {
       stencilClear?: number;
     };
   }[];
+  /** Runs of those passes that go round more than once before the frame goes on, each from
+   * one pass to another by its place in `passes`, counted from 0 and both included. The
+   * count is the declaration's own, or a number the frame is fed under the name `uniform`.
+   * A fed one is rounded down and held between 0 and `max`, 0 skips the run, and `default`
+   * is what a feed that leaves the name out gets. `PassRepeat` is what this becomes. */
+  repeat?: {
+    from: number;
+    to: number;
+    count: DeclaredCount | { uniform: string; max: DeclaredCount; default: DeclaredCount };
+  }[];
   /** Which texture or attachment holds the picture once every pass has run. A compute pass
    * writes a texture rather than an attachment, and a storage texture cannot be
    * the attachment of the pass writing it, so the frame says which one is the
