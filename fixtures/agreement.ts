@@ -36,6 +36,8 @@ export const SIDE = 16;
 
 export interface Agreement {
   name: string;
+  /** A frame drawn once on the same backend first, so what it leaves on shows. */
+  before?: FrameGraph;
   frame: FrameGraph;
   /** What each draw in turn is fed. The picture read is the last one's. */
   feeds: Record<string, UniformValue>[];
@@ -214,6 +216,29 @@ const stacked = (format: GPUTextureFormat): Agreement => {
   };
 };
 
+/** A frame whose one pass multiplies what it draws into its target and tests depth. */
+const mixing = (): FrameGraph => {
+  const multiply = { operation: 'add', srcFactor: 'dst', dstFactor: 'zero' } as const;
+  return frame('agree-mixing', {
+    resources: [target('rgba8unorm'), { kind: 'texture', size: { scale: 1 }, format: 'depth24plus', use: ['attachment'] }],
+    pipelines: [
+      pipeline('flat', 'cover', 'shade', {
+        targets: [{ format: 'rgba8unorm', blend: { color: multiply, alpha: multiply } }],
+        depth: { format: 'depth24plus', compare: 'less', write: true },
+      }),
+    ],
+    passes: [
+      {
+        pipeline: at(0),
+        draws: COVER,
+        colour: [{ resource: texture(0), clear: [1, 1, 1, 1] }],
+        depth: { resource: texture(1), clear: 1 },
+      },
+    ],
+    present: texture(0),
+  });
+};
+
 export const AGREEMENTS: Agreement[] = [
   through('rgba16float'),
   through('rgba32float'),
@@ -301,6 +326,18 @@ export const AGREEMENTS: Agreement[] = [
     }),
     feeds: [{ u_on: 0 }],
     expect: [0, 0, 0],
+  },
+  {
+    // Multiplied into the black a frame starts from, this colour would be black.
+    name: 'a frame that names no blend is not mixed by the frame before it',
+    before: mixing(),
+    frame: frame('agree-after-mixing', {
+      resources: [],
+      pipelines: [pipeline('flat', 'cover', 'shade')],
+      passes: [{ pipeline: at(0), draws: COVER }],
+    }),
+    feeds: [{}],
+    expect: [128, 64, 0],
   },
   {
     name: 'a timed pass draws where nothing can time it',

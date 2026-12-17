@@ -44,17 +44,18 @@ await page.goto(`http://127.0.0.1:${PORT}/`);
 await page.addScriptTag({ path: bundle });
 
 let failures = 0;
-for (const { name, frame, feeds, expect } of AGREEMENTS) {
+for (const { name, before, frame, feeds, expect } of AGREEMENTS) {
   // Bytes do not cross into a page, so each resource's contents go as an array.
   const contents = frame.resources.map((resource) => ('data' in resource && resource.data ? [...resource.data] : null));
   const read = await page.evaluate(
-    async ({ frame, contents, feeds, side }) => {
+    async ({ before, frame, contents, feeds, side }) => {
       frame.resources.forEach((/** @type {any} */ resource, /** @type {number} */ index) => {
         if (contents[index]) resource.data = new Uint8Array(contents[index]);
       });
       const canvasOf = () => Object.assign(document.createElement('canvas'), { width: side, height: side });
-      const middle = async (/** @type {any} */ backend, /** @type {any} */ graph) => {
+      const middle = async (/** @type {any} */ backend, /** @type {any} */ graph, /** @type {any} */ first) => {
         backend.resize(side, side);
+        if (first) backend.program(first).draw();
         const program = backend.program(graph);
         for (const feed of feeds) {
           program.setUniforms(feed);
@@ -76,7 +77,7 @@ for (const { name, frame, feeds, expect } of AGREEMENTS) {
       let webgpu;
       try {
         const options = { pixelsOnly: true, onRefused: (/** @type {string} */ said) => refused.push(said) };
-        webgpu = { pixel: await middle(window.createWebGPUBackend(canvasOf(), device, options), frame) };
+        webgpu = { pixel: await middle(window.createWebGPUBackend(canvasOf(), device, options), frame, before) };
       } catch (cause) {
         webgpu = told(cause);
       }
@@ -86,7 +87,8 @@ for (const { name, frame, feeds, expect } of AGREEMENTS) {
       let webgl2;
       try {
         const canvas = canvasOf();
-        const pixel = await middle(window.createWebGL2Backend(canvas, { pixelsOnly: true }), window.glslFrameOf(frame));
+        const first = before && window.glslFrameOf(before);
+        const pixel = await middle(window.createWebGL2Backend(canvas, { pixelsOnly: true }), window.glslFrameOf(frame), first);
         const raised = canvas.getContext('webgl2')?.getError();
         webgl2 = raised ? { error: `the context raised 0x${raised.toString(16)} over a pixel of ${pixel}` } : { pixel };
       } catch (cause) {
@@ -94,7 +96,7 @@ for (const { name, frame, feeds, expect } of AGREEMENTS) {
       }
       return { webgpu, webgl2 };
     },
-    { frame: /** @type {any} */ (frame), contents, feeds, side: SIDE }
+    { before: /** @type {any} */ (before), frame: /** @type {any} */ (frame), contents, feeds, side: SIDE }
   );
 
   for (const [backend, got] of Object.entries(read)) {

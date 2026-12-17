@@ -740,10 +740,7 @@ export function createWebGL2Backend(
       gl.linkProgram(program);
       encoder = { program, scale: gl.getUniformLocation(program, 'u_scale') };
     }
-    // What the last pass left on would clip this draw or mix it.
-    gl.disable(gl.BLEND);
-    gl.disable(gl.DEPTH_TEST);
-    gl.disable(gl.STENCIL_TEST);
+    // Every test is off by here: the frame turns off what its passes left on first.
     gl.bindFramebuffer(gl.FRAMEBUFFER, onto.framebuffer);
     gl.viewport(0, 0, onto.width, onto.height);
     gl.useProgram(encoder.program);
@@ -2075,6 +2072,15 @@ export function createWebGL2Backend(
           // frame that does not. Ending every frame with the test off closes that
           // without a second rule.
           gl.disable(gl.SCISSOR_TEST);
+          // **Blend, depth and the mask end off for the same reason.** A frame that names
+          // none of them touches none of them, so one drawn next on this backend was mixed
+          // by this one's blend. They go off here, in the frame that turned them on, and
+          // not at the start of every frame, which would cost a frame that never blends
+          // three calls. **To reverse**, drop the two lines and have `showEncoded` turn
+          // them off for itself again. **What would change the answer**: a backend that
+          // remembers what is on and sets only what differs.
+          if (hasBlend) gl.disable(gl.BLEND);
+          if (hasDepthStencil) for (const test of [gl.DEPTH_TEST, gl.STENCIL_TEST]) gl.disable(test);
           // The picture the frame names is landed on the surface by blitting its
           // texture onto it, where the passes drew into textures rather than the
           // frame's own target. A frame whose last pass drew the frame directly

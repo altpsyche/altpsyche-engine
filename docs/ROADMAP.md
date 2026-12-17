@@ -4706,12 +4706,16 @@ FAIL on `nvidia / blackwell`. Of the eleven presets drawn on both backends, nine
 step 4 changed moved a preset on this card. **What it could not see**: the gate draws the corpus and none of the small
 frames in `fixtures/agreement.ts`, so the differences this item closed have been read on the software renderer alone.
 
+**Landed after it on 2026-12-17: a frame turns off the blend, depth test and mask it turned on.** A program that names
+none of them touches none of them, so on WebGL 2 one drawn after a frame that blended was mixed by that frame's blend.
+`node gates/agree.mjs` has a frame pair for it, which read `0,0,0` for `128,64,0` on WebGL 2 before and is right after,
+34 of 34 readings over 17 frames. **Only the blend was seen in a picture**: a frame with no depth attachment passes a
+depth test left on, so that half and the mask are held by `tests/webgl2-state-after-frame.test.ts` on the double.
+
 **Seen and left out**, each read off the source and not run unless it says so:
 
 - **A pair that swaps could be drawn on WebGL 2**, by turning the pass's targets, what it samples and what is presented.
 - **A depth test on the frame itself could be too**, with a depth renderbuffer on the backend's own surface.
-- **Blend and depth stay on after a frame that used them.** A program that names no blend touches no blend state, so
-  one drawn after it on the same WebGL 2 backend may mix with what was there.
 - **A 32-bit float texture read through a smooth sampler, or given a ladder, needs a filterable feature** on either
   backend, and `refusal` does not name it.
 - **`rg11b10ufloat` as a target is an optional WebGPU feature**, and `refusal` counts it as core.
