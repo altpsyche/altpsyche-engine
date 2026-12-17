@@ -114,6 +114,55 @@ describe('the textures a swapping frame owns', () => {
     }
   });
 
+  it('gives both halves the flag for being copied out of, since the picture is in either', () => {
+    const { gpu, backend } = backendOver();
+    const program = backend.program(stateFrame({ present: texture(2) }));
+    const flags = () =>
+      gpu
+        .calls('createTexture')
+        .filter((call) => JSON.stringify(call.size) === '[256,256]')
+        .map((call) => ((call.usage as number) & GPUTextureUsage.COPY_SRC) !== 0);
+    expect(flags()).toEqual([true, true]);
+
+    // What the flag is for: every texture the frame copies its picture out of.
+    program.draw();
+    program.draw();
+    const from = new Set(gpu.calls('copyTextureToTexture').map((call) => call.from));
+    expect([...from].sort()).toEqual(['texture1', 'texture2']);
+  });
+
+  it('gives each half what its partner is used for, where the two declare one use each', () => {
+    const { gpu, backend } = backendOver();
+    const frame = stateFrame();
+    backend.program({
+      ...frame,
+      resources: [
+        frame.resources[0]!,
+        { ...PAIR(), use: ['sample'] },
+        { ...PAIR(), use: ['storage'] },
+        frame.resources[3]!,
+      ],
+    });
+
+    const pair = gpu.calls('createTexture').filter((call) => JSON.stringify(call.size) === '[256,256]');
+    const both = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
+    expect(pair.map((call) => call.usage)).toEqual([both, both]);
+  });
+
+  it('leaves a presented texture outside the pair its own flags and the pair theirs', () => {
+    const { gpu, backend } = backendOver();
+    const frame = stateFrame({ present: texture(4) });
+    backend.program({ ...frame, resources: [...frame.resources, { ...PAIR(), use: ['storage'] }] });
+
+    const made = gpu.calls('createTexture').filter((call) => JSON.stringify(call.size) === '[256,256]');
+    const both = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
+    expect(made.map((call) => call.usage)).toEqual([
+      both,
+      both,
+      GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC,
+    ]);
+  });
+
   it('refuses a pair whose halves are not the same texture, rather than copying out of range', () => {
     const { backend } = backendOver();
     const frame = stateFrame();

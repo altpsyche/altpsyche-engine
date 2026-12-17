@@ -15,7 +15,7 @@ consuming site recorded as its D118 and which put this file here in the first pl
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
-1. **Defects**: item 30, with 28 and 29 landed. Each draws something wrong or fails without saying so. They change no name on the
+1. **Defects**: item 30 from its step 2, with 28 and 29 landed. Each draws something wrong or fails without saying so. They change no name on the
    door, so they could ship as a fix release, which is Siva's call.
 2. **Making `refusal` true**: item 31. The items after it add refusals to the same place.
 3. **Features**: item 27, then 25, then 26, then the decision in 37.
@@ -4366,7 +4366,9 @@ may do its job.
 3. **`swap` takes a pair of buffers, both of them read-write.** A read-only pair is refused, since neither half could
    ever change. WebGL 2 refuses a buffer pair through the capability a written buffer already implies. A half may not
    carry first contents of its own until something needs it, because `refill` writes by index and would write the
-   wrong half after an odd turn. The measurement: the node tests added and the suite's total.
+   wrong half after an odd turn. Each half is made with the uses of both, as item 30 step 1 did for textures: one
+   named by `timed`, `visible` or `indirect` is already refused by step 1 here, so what is left is checked rather than
+   assumed. The measurement: the node tests added and the suite's total.
 4. **`declaredFrame` takes buffer names in `pairs`.** The measurement: a fixture whose buffer pair counts frames, read
    back through item 27's door in `gate:browser`.
 
@@ -4573,7 +4575,7 @@ caller gets none.
 
 ## Item 30 — the WebGPU path assumes the frame's size and format, and the clock counts time nobody saw
 
-**Opened on 2026-12-17, planned and not worked.** Four defects of one size, read off the source, the first also on the
+**Opened on 2026-12-17. Step 1 landed the same day, and steps 2 to 4 are not worked.** Four defects of one size, read off the source, the first also on the
 recording double.
 
 - **A presented pair copies from a texture that cannot be copied.** Only the half `present` names is made with
@@ -4589,6 +4591,10 @@ recording double.
 
 1. **Both halves of a pair carry the uses of both.** Buffers as well as textures. The measurement: a node test on the
    flags, and a presented pair drawn for four frames in `gate:browser` with no device error.
+   **Landed on 2026-12-17, for textures.** A pair adding 10 to red each frame read 10, 10, 10, 10 in the pinned browser
+   and reads 10, 20, 30, 40. It was wider than this entry said: a half also lacked its partner's `use`, so a pair
+   declared `sample` on one half and `storage` on the other was refused on its second frame. **Buffers are not in it**,
+   since `validate` refuses a pair of them and nothing could have run the code. They go to item 25 step 3.
 2. **A copy and a scissor read the texture's own size, and a `present` that is not the frame's size and format is
    refused by `validate`.** The measurement: node tests for a target larger than the frame and for the refusal.
 3. **An `OffscreenCanvas` is presented to.** A caller that only reads pixels says so, rather than the backend guessing

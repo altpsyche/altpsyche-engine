@@ -848,6 +848,57 @@ export function createWebGPUBackend(
         // counted only an attachment, and a storage texture is written every frame,
         // so a ladder over one is as stale as a ladder over an attachment.
 
+        // Which resource each index trades places with, if any. A pair is written by
+        // one pass and read by the next frame's, so the two textures swap between
+        // frames and the shader is handed one to read and one to write without ever
+        // learning which of them it got.
+        const partner = new Map<number, number>();
+        for (const [one, other] of frame.swap ?? []) {
+          const oneIndex = indexOf(one);
+          const otherIndex = indexOf(other);
+          const first = declared.find((entry) => entry.index === oneIndex);
+          const second = declared.find((entry) => entry.index === otherIndex);
+          if (!first || !second) {
+            throw new Error(
+              `the frame for "${frame.id}" swaps resource ${!first ? oneIndex : otherIndex}, which is no texture it declares`
+            );
+          }
+          // Both halves are the same shape, since the picture is read out of
+          // whichever of them the frame ended on and either may be the one a pass
+          // wrote. Refused here rather than left to a copy the card reports as out
+          // of range on the frames that swap and not on the frames that do not.
+          const shape = (resource: TextureResource) => `${sizeKey(resource.size)} ${resource.format}`;
+          if (shape(first.resource) !== shape(second.resource)) {
+            throw new Error(
+              `the frame for "${frame.id}" swaps resource ${oneIndex} and resource ${otherIndex}, which are not the same texture`
+            );
+          }
+          partner.set(oneIndex, otherIndex);
+          partner.set(otherIndex, oneIndex);
+        }
+
+        /** What a texture is made able to do, which for half of a pair is what either
+         * half is asked for (item 30). The halves trade places every frame, so a pass
+         * binds, writes or copies out of each of them in turn, and a half carrying only
+         * its own flags is refused on the second frame and not on the first. Contents
+         * and a ladder are not in here, since both are written into the one texture that
+         * declares them, when it is made.
+         *
+         * Textures alone, because `validate` refuses a pair of buffers. **To reverse**:
+         * read `index` and nothing else. **What would change the answer**: `validate`
+         * refusing halves that declare different uses, which leaves `present` as the one
+         * thing a partner can be missing. */
+        const flagsFor = (index: number): number => {
+          const other = partner.get(index);
+          return declared
+            .filter((one) => one.index === index || one.index === other)
+            .flatMap((one) => [
+              one.index === shownIndex ? GPUTextureUsage.COPY_SRC : 0,
+              ...one.resource.use.map((use) => USES[use]),
+            ])
+            .reduce((mask, flag) => mask | flag, 0);
+        };
+
         const build = (which: (resource: TextureResource) => boolean) => {
           for (const { index, resource } of declared) {
             if (!which(resource)) continue;
@@ -864,14 +915,12 @@ export function createWebGPUBackend(
                 // end of the frame, so that one is readable on top of whatever the
                 // passes do with it, and a texture arriving with contents is copied
                 // into once before anything reads it.
-                usage: resource.use.reduce(
-                  (mask, use) => mask | USES[use],
-                  (index === shownIndex ? GPUTextureUsage.COPY_SRC : 0) |
-                    (resource.data ? GPUTextureUsage.COPY_DST : 0) |
-                    // Every level below the first is drawn rather than uploaded, so a
-                    // texture carrying a ladder is an attachment as well as a picture.
-                    (levels > 1 ? GPUTextureUsage.RENDER_ATTACHMENT : 0)
-                ),
+                usage:
+                  flagsFor(index) |
+                  (resource.data ? GPUTextureUsage.COPY_DST : 0) |
+                  // Every level below the first is drawn rather than uploaded, so a
+                  // texture carrying a ladder is an attachment as well as a picture.
+                  (levels > 1 ? GPUTextureUsage.RENDER_ATTACHMENT : 0),
               });
             // A texture that follows the frame is freed and remade on every resize,
             // which is the arena's `resize`: the old slot's contents go with it and
@@ -940,35 +989,6 @@ export function createWebGPUBackend(
         }
 
         const { pipelines, wired } = buildPipelines(device, frame, compiled, geometryOf, fullscreen, pipelineCache);
-
-        // Which resource each index trades places with, if any. A pair is written by
-        // one pass and read by the next frame's, so the two textures swap between
-        // frames and the shader is handed one to read and one to write without ever
-        // learning which of them it got.
-        const partner = new Map<number, number>();
-        for (const [one, other] of frame.swap ?? []) {
-          const oneIndex = indexOf(one);
-          const otherIndex = indexOf(other);
-          const first = declared.find((entry) => entry.index === oneIndex);
-          const second = declared.find((entry) => entry.index === otherIndex);
-          if (!first || !second) {
-            throw new Error(
-              `the frame for "${frame.id}" swaps resource ${!first ? oneIndex : otherIndex}, which is no texture it declares`
-            );
-          }
-          // Both halves are the same shape, since the picture is read out of
-          // whichever of them the frame ended on and either may be the one a pass
-          // wrote. Refused here rather than left to a copy the card reports as out
-          // of range on the frames that swap and not on the frames that do not.
-          const shape = (resource: TextureResource) => `${sizeKey(resource.size)} ${resource.format}`;
-          if (shape(first.resource) !== shape(second.resource)) {
-            throw new Error(
-              `the frame for "${frame.id}" swaps resource ${oneIndex} and resource ${otherIndex}, which are not the same texture`
-            );
-          }
-          partner.set(oneIndex, otherIndex);
-          partner.set(otherIndex, oneIndex);
-        }
 
         /** The resource a binding points at on this turn of the frame, which is the
          * partner of what the source wrote on every other one. */

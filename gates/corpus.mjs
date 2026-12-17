@@ -508,6 +508,91 @@ if (!paired) {
   }
 }
 
+/**
+ * A pair that is itself the picture, drawn for four frames and read back (item 30).
+ *
+ * `core-pairs` draws its counts through a later pass, so neither half is ever copied
+ * out of. Here the half just written is presented, and each half declares only the use
+ * the source puts it to: one is sampled and the other stored into. After the first
+ * frame the two have traded places, so a card holding either to its own half's flags
+ * refuses the second frame. Red goes up by 10 of 255 a frame, so the four read
+ * 10, 20, 30, 40, and a refused frame leaves the number before it standing.
+ *
+ * Written here rather than in the corpus because a source read by `declaredFrame`
+ * gives both halves both uses, which is half of what this has to leave out.
+ */
+const PRESENTED = `@group(0) @binding(0) var was: texture_2d<f32>;
+@group(0) @binding(1) var now: texture_storage_2d<rgba8unorm, write>;
+
+@compute @workgroup_size(8, 8)
+fn step(@builtin(global_invocation_id) cell: vec3<u32>) {
+  let at = vec2<i32>(cell.xy);
+  let held = textureLoad(was, at, 0).r;
+  textureStore(now, at, vec4<f32>(held + 10.0 / 255.0, 0.0, 0.0, 1.0));
+}`;
+const half = (/** @type {string} */ use) => ({ kind: 'texture', size: { scale: 1 }, format: 'rgba8unorm', use: [use] });
+const presentedPair = {
+  id: 'presented-pair-probe',
+  authored: 'wgsl',
+  resources: [half('sample'), half('storage')],
+  modules: [{ name: 'wgsl', wgsl: PRESENTED }],
+  pipelines: [
+    {
+      kind: 'compute',
+      compute: { module: 0, entry: 'step' },
+      workgroup: [8, 8, 1],
+      bindings: [
+        { group: 0, binding: 0, resource: 0, visibility: ['compute'] },
+        { group: 0, binding: 1, resource: 1, visibility: ['compute'] },
+      ],
+    },
+  ],
+  passes: [{ pipeline: 0, groups: [Math.ceil(W / 8), Math.ceil(H / 8), 1] }],
+  swap: [[0, 1]],
+  present: 1,
+};
+const shownPair = await page.evaluate(
+  async ({ frame, W, H }) => {
+    const device = await window.requestWebGPUDevice();
+    if (!device) return { error: 'no WebGPU adapter, the browser needs --enable-unsafe-webgpu' };
+    /** @type {string[]} */
+    const refusals = [];
+    device.addEventListener('uncapturederror', (event) => refusals.push(String(/** @type {any} */ (event).error.message)));
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const backend = window.createWebGPUBackend(canvas, device);
+    if (!backend) return { error: 'no webgpu context' };
+    backend.resize(W, H);
+    /** @type {number[]} */
+    const reds = [];
+    try {
+      const program = backend.program(/** @type {any} */ (frame));
+      for (let i = 0; i < 4; i++) {
+        program.draw();
+        const px = await backend.readPixels();
+        reds.push(px[(Math.floor(H / 2) * W + Math.floor(W / 2)) * 4]);
+      }
+      program.dispose();
+    } catch (e) {
+      return { error: String(/** @type {any} */ (e).message || e).slice(0, 300) };
+    }
+    backend.dispose();
+    return { reds, refusals };
+  },
+  { frame: presentedPair, W, H }
+);
+{
+  const reds = (shownPair.reds ?? []).join(', ');
+  const refused = shownPair.error ?? shownPair.refusals?.[0]?.replace(/\s+/g, ' ').slice(0, 300);
+  if (refused || reds !== '10, 20, 30, 40') {
+    console.log(`FAIL a presented pair over four frames  red read ${reds || 'nothing'}, expected 10, 20, 30, 40${refused ? `  ${refused}` : ''}`);
+    failures++;
+  } else {
+    console.log(`PASS a presented pair over four frames  red read ${reds}, with no device error`);
+  }
+}
+
 await browser.close();
 host.close();
 rmSync(staging, { recursive: true, force: true });
