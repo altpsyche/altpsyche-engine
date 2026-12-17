@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { refusal, webgl2Capabilities, webgpuCapabilities } from '@altpsyche/engine';
-import type { BufferHandle, Capability, DeviceCapabilities, FrameGraph, PipelineHandle, TextureHandle } from '@altpsyche/engine';
+import type { BufferHandle, Capability, DeviceCapabilities, FrameGraph, PipelineHandle, TextureHandle, WgslFrameGraph } from '@altpsyche/engine';
+import { AGREEMENTS } from '../fixtures/agreement';
+import { createWebGL2Backend } from '../gpu/webgl2';
+import { createWebGPUBackend } from '../gpu/webgpu';
+import { glslFrameOf } from '../toy/frame';
+import { createFakeGL } from './support/fake-gl';
+import { createFakeGPU } from './support/fake-gpu';
 import { webgl2Attribute } from '../graph/webgl2-formats';
 import { CAPABILITY_FIXTURES } from '../fixtures/capability-fixtures';
 import { corpusFrame } from './support/fixture';
@@ -193,6 +199,32 @@ describe('the corpus, with nothing declared', () => {
   });
 });
 
+/** The claim itself: a graph `refusal` is silent about is one the backend builds and
+ * draws. Both doubles accept every call, so what this holds is the throws this package
+ * makes for itself. What the pixels come to is `gates/agree.mjs`'s and the corpus's. */
+describe('a graph that refusal is silent about builds', () => {
+  const FRAMES: [string, FrameGraph][] = [
+    ...CAPABILITY_FIXTURES.map((one) => [one.id, corpusFrame(one.id)] as [string, FrameGraph]),
+    ...AGREEMENTS.map(({ name, frame }) => [name, frame] as [string, FrameGraph]),
+  ];
+
+  it.each(FRAMES)('%s', (_name, frame) => {
+    const gpu = createFakeGPU();
+    if (refusal(frame, { backend: 'webgpu', capabilities: webgpuCapabilities([]) }) === null) {
+      const backend = createWebGPUBackend(gpu.canvas, gpu.device, { pixelsOnly: true })!;
+      expect(() => backend.program(frame).draw()).not.toThrow();
+    }
+    const gl = createFakeGL();
+    const capabilities = webgl2Capabilities(['EXT_color_buffer_float']);
+    // A frame with no translation is `selectBackend`'s to refuse, which is not asked here.
+    const translated = glslFrameOf(frame as WgslFrameGraph);
+    if (refusal(frame, { backend: 'webgl2', capabilities }) === null && translated) {
+      const backend = createWebGL2Backend(gl.canvas, { pixelsOnly: true })!;
+      expect(() => backend.program(translated).draw()).not.toThrow();
+    }
+  });
+});
+
 /** What no WebGL 2 device has a place for, named off the graph. WebGPU is asked the same
  * question each time, so a refusal here is the backend's. */
 describe('refusal names what WebGL 2 has no place for', () => {
@@ -236,6 +268,10 @@ describe('refusal names what WebGL 2 has no place for', () => {
         pipelines: [render({ samples: 4 })],
         passes: [{ pipeline: PIPELINE, draws, colour: [colour(0), colour(1)] }],
       },
+    ],
+    [
+      'two textures that swap (resources 0 and 1)',
+      { resources: [held('rgba8unorm'), held('rgba8unorm')], swap: [[0 as TextureHandle, 1 as TextureHandle]] },
     ],
     [
       'a vertex attribute in unorm8x4-bgra (resource 0)',

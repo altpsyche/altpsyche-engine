@@ -815,6 +815,10 @@ export function createWebGL2Backend(
       // what it binds.
       const translated = frame.framebufferOrigin === 'top-left';
 
+      // `refusal` names a swap before a build, so this is reached by a caller that took
+      // the backend directly. It drew the pair's first half every frame and said nothing.
+      if (frame.swap?.length) throw new Error(`the frame for "${frame.id}" swaps two textures between frames, which this backend does not`);
+
       // The per-draw uniform buffers this frame's pipelines slice, one record a
       // draw reached by the byte offset it names (item 27). A per-draw slice is a
       // uniform bound with a dynamic offset, which GLSL ES 3.00 has where it has no

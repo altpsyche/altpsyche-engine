@@ -143,6 +143,7 @@ resource or the pipeline that asks:
   stencil format draws, and so do the float ones and the unsigned normalised ones of 8 and 10 bits.
 - Contents for a `bgra8unorm` texture, whose bytes it would read in the other order.
 - A shader reading a depth texture.
+- A pair of textures in `swap`, which trade places between frames.
 - A depth test on a pass that draws the frame itself. Give the pass a `colour` texture and
   `present` it.
 - Several samples a pixel in a pass that writes several colours.
