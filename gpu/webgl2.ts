@@ -36,7 +36,7 @@ import {
   resourceOf,
 } from '../graph/types.js';
 import type { RendererOptions } from './renderer.js';
-import type { ResourceHandle, TextureHandle, VertexHandle } from '../graph/handles.js';
+import type { BufferHandle, ResourceHandle, TextureHandle, VertexHandle } from '../graph/handles.js';
 import { indexOf } from '../graph/handles.js';
 
 /** The blend one pass draws under, in the card's own fields (item 11). One state
@@ -2107,6 +2107,24 @@ export function createWebGL2Backend(
           // now holds it and this is the one place it reaches the screen. A caller
           // that only reads pixels reads the surface, so its canvas is left alone.
           if (!pixelsOnly) present(onto);
+        },
+
+        async readBuffer(buffer: BufferHandle, { offset, length }: { offset: number; length: number }) {
+          // Nothing on this card writes a buffer, so what one holds is what it was filled
+          // with, and one that was handed nothing reads as zeros. That is what WebGPU
+          // answers for a buffer no pass has written, such as one only `timed` names.
+          const bytes = new ArrayBuffer(length);
+          const held = storageGLBuffers.get(indexOf(buffer));
+          const filled = refillable.get(indexOf(buffer))?.bytes ?? 0;
+          const there = Math.min(length, filled - offset);
+          if (held && there > 0) {
+            // A target no draw binds to, so no draw's own binding is moved.
+            gl.bindBuffer(gl.COPY_READ_BUFFER, held);
+            gl.getBufferSubData(gl.COPY_READ_BUFFER, offset, new Uint8Array(bytes, 0, there));
+            gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+          }
+          // A lost context writes nothing into those bytes and raises nothing.
+          return gl.isContextLost() ? null : bytes;
         },
 
         dispose() {

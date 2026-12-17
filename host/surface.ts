@@ -9,9 +9,12 @@
  * There is no React here. The hook that binds a surface to a component is the
  * only file in this stack that imports it.
  */
+import type { BufferHandle } from '../graph/handles.js';
+import type { BufferReading } from '../graph/reading.js';
 import type { BackendName, FrameGraph, UniformValue } from '../graph/types.js';
 import { heldFrameKey } from '../pipeline/cache.js';
 import { createFrameRenderer, handedInAgain, PROGRAM_CACHE_LIMIT, submit, type FrameRenderer, type RendererOptions } from '../gpu/renderer.js';
+import type { Range } from '../resource/arena.js';
 
 export interface SurfaceOptions extends RendererOptions {
   /** Read once per frame rather than passed once, because the values a page
@@ -136,6 +139,17 @@ export interface Surface {
    * disposed, so there is nothing to read. See the decision above for why this
    * is a method and not an accessor onto the renderer underneath. */
   read(): Promise<Uint8Array | null>;
+  /** The bytes a buffer of the graph now showing held after the last frame drawn, and the
+   * number of that frame, which is `FrameRenderer.readBuffer` with the graph filled in.
+   *
+   * **Unlike `read` it draws nothing and stalls nothing**: a drawn frame may have been
+   * timed or counted, and drawing another to find out would measure that one. So it can
+   * be called from a running page. A surface that has drawn nothing yet refuses.
+   *
+   * Null means the card has gone or the surface was disposed. A read already waiting when
+   * the surface is disposed, resized or given another graph still answers, for the graph
+   * it was asked of. */
+  readBuffer(buffer: BufferHandle, range?: Range): Promise<BufferReading | null>;
   /**
    * **Moves the clock to `seconds`**, which is the value `uniforms` is handed on
    * every frame after it. A stopped surface draws one frame there straight away,
@@ -423,6 +437,10 @@ export async function createSurface(
       // the next tick draws over it. The row-stride arithmetic that makes the
       // top row first is `Backend.readPixels`'s and is not repeated here.
       return await renderer.frame(current, options.uniforms(elapsed));
+    },
+    async readBuffer(buffer, range) {
+      if (!renderer || lost) return null;
+      return await renderer.readBuffer(current, buffer, range);
     },
     resize(w, h) {
       width = w;

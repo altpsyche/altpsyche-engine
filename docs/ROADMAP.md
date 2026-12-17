@@ -4474,6 +4474,14 @@ cast each.
    disposed, resized or given another graph resolve rather than hang. The double's `device.lost` never resolves today,
    so the test of a lost card extends it. The step settles how a caller that wrote names in `declaredFrame` gets a
    handle. The measurement: the node tests and the suite's total.
+   **Landed on 2026-12-17.** 19 node tests, and the suite reads 1,319 where it read 1,300. The rules about the graph
+   are in `graph/reading.ts` and neither backend states one. **How a name becomes a handle**: `declaredFrame` writes a
+   buffer's name on its `BufferResource`, and `bufferNamed(graph, name)` finds it. Reading names off the source, as
+   `reflect` does for uniforms, was refused because a buffer only `timed` fills is in no source. WebGL 2's own read
+   landed here and not in step 2, since a door one backend could not answer would have been a step to undo.
+   **Three things were settled on the way**: a graph the card refused is refused here too, since its zeros would read
+   as an answer; the most reads that wait at once is 16; and a read waiting when its surface is disposed hands over its
+   bytes, so null is for one asked afterwards or a card that went.
 2. **Both backends copy, and the staging buffer is reused.** The measurement: a counter buffer read back on WebGPU
    equal to the frames drawn, and a read-only buffer read back on WebGL 2 equal to what was uploaded. Headless, every
    `mapAsync` is refused once a canvas has been drawn to, so the surface's half runs on a detached canvas and the
@@ -4698,7 +4706,9 @@ before a driver is reached. This item makes that true.
 - Each difference listed above is either gone or refused by name.
 
 **Both hold as of 2026-12-17.** The first is 37 tests in `tests/refusal-reads-graph.test.ts`, one a preset and one a
-small frame, on both doubles; the corpus gate says the same on a real context, with its 7 skips each named. For the
+small frame, on both doubles; the corpus gate says the same on a real context, with its 7 skips each named. **The 21
+presets among those tests reach the WebGPU double alone**, read on 2026-12-17 under item 27: the frame that test builds
+carries no GLSL, so its WebGL 2 arm is skipped. The gate is what holds them there. For the
 second: the depth test on the frame itself is refused by name, and formats, samplers, the clear, `timed`, `reads`,
 names, whole numbers and the shared rules are gone, each in its own commit.
 

@@ -223,6 +223,12 @@ Generated geometry is the exception and names a `GeometryPrimitive`, because
 `GEOMETRY_PRIMITIVE` is on the door: a generator you can already reach is one a declaration may
 name.
 
+**A buffer's handle, from the name you declared it under:**
+
+```ts
+bufferNamed(frame: FrameGraph, name: string): BufferHandle
+```
+
 A pair declares no format. **Both halves take the format the source declares on the half it
 stores into**, since a `texture_2d<f32>` names none. `pairs` is a list and each entry becomes
 one swap on the graph, so a frame may carry several pairs in different formats, and each pair

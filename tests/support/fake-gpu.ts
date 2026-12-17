@@ -45,6 +45,13 @@ export interface FakeGPU {
    * refused with a message naming nothing a caller can act on. A test sets this
    * to hold the backend to what it says about that. */
   mapRefusal: Error | null;
+  /** Makes every map wait until `release`, as a card that has not caught up does. */
+  hold(): void;
+  release(): void;
+  /** Takes the device away: every map waiting or asked for later is refused, and
+   * `device.lost` resolves after them, which is the order that is hard to tell apart
+   * from a refusal of another kind. */
+  lose(): void;
   /** What the next shader module reports about itself. Empty means it compiled. */
   compilation: GPUCompilationMessage[];
   /** The calls this device finds invalid, each with the message it would give. A
@@ -185,11 +192,27 @@ export function createFakeGPU({ over }: { over?: HTMLCanvasElement } = {}): Fake
   // The answers a device would give, and nothing else. Every one of these is
   // reached through the recorder, so a call that is not written down here is a
   // call the recorder does not know about either.
+  let takenAway = false;
+  let sayLost: (info: GPUDeviceLostInfo) => void = () => {};
+  let holding = false;
+  let waiting: { resolve: () => void; reject: (cause: Error) => void }[] = [];
+  const aborted = () => new Error('the device was lost');
+  state.hold = () => (holding = true);
+  state.release = () => {
+    holding = false;
+    for (const one of waiting.splice(0)) one.resolve();
+  };
+  state.lose = () => {
+    takenAway = true;
+    for (const one of waiting.splice(0)) one.reject(aborted());
+    setTimeout(() => sayLost({ reason: 'unknown', message: 'gone' } as GPUDeviceLostInfo), 0);
+  };
+
   const bare = {
-    // A device that is never taken away. A caller reads this the moment it is
+    // Resolved by `lose` alone. A caller reads this the moment it is
     // handed a device, so a stand-in without one is a stand-in a surface cannot
     // be built over at all.
-    lost: new Promise<GPUDeviceLostInfo>(() => {}),
+    lost: new Promise<GPUDeviceLostInfo>((resolve) => (sayLost = resolve)),
 
     // A browser keeps its ceilings on the prototype of the object it hands back,
     // so an empty object over the state is what a report meets rather than the
@@ -247,7 +270,9 @@ export function createFakeGPU({ over }: { over?: HTMLCanvasElement } = {}): Fake
       return {
         size: descriptor.size,
         async mapAsync() {
+          if (takenAway) throw aborted();
           if (state.mapRefusal) throw state.mapRefusal;
+          if (holding) await new Promise<void>((resolve, reject) => waiting.push({ resolve, reject }));
         },
         getMappedRange() {
           const range = (state.mapped.buffer as ArrayBuffer).slice(

@@ -780,6 +780,7 @@ export function declaredFrame(
     ...(declared.buffers ?? []).map(
       (buffer): ResourceSpec => ({
         kind: 'buffer',
+        name: buffer.name,
         bytes: count(`the buffer "${buffer.name}"`, buffer.bytes),
         // A buffer the source binds says whether the shader may write it, through
         // any of its names. One only a query resolves into is read by nobody on

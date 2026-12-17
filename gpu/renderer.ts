@@ -16,7 +16,11 @@
  * the values the others did: they were written separately and drifted.
  */
 import type { Backend, BackendName, DeviceReport, FrameGraph, UniformValue } from '../graph/types.js';
+import type { BufferHandle } from '../graph/handles.js';
+import { bytesToRead } from '../graph/reading.js';
+import type { BufferReading } from '../graph/reading.js';
 import { heldFrameKey } from '../pipeline/cache.js';
+import type { Range } from '../resource/arena.js';
 
 /** How many compiled programs one renderer keeps warm at once. A program owns
  * a set of card resources, so a renderer that never lets one go grows its card
@@ -25,6 +29,12 @@ import { heldFrameKey } from '../pipeline/cache.js';
  * path that accumulates, and this is the window of recent edits a reader can
  * step back to without waiting for a recompile. */
 export const PROGRAM_CACHE_LIMIT = 16;
+
+/** How many buffer reads one renderer waits on at once. Each holds a buffer on the card
+ * as long as what it reads until the card answers, so a caller asking every frame of a
+ * card that has fallen behind would grow them for ever. Sixteen is a quarter of a second
+ * at sixty frames a second, past which waiting longer helps nobody. */
+const READS_WAITING = 16;
 
 export interface FrameRenderer {
   readonly backend: BackendName;
@@ -46,6 +56,22 @@ export interface FrameRenderer {
    * an XR layer's target the compositor consumes, drawn without a read-back
    * stall (item 29). Absent, the frame lands only in the target and the canvas. */
   draw(shader: FrameGraph, uniforms: Record<string, UniformValue>, into?: GPUTexture): void;
+  /**
+   * The bytes a buffer of `shader` held after the last frame that drew it, and which
+   * frame that was. It draws nothing. The copy is asked for during the call, so frames
+   * drawn while you wait for it are not in it.
+   *
+   * `buffer` is the handle the graph names it by; `bufferNamed` finds one for a graph
+   * `declaredFrame` made. `range` is in bytes and whole fours, and absent is all of it.
+   *
+   * **Null means the card has gone or this renderer was disposed.** Anything the caller
+   * got wrong rejects with a sentence instead, and so does a seventeenth read asked for
+   * while sixteen wait. A read waiting when the renderer is disposed still answers.
+   *
+   * It is on both backends. WebGL 2 has no shader that writes a buffer, so there it hands
+   * back what the buffer was filled with, or zeros.
+   */
+  readBuffer(shader: FrameGraph, buffer: BufferHandle, range?: Range): Promise<BufferReading | null>;
   /** What the device behind this backend says about itself, which is every
    * ceiling it names and every optional part of its API it has. It is here
    * because a caller deciding whether a frame is drawable at all reads a ceiling
@@ -262,11 +288,16 @@ export async function createFrameRenderer(
   // key at the front where eviction takes it. So the current shader, drawn every
   // frame, can never be the one thrown out.
   //
-  // Each is held with the frame it was built from and whether the card refused it.
+  // Each is held with the frame it was built from, whether the card refused it and the
+  // number of the last frame it drew, 0 for none.
   const programs = new Map<
     string,
-    { program: ReturnType<Backend['program']>; from: FrameGraph; refused: boolean }
+    { program: ReturnType<Backend['program']>; from: FrameGraph; refused: boolean; drew: number }
   >();
+  // Every frame this renderer has drawn, and the buffer reads it is waiting on.
+  let frames = 0;
+  let waiting = 0;
+  let disposed = false;
   // Keyed on everything the compiled program is built from, which is `frameKey`'s
   // to decide: a program bakes in the frame's pipelines, resources and passes —
   // the pipeline state it compiles, the uniform block it lays a buffer out for, the
@@ -321,10 +352,11 @@ export async function createFrameRenderer(
       // `refill` writes only the arrays that are not already in the buffers, so a
       // page that does not move pays nothing for this line.
       cached.program.refill(shader);
-      return cached.program;
+      return cached;
     }
     const program = backend.program(shader);
-    programs.set(k, { program, from: shader, refused: false });
+    const held = { program, from: shader, refused: false, drew: 0 };
+    programs.set(k, held);
     // Over the limit means the one just added pushed past it, so the front of
     // the map is the least recently used and its card resources are handed back
     // rather than kept alive behind a key nothing will ask for again.
@@ -335,13 +367,14 @@ export async function createFrameRenderer(
         programs.delete(stalest);
       }
     }
-    return program;
+    return held;
   };
 
   const drawOne = (shader: FrameGraph, uniforms: Record<string, UniformValue>, into?: GPUTexture) => {
-    const program = programFor(shader);
-    program.setUniforms(uniforms);
-    program.draw(into);
+    const held = programFor(shader);
+    held.program.setUniforms(uniforms);
+    held.program.draw(into);
+    held.drew = ++frames;
   };
 
   const renderer: FrameRenderer = {
@@ -356,6 +389,33 @@ export async function createFrameRenderer(
       drawOne(shader, uniforms, into);
     },
 
+    async readBuffer(shader, buffer, range) {
+      if (disposed) return null;
+      const wanted = bytesToRead(shader, buffer, range);
+      const held = programs.get(heldFrameKey(shader));
+      // A refused program drew nothing, and its zeros would read as an answer.
+      if (!held || held.refused || held.drew === 0) {
+        throw new Error(
+          `the graph "${shader.id}" was asked for the bytes of buffer ${buffer}, and ${
+            held?.refused ? 'the graphics card refused it' : 'this renderer holds no frame of it drawn'
+          }`
+        );
+      }
+      if (waiting >= READS_WAITING) {
+        throw new Error(
+          `the graph "${shader.id}" was asked for the bytes of buffer ${buffer} with ${waiting} reads still waiting on the card; wait for one of them first`
+        );
+      }
+      const frame = held.drew;
+      waiting++;
+      try {
+        const bytes = await held.program.readBuffer(buffer, wanted);
+        return bytes && { bytes, frame };
+      } finally {
+        waiting--;
+      }
+    },
+
     report() {
       return backend.report();
     },
@@ -365,6 +425,7 @@ export async function createFrameRenderer(
     },
 
     dispose() {
+      disposed = true;
       for (const { program } of programs.values()) program.dispose();
       programs.clear();
       backend.dispose();

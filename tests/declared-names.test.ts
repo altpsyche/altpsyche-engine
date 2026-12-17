@@ -365,7 +365,7 @@ describe('one buffer bound under two names', () => {
 
   it('is one writable resource, read-only on the binding whose declaration is', () => {
     const made = frame();
-    expect(made.resources[1]).toEqual({ kind: 'buffer', bytes: 4096 * 16, access: 'read-write' });
+    expect(made.resources[1]).toEqual({ kind: 'buffer', name: 'written', bytes: 4096 * 16, access: 'read-write' });
     expect(made.pipelines[0]!.bindings).toEqual([
       { group: 0, binding: 0, resource: uniform(0), visibility: ['compute'] },
       { group: 0, binding: 1, resource: buffer(1), visibility: ['compute'] },

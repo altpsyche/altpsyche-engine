@@ -29,6 +29,7 @@ const CONSTANTS = {
   ARRAY_BUFFER: 0x8892,
   ELEMENT_ARRAY_BUFFER: 0x8893,
   UNIFORM_BUFFER: 0x8a11,
+  COPY_READ_BUFFER: 0x8f36,
   STATIC_DRAW: 0x88e4,
   DYNAMIC_DRAW: 0x88e8,
   // The draw modes a declared topology maps to (item 83): WebGL 2 draws all five
@@ -336,6 +337,12 @@ export function createFakeGL({ context = true } = {}): FakeGL {
   let samplers = 0;
   let boundFramebuffer: number | null = null;
 
+  /** Which buffer each target holds and the bytes each was given, so one read back
+   * answers with what was put in it. */
+  const bound = new Map<number, object | null>();
+  const contents = new WeakMap<object, Uint8Array>();
+  const bytesOf = (data: ArrayBufferView) => new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+
   /** Every uniform a program reports, flattened across its blocks in block order,
    * each carrying which block it sits in. A program with `blocks` set reports those
    * members; one with the legacy single `block` reports it as block 0, so a test
@@ -392,7 +399,19 @@ export function createFakeGL({ context = true } = {}): FakeGL {
       died('buffer', held);
       record('deleteBuffer');
     },
-    bindBuffer: (target: number) => record('bindBuffer', { target }),
+    bindBuffer: (target: number, held: object | null) => {
+      bound.set(target, held);
+      record('bindBuffer', { target });
+    },
+    /** A read past what was uploaded is an error a context raises and nothing is
+     * written, so the double refuses it. */
+    getBufferSubData: (target: number, offset: number, into: Uint8Array) => {
+      const held = contents.get(bound.get(target) as object);
+      if (!held || offset + into.byteLength > held.byteLength) throw new Error('INVALID_VALUE: the read runs past the buffer');
+      if (state.lostContext === 0) into.set(held.subarray(offset, offset + into.byteLength));
+      record('getBufferSubData', { target, offset, byteLength: into.byteLength });
+    },
+    isContextLost: () => state.lostContext > 0,
     /** Which winding counts as a front face (item 20). A frame translated from
      * WGSL carries naga's clip-space y negation, which reverses the order a
      * triangle's corners are traversed in, so the backend inverts this to match —
@@ -404,14 +423,17 @@ export function createFakeGL({ context = true } = {}): FakeGL {
      * backend is making is exactly that it does *not* respecify the store, and a
      * double that recorded both under one name could not show the difference. The
      * first byte is carried because it is what the refill tests move. */
-    bufferSubData: (target: number, offset: number, data: unknown) =>
+    bufferSubData: (target: number, offset: number, data: ArrayBufferView) => {
+      contents.get(bound.get(target) as object)?.set(bytesOf(data), offset);
       record('bufferSubData', {
         target,
         offset,
         bytes: data instanceof Uint8Array ? data.byteLength : undefined,
         first: data instanceof Uint8Array ? data[0] : undefined,
-      }),
-    bufferData: (target: number, data: unknown, usage: number) =>
+      });
+    },
+    bufferData: (target: number, data: ArrayBufferView, usage: number) => {
+      contents.set(bound.get(target) as object, bytesOf(data).slice());
       record('bufferData', {
         target,
         usage,
@@ -424,7 +446,8 @@ export function createFakeGL({ context = true } = {}): FakeGL {
         // index bytes reach the card (item 77); the block path hands a Float32Array
         // and reads it through `floats` instead.
         byteLength: (data as ArrayBufferView | undefined)?.byteLength,
-      }),
+      });
+    },
     bindBufferBase: (target: number, index: number) => record('bindBufferBase', { target, index }),
     bindBufferRange: (target: number, index: number, _buffer: unknown, offset: number, size: number) =>
       record('bindBufferRange', { target, index, offset, size }),

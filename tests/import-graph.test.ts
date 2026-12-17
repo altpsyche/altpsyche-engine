@@ -40,6 +40,7 @@ const SHIPPING = [
   'graph/blend.ts',
   'graph/webgl2-formats.ts',
   'graph/uniforms.ts',
+  'graph/reading.ts',
   'wgsl-samplers.ts',
   'declare/declared.ts',
   'declare/declared-frame.ts',

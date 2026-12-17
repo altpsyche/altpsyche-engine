@@ -185,6 +185,12 @@ async function mapForReading(buffer: GPUBuffer, presented: boolean): Promise<voi
   }
 }
 
+/** Whether the card has gone, asked after a map was refused. The browser reports a lost
+ * device through a promise of its own that may settle just after the map's, so one turn
+ * of the loop is given for it. */
+const gone = (device: GPUDevice): Promise<boolean> =>
+  Promise.race([device.lost.then(() => true), new Promise<boolean>((settle) => setTimeout(settle, 0, false))]);
+
 export function createWebGPUBackend(
   canvas: HTMLCanvasElement | OffscreenCanvas,
   device: GPUDevice,
@@ -1417,6 +1423,15 @@ export function createWebGPUBackend(
           if (judged || !hasArea()) return record(into);
           judged = true;
           watch.during(() => record(into));
+        },
+
+        async readBuffer(buffer: BufferHandle, range: { offset: number; length: number }) {
+          try {
+            return await arena.read(bufferHandles.get(indexOf(buffer)) as Handle, range);
+          } catch (cause) {
+            if (await gone(device)) return null;
+            throw cause;
+          }
         },
 
         // The arena handle a buffer resource was allocated under, so a caller

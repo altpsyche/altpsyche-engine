@@ -885,13 +885,13 @@ describe('a buffer the frame owns', () => {
     // uniform block 0, picture texture 1, counts buffer 2.
     const counts = planned().resources[2];
 
-    expect(counts).toEqual({ kind: 'buffer', bytes: 32, access: 'read-write' });
+    expect(counts).toEqual({ kind: 'buffer', name: 'counts', bytes: 32, access: 'read-write' });
   });
 
   it('carries whatever size the entry gives, since only the entry knows how many words a source needs', () => {
     const counts = planned({ buffers: [{ name: 'counts', bytes: 64 }] }).resources[2];
 
-    expect(counts).toEqual({ kind: 'buffer', bytes: 64, access: 'read-write' });
+    expect(counts).toEqual({ kind: 'buffer', name: 'counts', bytes: 64, access: 'read-write' });
   });
 
   it('is bound where its source binds it, on the pipeline whose stage reaches it', () => {
@@ -1052,11 +1052,13 @@ describe('a pass the card is asked to report on', () => {
     // took buffer 1, seen buffer 2.
     expect(resources[1]).toEqual({
       kind: 'buffer',
+      name: 'took',
       bytes: 16,
       access: 'read',
     });
     expect(resources[2]).toEqual({
       kind: 'buffer',
+      name: 'seen',
       bytes: 8,
       access: 'read',
     });
@@ -1238,6 +1240,7 @@ describe('a buffer of per-copy data read in a group of its own', () => {
     const copies = frame.resources[1];
     expect(copies).toEqual({
       kind: 'buffer',
+      name: 'copies',
       bytes: 64,
       access: 'read',
       source: 'core-perdraw-copies.buffer.bin',

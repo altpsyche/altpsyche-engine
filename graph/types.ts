@@ -296,6 +296,9 @@ export interface IndexResource {
  * whose layout says a buffer is written where the source only reads it. */
 export interface BufferResource {
   kind: 'buffer';
+  /** What its author calls it, which `declaredFrame` fills in and `bufferNamed` looks up.
+   * Nothing draws or binds by it: a pass and a binding name a buffer by its handle. */
+  name?: string;
   bytes: number;
   access: 'read' | 'read-write';
   /** Where its first contents come from, absent for a buffer that starts empty.
@@ -1089,6 +1092,11 @@ export interface Backend {
      * the canvas. A backend whose target is not a `GPUTexture` refuses a given
      * `into` by name (§17 decision 7, item 29). */
     draw(into?: GPUTexture): void;
+    /** The bytes one buffer holds after the last draw, or null where the card has gone.
+     * The copy is submitted during the call and not at the next draw, since there may
+     * never be one. `graph/reading.ts` has held the range to the buffer already. A
+     * buffer nothing was put in reads as zeros on both backends. */
+    readBuffer(buffer: BufferHandle, range: { offset: number; length: number }): Promise<ArrayBuffer | null>;
     dispose(): void;
   };
   resize(width: number, height: number): void;

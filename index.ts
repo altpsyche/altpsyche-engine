@@ -101,6 +101,10 @@ export {
   wgslDescription,
   wgslFrame,
 } from './toy/frame.js';
+// The handle of a buffer `declaredFrame` was given a name for, and what reading one
+// back hands over (item 27).
+export { bufferNamed } from './graph/reading.js';
+export type { BufferReading } from './graph/reading.js';
 export { reflect, missing, type Uniform } from './toy/reflect.js';
 export {
   componentsOf,
