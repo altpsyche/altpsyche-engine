@@ -1,5 +1,5 @@
 /**
- * What a WebGPU frame is drawn with: its shader modules, its pipelines, and the bind groups
+ * What a WebGPU frame is drawn with: its pipelines, the shader modules they are made of, and the bind groups
  * that hand each pipeline its resources (item 36 step 2).
  *
  * Modules and pipelines depend on nothing a program allocated, so a pipeline is kept in the
@@ -29,6 +29,9 @@ export type CachedPipeline = {
   pipeline: GPURenderPipeline | GPUComputePipeline;
   layouts: GPUBindGroupLayout[];
   bands: BindingSpec[][];
+  /** What the compiler said against each document it was made from, by its text, and null
+   * for one that compiled. */
+  said: Map<string, Promise<string | null>>;
 };
 
 /** Asked for rather than taking the browser's preferred format, so a frame read
@@ -50,59 +53,60 @@ function refusal(info: GPUCompilationInfo): string | null {
     .join('\n');
 }
 
-/** Every document of the frame is compiled, and each is asked about itself rather
- * than the pipeline being asked: a pipeline made from a module that did not
- * compile is invalid, and every later call on it reports the invalidity instead
- * of the reason for it. With more than one document the message has to say which,
- * so the module's name is what it is labelled with and what the refusal is
- * prefixed by. */
-export function compileModules(
-  device: GPUDevice,
-  frame: FrameGraph,
-  compiling: Promise<boolean>[],
-  onRefused?: (message: string, frame: FrameGraph) => void
-): Map<string, GPUShaderModule> {
-  // A map keyed by the document's text, so a pipeline resolves a stage to the
-  // module compiled for that text (item 99): a render pipeline carries its two
-  // stages' text on its own source and a compute pipeline names a `ModuleHandle`,
-  // and both resolve here by the text they carry. A document two pipelines share is
-  // compiled once — the same file feeding a WGSL frame's vertex and fragment is one
-  // text and one module. The device module carries the document's own name as its
-  // label, kept for the trace and the refusal message a reader typing WGSL needs.
-  const compiled = new Map<string, GPUShaderModule>();
-  // WebGPU compiles WGSL, so every document it is handed carries WGSL text; the
-  // backend guards a non-WGSL frame before here (item 94), and this narrows on the
-  // same discriminant so the field it reads is the one the language names.
-  if (frame.authored !== 'wgsl') return compiled;
-  const documents: { name: string; text: string }[] = [];
-  const seen = new Set<string>();
+/** One document the frame's pipelines run, and the name it goes by in this frame. */
+interface FrameDocument {
+  name: string;
+  text: string;
+}
+
+/** Every document the frame's pipelines name, each text once.
+ *
+ * A pipeline finds a stage by the text it carries (item 99): a render pipeline has its two
+ * stages' text on its own source and a compute pipeline names a `ModuleHandle`. The same
+ * file feeding a frame's vertex and fragment stages is one text and so one module. */
+function documentsOf(frame: FrameGraph): FrameDocument[] {
+  const documents = new Map<string, FrameDocument>();
   const take = (name: string, text: string): void => {
-    if (seen.has(text)) return;
-    seen.add(text);
-    documents.push({ name, text });
+    if (!documents.has(text)) documents.set(text, { name, text });
   };
-  for (const module of frame.modules) take(module.name, module.wgsl);
   for (const spec of frame.pipelines) {
-    if (spec.kind !== 'render') continue;
+    if (spec.kind === 'compute') {
+      const module = moduleOf(frame, spec.compute.module);
+      if (module) take(module.name, (module as { wgsl: string }).wgsl);
+      continue;
+    }
     // The two stage texts ride the source pair; the fetch keys ride the pipeline
     // (item 103). A fullscreen pipeline names no vertex stage.
     const pair = (spec.source as WgslRenderSource).wgsl;
     if (spec.vertex) take(spec.vertex.document, pair.vertex);
     take(spec.fragment.document, pair.fragment);
   }
-  const many = documents.length > 1;
-  for (const document of documents) {
-    const built = device.createShaderModule({ label: document.name, code: document.text });
-    compiled.set(document.text, built);
-    compiling.push(
-      built.getCompilationInfo().then((info) => {
-        const said = refusal(info);
-        if (said) onRefused?.(many ? `${document.name}: ${said}` : said, frame);
-        return said !== null;
-      })
-    );
-  }
-  return compiled;
+  return [...documents.values()];
+}
+
+/** Tells the caller what the compiler said of each document, and answers whether it
+ * refused each.
+ *
+ * Each module is asked about itself rather than the pipeline being asked: a pipeline made
+ * from a module that did not compile is invalid, and every later call on it reports the
+ * invalidity instead of the reason for it. With more than one document the message has to
+ * say which, so the refusal is prefixed by the document's name.
+ *
+ * **What the compiler said is kept with the pipeline** (item 35 step 3), because a frame
+ * whose pipeline is already held compiles nothing and still has to be told. Two frames
+ * built before the first is refused share one broken pipeline, and the second would
+ * otherwise hear of its draw and not of the line that is wrong. */
+function reportDocuments(
+  frame: FrameGraph,
+  documents: FrameDocument[],
+  held: CachedPipeline[],
+  onRefused?: (message: string, frame: FrameGraph) => void
+): Promise<boolean>[] {
+  return documents.map(async ({ name, text }) => {
+    const said = await held.find((one) => one.said.has(text))?.said.get(text);
+    if (said) onRefused?.(documents.length > 1 ? `${name}: ${said}` : said, frame);
+    return Boolean(said);
+  });
 }
 
 /** The formats whose only sample type is `unfilterable-float` on a device without
@@ -130,11 +134,18 @@ export interface WiredPipeline {
 export function buildPipelines(
   device: GPUDevice,
   frame: FrameGraph,
-  compiled: Map<string, GPUShaderModule>,
   geometryOf: (handle: VertexHandle) => DrawnGeometry,
   fullscreen: GPUShaderModule,
-  cache: PipelineCache<CachedPipeline>
+  cache: PipelineCache<CachedPipeline>,
+  compiling: Promise<boolean>[],
+  onRefused?: (message: string, frame: FrameGraph) => void
 ): WiredPipeline[] {
+  const documents = documentsOf(frame);
+  // The modules this build has compiled, by their text, so that two pipelines of one
+  // frame sharing a document compile it once. **A module is made where a pipeline is**
+  // (item 35 step 3): every document used to be compiled before the cache was asked, so a
+  // pipeline already held still paid for its text. A module nothing names is not made.
+  const modules = new Map<string, { module: GPUShaderModule; said: Promise<string | null> }>();
   // A render stage resolves to the module compiled for its own text (item 99); a
   // compute stage resolves its `ModuleHandle` to a module's text and then to the
   // same map. Both throw by the document's identity rather than silently drawing a
@@ -145,9 +156,16 @@ export function buildPipelines(
     return moduleFor(module ? (module as { wgsl: string }).wgsl : '', `module ${indexOf(named.module)}`, named.entry);
   };
   const moduleFor = (text: string, named: string, entry: string) => {
-    const built = compiled.get(text);
-    if (!built) throw new Error(`the frame for "${frame.id}" names a document ${named} it does not carry`);
-    return { module: built, entryPoint: entry };
+    let built = modules.get(text);
+    if (!built) {
+      // The label is the document's own name, kept for the trace and for a driver's message.
+      const document = documents.find((one) => one.text === text);
+      if (!document) throw new Error(`the frame for "${frame.id}" names a document ${named} it does not carry`);
+      const module = device.createShaderModule({ label: document.name, code: text });
+      built = { module, said: module.getCompilationInfo().then(refusal) };
+      modules.set(text, built);
+    }
+    return { module: built.module, entryPoint: entry };
   };
 
   const STAGES = {
@@ -228,7 +246,11 @@ export function buildPipelines(
     };
   };
 
-  return [...frame.pipelines.entries()].map(([index, spec]) => {
+  /** What the compiler said of the documents one pipeline runs, once they are compiled. */
+  const saidOf = (...texts: string[]) => new Map(texts.flatMap((text) => (modules.has(text) ? [[text, modules.get(text)!.said] as const] : [])));
+
+  const held: CachedPipeline[] = [];
+  const wired = [...frame.pipelines.entries()].map(([index, spec]) => {
     // A pipeline is compiled from its structure and nothing else, so the whole
     // build below runs once per distinct structure through the cache and a repeat
     // request — another frame drawing the same shader — returns the pipeline and
@@ -237,7 +259,7 @@ export function buildPipelines(
     // layouts and the bands they were built from are the static lifetime the cache
     // owns. This is where item 15 moves compilation off `createProgram` and onto
     // the module that owns pipeline structure.
-    const { pipeline, layouts, bands } = cache.resolve(cache.request(pipelineStructureOf(frame, spec), () => {
+    const cached = cache.resolve(cache.request(pipelineStructureOf(frame, spec), () => {
       // The layout is built from what the description says rather than
       // inferred from the pipeline. A layout the driver infers belongs to the
       // pipeline it was inferred from, so two pipelines cannot share one and a
@@ -280,15 +302,13 @@ export function buildPipelines(
       // names is given its own, since a constant naming nothing in the module
       // it is handed to is refused.
       if (spec.kind === 'compute') {
-        const constants = moduleOf(frame, spec.compute.module)?.constants;
-        return {
-          pipeline: device.createComputePipeline({
-            layout: pipelineLayout,
-            compute: { ...computeStage(spec.compute), ...(constants ? { constants } : {}) },
-          }),
-          layouts,
-          bands,
-        };
+        const module = moduleOf(frame, spec.compute.module);
+        const constants = module?.constants;
+        const pipeline = device.createComputePipeline({
+          layout: pipelineLayout,
+          compute: { ...computeStage(spec.compute), ...(constants ? { constants } : {}) },
+        });
+        return { pipeline, layouts, bands, said: saidOf((module as { wgsl: string }).wgsl) };
       }
 
       // A render pipeline's rung numbers ride its own source now (item 99), and its
@@ -373,10 +393,15 @@ export function buildPipelines(
         }),
         layouts,
         bands,
+        // Last, since making the pipeline is what compiles them.
+        said: saidOf(pair.vertex, pair.fragment),
       };
     }));
-    return { index, pipeline, layouts, bands };
+    held.push(cached);
+    return { index, pipeline: cached.pipeline, layouts: cached.layouts, bands: cached.bands };
   });
+  compiling.push(...reportDocuments(frame, documents, held, onRefused));
+  return wired;
 }
 
 /** What a binding may point at, each by its resource's index. */

@@ -17,7 +17,7 @@ import { pipelineStructureOf } from '../pipeline/cache.js';
 import { planFramePasses } from '../submit/plan.js';
 import { runFrame } from '../submit/execute.js';
 import type { FillLadder } from './webgpu-ladder.js';
-import { FORMAT, bindGroups, buildPipelines, compileModules } from './webgpu-pipelines.js';
+import { FORMAT, bindGroups, buildPipelines } from './webgpu-pipelines.js';
 import type { CachedPipeline } from './webgpu-pipelines.js';
 import { framePasses } from './webgpu-passes.js';
 import { frameBuffers, frameSamplers, frameTextures, geometryIn, holdingsOf, uniformBlock } from './webgpu-resources.js';
@@ -108,7 +108,6 @@ function watchRefusals(
  * without remaking the card resources under it. */
 function buildProgram(host: ProgramHost, held: Holdings, frame: FrameGraph, compiling: Promise<boolean>[], onRefused: Refused) {
   const { device, fullscreen, size } = host;
-  const compiled = compileModules(device, frame, compiling, onRefused);
   const uniforms = uniformBlock(held, frame);
   const { buffers, refillable, times, counting } = frameBuffers(held, frame);
   // Which resource each index trades places with, if any. A pair is written by
@@ -128,7 +127,7 @@ function buildProgram(host: ProgramHost, held: Holdings, frame: FrameGraph, comp
   // structure keys to is compiled once across every program that carries it and
   // this program compiles none the cache already holds; the bound on that cache
   // is what keeps the sharing from growing card memory without end.
-  const pipelines = buildPipelines(device, frame, compiled, geometryOf, fullscreen, host.pipelines);
+  const pipelines = buildPipelines(device, frame, geometryOf, fullscreen, host.pipelines, compiling, onRefused);
   const groups = bindGroups(device, pipelines, turns, { samplers, textures, buffers, uniforms: uniforms.buffer });
   pictures.build(size, false);
   groups.wire();

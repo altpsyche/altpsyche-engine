@@ -176,6 +176,23 @@ describe('an equal frame handed in again after a refusal', () => {
     expect(refused.mock.calls.map(([message]) => message)).toEqual([said, said]);
   });
 
+  it('is refused in the compiler’s words where two frames share a pipeline nobody has heard of yet', async () => {
+    const refused = vi.fn();
+    const { gpu, renderer } = await rendererOver(refused);
+    gpu.compilation = BROKEN;
+    gpu.invalid.set('submit', 'the pipeline is invalid');
+    // One source under two ids: two programs and one pipeline, drawn before either answer.
+    const frames = [frameOf(1), { ...frameOf(1), id: 'other' }];
+    for (const frame of frames) renderer.draw(frame, {});
+    await settle();
+
+    expect(gpu.calls('createRenderPipeline')).toHaveLength(1);
+    // The backend's own corners, and the one document.
+    expect(gpu.calls('createShaderModule')).toHaveLength(2);
+    const said = 'line 3:7: unresolved identifier';
+    expect(refused.mock.calls).toEqual([[said, frames[0]], [said, frames[1]]]);
+  });
+
   it('gives back the refused program it replaces', async () => {
     const { gpu, renderer } = await rendererOver(vi.fn());
     gpu.invalid.set('createRenderPipeline', 'refused');

@@ -4941,7 +4941,7 @@ backends is true of the fixtures here.
 
 ## Item 35 — a program owns every resource, so a count that changes rebuilds them all
 
-**Opened on 2026-12-17, and planned the same day. Siva said go on 2026-12-17.** Steps 1 and 2 have landed.
+**Opened on 2026-12-17, and planned the same day. Siva said go on 2026-12-17.** Steps 1 to 3 have landed.
 
 A cached program holds its pipelines and also every buffer and texture its graph names, and its key includes the
 passes. A scene that grew from 1 object to 20, one a frame, made 60 buffers and 41 shader modules on the recording
@@ -5006,6 +5006,8 @@ hold a large texture with the same contents.
 3. **A shader module is made where a pipeline is, and not where one is already held.** It stands alone. A module the
    compiler refused is still reported to every frame that names it, which item 38 fixed for pipelines and this must not
    undo. The measurement: modules in the third row, 21 before and 2 after, and the tests of refusals unchanged.
+   **Landed on 2026-12-17**, 21 to 2 in the second row and the third. What the compiler said is kept with the pipeline, so
+   two frames built before either is refused are both told the line. A module no pipeline names is no longer compiled.
 4. **A draw's numbers are fed.** A program takes them from the frame it is drawn with. WebGPU records its bundle again
    when one moved and WebGL 2 reads them as it draws. `validate` holds a range to its geometry and an offset to its
    buffer, and runs once for each program now, so those rules have to run when a number moves or a bad one reaches the
