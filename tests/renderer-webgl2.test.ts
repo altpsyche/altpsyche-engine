@@ -56,7 +56,7 @@ function twoPass(at: 'canvas' | 'present' = 'canvas'): FrameGraph {
   ];
   const second: FrameGraph['passes'][number] =
     at === 'present'
-      ? { pipeline: pipelineHandle(1), draws: [{ vertices: 3 }], colour: [{ resource: texture(3) }] }
+      ? { pipeline: pipelineHandle(1), draws: [{ vertices: 3 }], colour: [{ resource: texture(3), clear: [0, 0, 0, 1] }] }
       : { pipeline: pipelineHandle(1), draws: [{ vertices: 3 }] };
   if (at === 'present') {
     resources.push({ kind: 'texture', size: { scale: 1 }, format: 'rgba8unorm', use: ['attachment'] });
@@ -379,7 +379,7 @@ describe('a description above the subset', () => {
     const { backend } = backendOver();
     const passes = [{ pipeline: pipelineHandle(0), draws: [{ vertices: 3 }], colour: [{ resource: texture(1), clear: [0, 0, 0, 0] as [number, number, number, number] }] }];
     expect(() => backend.program(multisample({ passes, present: undefined }))).toThrow(
-      'the frame for "fixture" keeps several samples a pixel in resource 1 and averages them nowhere'
+      'the pass on pipeline 0 keeps several samples a pixel in resource 1 and averages them nowhere'
     );
   });
 
@@ -393,7 +393,7 @@ describe('a description above the subset', () => {
     const base = multisample({}, { samples: undefined });
     const { samples: _drawn, ...single } = base.pipelines[0] as RenderPipelineSpec;
     expect(() => backend.program({ ...base, pipelines: [single] })).toThrow(
-      'the frame for "fixture" averages resource 1 into resource 2 and it keeps one sample a pixel'
+      'the pass on pipeline 0 averages resource 1 into resource 2 and it keeps one sample a pixel'
     );
   });
 

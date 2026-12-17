@@ -1417,15 +1417,6 @@ export function createWebGL2Backend(
             `the frame for "${frame.id}" writes ${wanted} colours at once, and this device draws to ${targetLimit}`
           );
         }
-        for (const attachment of colour) {
-          // An attachment a pass draws into is a single-sample colour texture or a
-          // multisample renderbuffer (item 80); either is an attachment the frame
-          // declared, and one it did not is refused by name.
-          const record = textures.get(indexOf(attachment.resource)) ?? multisampleColours.get(indexOf(attachment.resource));
-          if (!record || !record.spec.use.includes('attachment')) {
-            throw new Error(`the frame for "${frame.id}" draws into resource ${indexOf(attachment.resource)}, which is no attachment it declares`);
-          }
-        }
         const sampled: Sampled[] = spec.bindings
           .filter((binding: BindingSpec) => binding.reads === 'sample')
           .map((binding, unit) => {
@@ -1443,30 +1434,11 @@ export function createWebGL2Backend(
         // carrying all of them; one or none keeps the single-texture framebuffer or
         // the canvas it had (item 46), so only a multiple-target pass allocates one.
         const targets = colour.map((attachment) => ({ resource: attachment.resource, clear: attachment.clear, resolve: attachment.resolve }));
-        // A multisample attachment averages its samples into the single-sample
-        // resolve target the pass names (item 80). One that names none averages
-        // them nowhere and nothing can read a multisample renderbuffer, so it is
-        // refused; a single-sample attachment naming a resolve has nothing to
-        // average and is refused too — the same words `submit/plan.ts` refuses the
-        // WebGPU side with. The resolve target is a single-sample colour
-        // attachment the frame declares. Averaging several samples across the many
-        // targets of one pass is not in item 80's scope and is refused by name.
+        // Averaging several samples across the many targets of one pass is not in item
+        // 80's scope and is refused by name. Everything else a resolve may and may not be
+        // is `graph/validate.ts`'s (item 31 step 2).
         if (targets.length > 1 && targets.some((target) => multisampleColours.has(indexOf(target.resource)))) {
           throw new Error(`the frame for "${frame.id}" keeps several samples in one of a pass's several targets, which this backend does not average`);
-        }
-        for (const target of targets) {
-          const multisample = multisampleColours.get(indexOf(target.resource));
-          if (multisample) {
-            if (target.resolve === undefined) {
-              throw new Error(`the frame for "${frame.id}" keeps several samples a pixel in resource ${indexOf(target.resource)} and averages them nowhere`);
-            }
-            const into = textures.get(indexOf(target.resolve));
-            if (!into || !into.spec.use.includes('attachment')) {
-              throw new Error(`the frame for "${frame.id}" averages resource ${indexOf(target.resource)} into resource ${indexOf(target.resolve)}, which is no attachment it declares`);
-            }
-          } else if (target.resolve !== undefined) {
-            throw new Error(`the frame for "${frame.id}" averages resource ${indexOf(target.resource)} into resource ${indexOf(target.resolve)} and it keeps one sample a pixel`);
-          }
         }
         let mrtFbo: Handle | null = null;
         if (targets.length > 1) {
@@ -1495,7 +1467,8 @@ export function createWebGL2Backend(
         if (isRenderPass(pass) && pass.depth) {
           const record = depthTargets.get(indexOf(pass.depth.resource));
           if (!record) {
-            throw new Error(`the frame for "${frame.id}" tests against resource ${indexOf(pass.depth.resource)}, which is no depth or stencil it declares`);
+            const { format } = resourceOf(frame, pass.depth.resource) as TextureResource;
+            throw new Error(`the frame for "${frame.id}" keeps depth as ${format}, which this backend does not`);
           }
           if (targets.length === 0) {
             throw new Error(`the frame for "${frame.id}" tests depth while drawing the frame directly, and this backend attaches no depth buffer to the target it presents from`);

@@ -4654,6 +4654,12 @@ before a driver is reached. This item makes that true.
    corpus gate has the same 7 skips, the seventh being `core-perdraw`, whose vertex stage bakes no GLSL.
 2. **The rules in `submit/plan.ts` about a description move to `graph/validate.ts`.** The measurement: each rule red
    on both backends' paths, and a search showing one home for each sentence, as item 4 did.
+   **Landed on 2026-12-17.** Of 18 frames that break one rule each, WebGL 2 drew 11 and WebGPU built 1, and both now
+   refuse all 18 in one sentence. `submit/plan.ts` went from 23 places that throw to none and `gpu/webgl2.ts` from 34
+   to 30. **Two things came with the move**: a test against a format with no depth, which WebGPU left to the card, and
+   a pass drawing over a picture the pass before it averaged, which was refused because an average was not counted as a
+   write. **It changes what a GLSL caller must write**: a pass that names no `clear` for a texture nothing earlier in
+   the frame wrote is refused on WebGL 2 too, and so is a pass with `colour` whose pipeline names no `targets`.
 3. **What one backend cannot hold is refused by name.** `refusal` learns the texture and vertex formats WebGL 2 draws,
    and a depth test on the frame itself. The measurement: a test each, and the table in `docs/GUIDE-backends.md`
    corrected with them.

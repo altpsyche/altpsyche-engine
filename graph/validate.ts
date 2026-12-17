@@ -20,7 +20,7 @@
  */
 import type { FrameGraph, ResourceSpec, TextureResource } from './types.js';
 import { isRenderPass, perDrawBinding, resourceOf, drawsCorners, drawsIndirectly, groupsIndirectly } from './types.js';
-import type { BufferHandle, ModuleHandle, PipelineHandle, ResourceHandle } from './handles.js';
+import type { BufferHandle, ModuleHandle, PipelineHandle, ResourceHandle, TextureHandle } from './handles.js';
 import { indexOf } from './handles.js';
 import { followsFrame, sizeKey } from './refs.js';
 
@@ -385,7 +385,165 @@ export function validate(graph: FrameGraph): void {
     }
   }
 
+  // What each texture is comes before what a pass does with it, so a texture that could
+  // never be what it says is named for that and not for the pass that attaches it.
   shapes(graph);
+  attachments(graph);
+}
+
+/**
+ * What a pass attaches against what its pipeline says it writes and tests (item 31
+ * step 2).
+ *
+ * These stood in `submit/plan.ts`, which only the WebGPU backend reaches. WebGL 2 held
+ * four of them in wordings of its own and the rest not at all, so one description was
+ * refused on one backend and drawn on the other. The passes are read in order, because
+ * keeping an attachment is sound only where something earlier in the frame wrote it.
+ *
+ * **To reverse**, move the function back beside `planFramePasses`. **What would change
+ * the answer** is a rule here that one backend could draw past, which would make it a
+ * capability and `refusal`'s to name.
+ */
+function attachments(graph: FrameGraph): void {
+  const id = graph.id;
+  const textureOf = (handle: TextureHandle) => resourceOf(graph, handle) as TextureResource;
+  // What an earlier pass of this frame has written, which is what separates a pass
+  // keeping the picture so far from one keeping whatever the frame before it left.
+  const filled = new Set<number>();
+
+  for (const pass of graph.passes) {
+    const pipe = indexOf(pass.pipeline);
+    const spec = graph.pipelines[pipe]!;
+    // The kind of pass is the pipeline's. A draw count means nothing to a compute
+    // pipeline and a dispatch means nothing to a render one.
+    if (isRenderPass(pass) !== (spec.kind === 'render')) {
+      throw new Error(`the pass on pipeline ${pipe} asks for the other kind of work than the pipeline does`);
+    }
+    if (!isRenderPass(pass) || spec.kind !== 'render') continue;
+
+    const tested = spec.depth;
+    if (!pass.depth && tested) {
+      throw new Error(`the pass on pipeline ${pipe} tests depth and attaches nothing to keep it in`);
+    }
+    if (pass.depth) {
+      const at = indexOf(pass.depth.resource);
+      if (!tested) {
+        throw new Error(`the pass on pipeline ${pipe} keeps depth in resource ${at} and its pipeline tests none`);
+      }
+      const resource = textureOf(pass.depth.resource);
+      // The card takes the state when the pipeline is made and the format when the pass
+      // is opened, and reports a disagreement against whichever arrived second.
+      if (resource.format !== tested.format) {
+        throw new Error(
+          `the pass on pipeline ${pipe} tests depth as ${tested.format} and keeps it in resource ${at}, which is ${resource.format}`
+        );
+      }
+      const keepsDepth = tested.format.startsWith('depth');
+      const keepsStencil = tested.format.includes('stencil');
+      // This one was WebGL 2's alone, and WebGPU left it to the card.
+      if (!keepsDepth && !keepsStencil) {
+        throw new Error(
+          `the frame for "${id}" tests against resource ${at}, which is ${resource.format} and keeps no depth or stencil`
+        );
+      }
+      // A texture that never asked to be an attachment has no flag for it, and the card
+      // refuses the pass over a usage rather than over the texture.
+      if (!resource.use.includes('attachment')) {
+        throw new Error(`the frame for "${id}" keeps depth in resource ${at}, which is no attachment it declares`);
+      }
+      // An attachment with no clear value keeps what is in it, which is what a second
+      // surface tested against the first needs. Keeping what no earlier pass wrote is a
+      // frame reading its own last one, and a pair of textures exists for that.
+      if (keepsDepth && pass.depth.clear === undefined && !filled.has(at)) {
+        throw new Error(`the pass on pipeline ${pipe} keeps the depth in resource ${at}, which no earlier pass wrote`);
+      }
+      if (keepsStencil && pass.depth.stencilClear === undefined && !filled.has(at)) {
+        throw new Error(`the pass on pipeline ${pipe} keeps the mask in resource ${at}, which no earlier pass wrote`);
+      }
+    }
+
+    const written = spec.targets;
+    if (!pass.colour) {
+      if (written) throw new Error(`the pass on pipeline ${pipe} writes ${written.length} colours and attaches none`);
+      // The frame the reader sees keeps one sample of each pixel, so there is nothing
+      // for a pass drawing into it to average and no texture to average it into.
+      if (spec.samples) {
+        throw new Error(`the pass on pipeline ${pipe} draws ${spec.samples} samples a pixel into the frame`);
+      }
+    } else {
+      if (!written) {
+        throw new Error(
+          `the pass on pipeline ${pipe} attaches ${pass.colour.length} textures and its pipeline writes the frame`
+        );
+      }
+      if (written.length !== pass.colour.length) {
+        throw new Error(
+          `the pass on pipeline ${pipe} writes ${written.length} colours and attaches ${pass.colour.length} textures`
+        );
+      }
+      for (const [index, attachment] of pass.colour.entries()) {
+        const src = indexOf(attachment.resource);
+        const resource = textureOf(attachment.resource);
+        const format = written[index]!.format;
+        if (resource.format !== format) {
+          throw new Error(
+            `the pass on pipeline ${pipe} writes colour ${index} as ${format} into resource ${src}, which is ${resource.format}`
+          );
+        }
+        if (!resource.use.includes('attachment')) {
+          throw new Error(`the frame for "${id}" writes colour into resource ${src}, which is no attachment it declares`);
+        }
+        if (attachment.clear === undefined && !filled.has(src)) {
+          throw new Error(`the pass on pipeline ${pipe} keeps the colour in resource ${src}, which no earlier pass wrote`);
+        }
+        averaged(graph, pipe, attachment, resource);
+      }
+    }
+
+    if (pass.depth) filled.add(indexOf(pass.depth.resource));
+    for (const attachment of pass.colour ?? []) {
+      filled.add(indexOf(attachment.resource));
+      // An average is a write. Leaving it out refused a pass drawing over a picture
+      // the pass before it had averaged.
+      if (attachment.resolve !== undefined) filled.add(indexOf(attachment.resolve));
+    }
+  }
+}
+
+/** Where the samples of one attachment are averaged, which is a texture of the same size
+ * and format keeping one sample of each pixel. An attachment keeping several has to name
+ * one, since nothing can read the attachment itself. */
+function averaged(
+  graph: FrameGraph,
+  pipe: number,
+  attachment: { resource: TextureHandle; resolve?: TextureHandle },
+  from: TextureResource
+): void {
+  const src = indexOf(attachment.resource);
+  if (attachment.resolve === undefined) {
+    if (from.samples === undefined) return;
+    throw new Error(`the pass on pipeline ${pipe} keeps several samples a pixel in resource ${src} and averages them nowhere`);
+  }
+  const dst = indexOf(attachment.resolve);
+  if (from.samples === undefined) {
+    throw new Error(
+      `the pass on pipeline ${pipe} averages resource ${src} into resource ${dst} and it keeps one sample a pixel`
+    );
+  }
+  const into = resourceOf(graph, attachment.resolve) as TextureResource;
+  if (!into.use.includes('attachment')) {
+    throw new Error(
+      `the frame for "${graph.id}" averages resource ${src} into resource ${dst}, which is no attachment it declares`
+    );
+  }
+  // Averaging reads the samples of the pixel underneath it, so the two are one shape and
+  // one format, and what an average lands in keeps one sample.
+  const shape = (texture: TextureResource) => `${sizeKey(texture.size)} ${texture.format}`;
+  if (into.samples !== undefined || shape(into) !== shape(from)) {
+    throw new Error(
+      `the pass on pipeline ${pipe} averages resource ${src} into resource ${dst}, which is not the same picture keeping one sample`
+    );
+  }
 }
 
 /**
