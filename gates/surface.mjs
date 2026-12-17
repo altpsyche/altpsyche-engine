@@ -430,14 +430,15 @@ const gpuResults = await gpuPage.evaluate(
     }
 
     // What a device is held to when nothing is asked for, and when two limits are by name:
-    // one within what the adapter has and one far past it (item 32).
+    // one within what the adapter has and, in a call of its own, one far past it (item 32).
     const most = (await navigator.gpu.requestAdapter())?.limits;
-    const roomy = await window.requestWebGPUDevice({ limits: { maxStorageBuffersPerShaderStage: 9, maxTextureDimension2D: 2 ** 30 } });
+    const roomy = await window.requestWebGPUDevice({ limits: { maxStorageBuffersPerShaderStage: 9 } });
+    const tooMuch = await window.requestWebGPUDevice({ limits: { maxTextureDimension2D: 2 ** 30 } }).then(() => 'a device', (cause) => String(cause));
     const ceilings = [device, roomy].map((one) => [one?.limits.maxStorageBuffersPerShaderStage, one?.limits.maxTextureDimension2D]);
     checks.push({
-      name: 'a device is given the limits asked for by name, up to what the adapter has',
-      ok: `${ceilings[0]}` === '8,8192' && `${ceilings[1]}` === `9,${most?.maxTextureDimension2D}`,
-      detail: `storage buffers a stage and texture side ${ceilings.join(' then ')}, the adapter has ${most?.maxStorageBuffersPerShaderStage},${most?.maxTextureDimension2D}`,
+      name: 'a device is given the limit asked for by name, and one past the card is refused by name',
+      ok: `${ceilings[0]}` === '8,8192' && `${ceilings[1]}` === '9,8192' && tooMuch.includes(`of 1073741824, where the card has ${most?.maxTextureDimension2D}`),
+      detail: `storage buffers a stage and texture side ${ceilings.join(' then ')}, the adapter has ${most?.maxStorageBuffersPerShaderStage}; ${tooMuch}`,
     });
 
     // A graph one storage buffer past the first device and within the second. What

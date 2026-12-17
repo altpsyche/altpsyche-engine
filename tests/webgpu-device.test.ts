@@ -38,19 +38,27 @@ describe('asking for a device', () => {
     expect(asked[0]!.requiredLimits).toEqual({ maxStorageBuffersPerShaderStage: 9, minUniformBufferOffsetAlignment: 128 });
   });
 
-  it('holds one the adapter has not got to what it has, and still gives a device', async () => {
+  it('refuses every limit the adapter has not got, with both numbers, and asks for no device', async () => {
     const asked = browserWith(CARD);
-    const device = await requestWebGPUDevice({
-      limits: { maxStorageBuffersPerShaderStage: 64, minUniformBufferOffsetAlignment: 32 },
-    });
-    expect(device).not.toBeNull();
-    expect(asked[0]!.requiredLimits).toEqual({ maxStorageBuffersPerShaderStage: 10, minUniformBufferOffsetAlignment: 64 });
+    const limits = { maxStorageBuffersPerShaderStage: 64, maxTextureDimension2D: 8192, minUniformBufferOffsetAlignment: 32 };
+    await expect(requestWebGPUDevice({ limits })).rejects.toThrow(
+      new RangeError(
+        'a device was asked for maxStorageBuffersPerShaderStage of 64, where the card has 10, and for minUniformBufferOffsetAlignment of 32, where the card has 64'
+      )
+    );
+    expect(asked).toEqual([]);
   });
 
-  it('leaves out a name this browser does not know', async () => {
-    const asked = browserWith(CARD);
-    expect(await requestWebGPUDevice({ limits: { maxColorAttachments: 8 } })).not.toBeNull();
-    expect(asked[0]!.requiredLimits).toEqual({});
+  it('refuses a name this browser does not know', async () => {
+    browserWith(CARD);
+    await expect(requestWebGPUDevice({ limits: { maxColorAttachments: 8 } })).rejects.toThrow(
+      'maxColorAttachments, which this browser does not know'
+    );
+  });
+
+  it('still answers null where there is no card, whatever was asked', async () => {
+    vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => null } });
+    expect(await requestWebGPUDevice({ limits: { maxTextureDimension2D: 16384 } })).toBeNull();
   });
 
   it.each([NaN, -1, 2.5, Infinity])('refuses a limit of %s, by name', async (value) => {

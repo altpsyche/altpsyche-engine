@@ -14,28 +14,32 @@
 export type DeviceLimits = { [Name in Exclude<keyof GPUSupportedLimits, '__brand'>]?: number };
 
 /**
- * The limits to ask this adapter for: each one named, held to what the adapter has.
+ * Refuses limits this adapter has not got, each by name with both numbers.
  *
- * A device refused for asking too much comes back as no device at all, which a page reads
- * as a browser without WebGPU. Held to the adapter's own it is a device that still draws
- * every other graph, and `device.limits` says what it got. A name this browser does not
- * know is left out for the same reason, since it may only be older than the name.
+ * A caller names a limit because a graph needs it, so a device with less is the wrong
+ * device. The browser would refuse it too, and the answer here would be a `null`, which a
+ * page reads as a browser without WebGPU. It throws before the adapter is spent, and says
+ * every shortfall at once so a caller with a smaller graph asks again only once.
  *
- * An alignment is better the smaller it is, so one of those is held from below.
+ * A name this browser does not know is refused for the same reason: whether it is
+ * misspelled or newer than the browser, nothing here can promise it.
  *
- * **To reverse**: ask for what was named and throw where the adapter has less. **What
- * would change the answer**: a caller that cannot use the lesser device and has no way to
- * see that it was given one.
+ * An alignment is better the smaller it is, so one of those falls short from above.
+ *
+ * **To reverse**: ask for the nearer of the two numbers, which hands back a lesser device
+ * and says nothing. **What would change the answer**: a caller that wants as much as there
+ * is and not a number, which is another field and not this one.
  */
-function limitsFor(adapter: GPUAdapter, asked: DeviceLimits): Record<string, number> {
+function refuseShortfall(adapter: GPUAdapter, asked: DeviceLimits): void {
   const has = adapter.limits as unknown as Record<string, number | undefined>;
-  const given: Record<string, number> = {};
-  for (const [name, value] of Object.entries(asked)) {
+  const short = Object.entries(asked).flatMap(([name, value]) => {
     const most = has[name];
-    if (value === undefined || most === undefined) continue;
-    given[name] = isAlignment(name) ? Math.max(value, most) : Math.min(value, most);
-  }
-  return given;
+    if (value === undefined) return [];
+    if (most === undefined) return [`${name}, which this browser does not know`];
+    const enough = isAlignment(name) ? value >= most : value <= most;
+    return enough ? [] : [`${name} of ${value}, where the card has ${most}`];
+  });
+  if (short.length > 0) throw new RangeError(`a device was asked for ${short.join(', and for ')}`);
 }
 
 const isAlignment = (name: string) => name.endsWith('Alignment');
@@ -65,16 +69,18 @@ function checkLimits(asked: DeviceLimits): void {
  *
  * Every feature the adapter has is asked for and no limit is. A device is then held to
  * the specification's own limits whatever the card could do, so a graph that runs on one
- * machine is not quietly one that fails on another. `limits` asks for more by name, and
- * each is held to what the adapter has: read `device.limits` for what was given.
+ * machine is not quietly one that fails on another. `limits` asks for more by name, and one
+ * the adapter has not got is a `RangeError` and not a lesser device. `null` still means
+ * there is no card to ask.
  */
 export async function requestWebGPUDevice(options: { limits?: DeviceLimits } = {}): Promise<GPUDevice | null> {
   const { limits = {} } = options;
   checkLimits(limits);
   if (typeof navigator === 'undefined' || !navigator.gpu) return null;
+  const adapter = await navigator.gpu.requestAdapter().catch(() => null);
+  if (!adapter) return null;
+  refuseShortfall(adapter, limits);
   try {
-    const adapter = await navigator.gpu.requestAdapter();
-    if (!adapter) return null;
     // Everything optional the adapter says it has is asked for, because a device
     // is given only what was asked for however much the card can do, and a frame
     // that wants timing on a card that offers it would otherwise be told the
@@ -82,7 +88,7 @@ export async function requestWebGPUDevice(options: { limits?: DeviceLimits } = {
     // off the adapter's own list rather than a list written down.
     return await adapter.requestDevice({
       requiredFeatures: [...adapter.features] as GPUFeatureName[],
-      requiredLimits: limitsFor(adapter, limits),
+      requiredLimits: Object.fromEntries(Object.entries(limits).filter(([, value]) => value !== undefined)),
     });
   } catch {
     return null;

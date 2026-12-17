@@ -64,8 +64,7 @@ backends play it. The type is `PassRepeat`.
 ### Added: a device with more than the specification's limits
 
 `requestWebGPUDevice({ limits: { maxStorageBuffersPerShaderStage: 10 } })` asks for a limit by WebGPU's own
-name. Each is held to what the card has, so a card with less still gives a device and `device.limits` says
-what came. Ask for nothing and you get what you got before. The type is `DeviceLimits`.
+name. A card with less throws a `RangeError` with both numbers, and `null` still means no card. Ask for nothing and you get what you got before. The type is `DeviceLimits`.
 
 **`refusal` and `resolve` read limits too**, where you hand them over as `limits`. A graph one storage buffer,
 one byte of a binding, one pixel of a texture or one colour too many is refused with the limit's name and

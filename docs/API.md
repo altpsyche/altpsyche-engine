@@ -176,7 +176,8 @@ answer. **The card is still yours to own**: hand `openRenderer` a `device` and i
 leave it out and it asks for one, and a page with more than one canvas should ask once and
 hand the same device to each, because `requestWebGPUDevice` spends a fresh adapter every call. It asks for every feature the card has
 and for no limit, so a device has the specification's. `limits` is a `DeviceLimits` and asks for more by
-WebGPU's own names, each held to what the card has; `device.limits` says what was given.
+WebGPU's own names. One the card has not got throws a `RangeError` with both numbers, and so does a name
+the browser does not know.
 
 `RendererOptions.backend` works through `openRenderer` as a narrowing rather than an override:
 the named backend is the only one offered to the selection, so a frame it cannot draw is

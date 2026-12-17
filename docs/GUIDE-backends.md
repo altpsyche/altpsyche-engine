@@ -44,10 +44,11 @@ another. Ask by name where a graph needs more, and hand the device over:
 import { requestWebGPUDevice } from '@altpsyche/engine';
 
 const roomy = await requestWebGPUDevice({ limits: { maxStorageBuffersPerShaderStage: 10 } });
-roomy?.limits.maxStorageBuffersPerShaderStage; // 10, or less where the card has less
+roomy?.limits.maxStorageBuffersPerShaderStage; // 10
 ```
 
-A card with less gives what it has, so you still get a device. `device.limits` says what came.
+A card with less throws a `RangeError` naming the limit and both numbers, so a device you are given has what
+you asked for. Catch it and ask again for a smaller graph. `null` still means there is no card.
 
 `createFrameRenderer` is the primitive underneath and it still takes a backend by name, for a
 caller that already knows which one it wants. That is what [the README](../README.md) describes.

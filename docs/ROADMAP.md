@@ -4827,9 +4827,10 @@ by the driver and not by name.
    is not quietly one that fails on another. The measurement: node tests, and the device report before and after.
    **Landed on 2026-12-17.** 9 node tests, and the suite reads 1,407 where it read 1,398. The call is
    `requestWebGPUDevice({ limits })`. In `node gates/surface.mjs`, 40 of 40 from 39, a device reports 8 storage buffers
-   a stage with nothing asked and 9 when asked for 9, from an adapter that has 10. **Decided here**: a limit past the
-   adapter's is lowered to it, since a device refused for asking too much comes back as `null`, which reads as a
-   browser without WebGPU. `openRenderer` takes no limits, since it takes the device.
+   a stage with nothing asked and 9 when asked for 9, from an adapter that has 10. **Siva's call, the same
+   day**: a limit the card has not got throws a `RangeError` with both numbers, and so does a name the browser does not
+   know. The step first landed lowering it to the card's, which gave back a lesser device and said nothing.
+   `openRenderer` takes no limits, since it takes the device.
 2. **`refusal` reads limits.** It names the limit, the resource or pipeline and both numbers: storage buffers a stage,
    the size of a binding, texture size, colour targets, and on WebGL 2 the size of a uniform block, which is what a
    read-only storage buffer becomes there. The measurement: a test each.
