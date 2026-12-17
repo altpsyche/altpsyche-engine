@@ -248,25 +248,24 @@ times.
 
 1. **A capability the device has not got.** `refusal` catches this from data, before a driver
    is reached.
-2. **No translated GLSL.** WGSL is translated to GLSL ES 3.00 ahead of time, and a shader the
-   translator will not take is refused at *build* time, with the construct named.
+2. **No translated GLSL.** The frame carries only its WGSL, because nothing translated it. The
+   package does not do that for you, as the next section says.
 3. **A fullscreen WGSL frame with no vertex stage to translate.** The shortcut frames draw
    with the backend's own corners on WebGPU. On WebGL 2 there is no vertex document to link.
 
-Only the first is a runtime answer. The other two are build-time facts, which is where you
-want to hear about them: a shader that cannot reach WebGL 2 says so while you are still at
-your editor.
+Only the first depends on the device. The other two are facts about the frame, so you can ask
+before any browser is involved: `glslFrameOf(frame)` answers `null` for both.
 
 ## Translation, and why nothing ships a translator
 
-You write WGSL. WebGL 2 gets a translation of it. The translation happens in one of two
-places, and that split is what keeps the shipped cost at zero.
+WebGL 2 does not read WGSL, so a WGSL source reaches it as a translation to GLSL ES 3.00. **The
+package does not make that translation, and no command it publishes does.** You run a translator in
+your own build, put each stage's GLSL in the `glsl` field of the pipeline's `source`, beside its
+`wgsl`, and set `translated: true` on the frame. `openRenderer` and `glslFrameOf` read it from there. A frame without
+it draws on WebGPU and is refused on WebGL 2.
 
-- **Ahead of time**, for anything a build can see. The translation travels with the shipped
-  material, so a browser on WebGL 2 downloads **no translator** and does no translating. This
-  is why the package has zero runtime dependencies.
-- **On demand**, and only when someone is typing WGSL into a toy-tier editor on a WebGL 2
-  device. That case loads the translator with `await import()`, in its own chunk, the same way
-  a backend loads.
+The frames this repository tests with are translated by [naga](https://github.com/gfx-rs/wgpu), in
+`gates/translate.mjs`, which is not in the published package.
 
-A shader that will not translate fails the build. It does not fail the page.
+That is also why a browser on WebGL 2 downloads no translator and the package has no runtime
+dependencies. A shader that will not translate fails in your build and not on the page.

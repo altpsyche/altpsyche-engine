@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 34 to 36 and 39, planned and not worked.** Items 25 to 33, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 34 to 36 and 39. Item 34 is at its step 2, and the rest are planned and not worked.** Items 25 to 33, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -21,7 +21,7 @@ since an item keeps its number and the review put defects in front of features.
 2. **Making `refusal` true**: item 31, landed and not released. The items after it add refusals to the same place.
    Item 39 belongs here, and no step of it is taken until Siva says go.
 3. **Features**: items 27, 25 and 26, landed and not released. Item 37 is closed, and what it asked about is not built.
-4. **Reach**: item 34, which is next. Items 32 and 33 landed and are not released. Step 1 of item 34 corrects the README and may go at any time.
+4. **Reach**: item 34, which is next. Items 32 and 33 landed and are not released. Step 1 of item 34 has landed.
 5. **Structure**: item 36, then item 35.
 
 Nothing is tagged until Siva says so.
@@ -4900,7 +4900,7 @@ for its own argument.
 
 ## Item 34 — a consumer cannot translate WGSL, and the README says the build does it
 
-**Opened on 2026-12-17, planned and not worked.** The README says no page downloads a translator "because translation
+**Opened on 2026-12-17. Step 1 has landed.** The README said no page downloads a translator "because translation
 happens in the build". The only build that does it is this repository's, in `gates/translate.mjs`, which is not
 published. So a consumer writes WGSL for WebGPU alone, or GLSL for WebGL 2 alone, and one source drawn on both
 backends is true of the fixtures here.
@@ -4909,6 +4909,12 @@ backends is true of the fixtures here.
 
 1. **The README says what is true today.** The measurement: the sentence before and after. It goes first and alone,
    since the rest may take a while.
+   **Landed on 2026-12-17.** The README said "because translation happens in the build" and says "because there is none
+   in the package", and that a WGSL source draws on WebGPU alone until its reader translates it.
+   **`docs/GUIDE-backends.md` made the same claim and a second one**: that an editor on WebGL 2 loads a translator on
+   demand. `resource/translator.ts` holds no engine and no door reaches it. Both are gone from the guide. The two files
+   behind the second claim, `resource/translator.ts` and `resource/editing.ts`, are for item 36's step 4 to use or
+   delete.
 2. **The conventions are written down**: how a translated source names its bindings, which way up it draws, and what
    fills `source.glsl` and `translated`. The measurement: the guide's example compiles under
    `tests/docs-code.test.ts`.

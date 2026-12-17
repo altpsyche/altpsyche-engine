@@ -101,7 +101,9 @@ you are reading:
 
 A browser with no WebGPU downloads the first row, the second, and whichever shared chunks
 its graph reaches. That is about 15 kB gzipped at most, and never the WebGPU backend. No
-page downloads a WGSL translator either, because translation happens in the build.
+page downloads a WGSL translator either, because there is none in the package. **A WGSL source
+draws on WebGPU alone** until you translate it to GLSL ES 3.00 in a build of your own and put
+the result on the frame beside it. [docs/GUIDE-backends.md](docs/GUIDE-backends.md) says more.
 
 ## Five things to know before you start
 
