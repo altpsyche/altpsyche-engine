@@ -40,6 +40,15 @@ const PAIR = () =>
     use: ['storage', 'sample'] as ('storage' | 'sample')[],
   }) as const;
 
+/** The pair made as a picture has to be, since the frame shows one half of it. */
+const SHOWN = () => ({ ...PAIR(), size: { scale: 1 } as const, format: 'rgba8unorm' as GPUTextureFormat });
+
+/** The same frame showing the half just written. */
+const shownFrame = (): FrameGraph => {
+  const frame = stateFrame({ present: texture(2) });
+  return { ...frame, resources: [frame.resources[0]!, SHOWN(), SHOWN(), frame.resources[3]!] } as FrameGraph;
+};
+
 const stateFrame = (over: Partial<WgslFrameGraph> = {}): FrameGraph => ({
   id: 'fixture-state',
   authored: 'wgsl',
@@ -116,11 +125,11 @@ describe('the textures a swapping frame owns', () => {
 
   it('gives both halves the flag for being copied out of, since the picture is in either', () => {
     const { gpu, backend } = backendOver();
-    const program = backend.program(stateFrame({ present: texture(2) }));
+    const program = backend.program(shownFrame());
     const flags = () =>
       gpu
         .calls('createTexture')
-        .filter((call) => JSON.stringify(call.size) === '[256,256]')
+        .filter((call) => call.label === 'texture1' || call.label === 'texture2')
         .map((call) => ((call.usage as number) & GPUTextureUsage.COPY_SRC) !== 0);
     expect(flags()).toEqual([true, true]);
 
@@ -152,9 +161,9 @@ describe('the textures a swapping frame owns', () => {
   it('leaves a presented texture outside the pair its own flags and the pair theirs', () => {
     const { gpu, backend } = backendOver();
     const frame = stateFrame({ present: texture(4) });
-    backend.program({ ...frame, resources: [...frame.resources, { ...PAIR(), use: ['storage'] }] });
+    backend.program({ ...frame, resources: [...frame.resources, { ...SHOWN(), use: ['storage'] }] });
 
-    const made = gpu.calls('createTexture').filter((call) => JSON.stringify(call.size) === '[256,256]');
+    const made = gpu.calls('createTexture');
     const both = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
     expect(made.map((call) => call.usage)).toEqual([
       both,
@@ -226,7 +235,7 @@ describe('the two sets of bind groups', () => {
     const { gpu, backend } = backendOver();
     // The picture is read out of whichever half the frame ended on, so the copy
     // out of it is what says which way round the pair was bound.
-    const program = backend.program(stateFrame({ present: texture(2) }));
+    const program = backend.program(shownFrame());
     program.draw();
     program.draw();
     program.draw();

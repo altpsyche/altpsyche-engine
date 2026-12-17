@@ -1296,6 +1296,22 @@ export function createWebGPUBackend(
 
       /** Draws one frame: the resources a resize remade, then every pass on one encoder. */
       const record = (into?: GPUTexture) => {
+        // The caller's texture is the one size and format no description carries, so it
+        // is held to the frame here, before anything is recorded (item 30). A larger one
+        // takes the frame in its top-left corner. A smaller one is refused rather than
+        // filled with part of the picture, since a capture cannot tell it was cropped.
+        if (into) {
+          if (into.width < width || into.height < height) {
+            throw new Error(
+              `the frame for "${frame.id}" is ${width}x${height} and was handed a texture of ${into.width}x${into.height} to draw into, which cannot hold it`
+            );
+          }
+          if (into.format.replace('-srgb', '') !== FORMAT) {
+            throw new Error(
+              `the frame for "${frame.id}" is ${FORMAT} and was handed a texture of ${into.format} to draw into, and a copy does not convert one to the other`
+            );
+          }
+        }
         const texture = surface();
         // A texture that follows the frame is rebuilt at the new size and what
         // was in it is gone, and every group holding a view of one is rebuilt

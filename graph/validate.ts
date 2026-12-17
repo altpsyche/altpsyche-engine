@@ -22,7 +22,7 @@ import type { FrameGraph, ResourceSpec, TextureResource } from './types.js';
 import { isRenderPass, perDrawBinding, resourceOf, drawsCorners, drawsIndirectly, groupsIndirectly } from './types.js';
 import type { BufferHandle, ModuleHandle, PipelineHandle, ResourceHandle } from './handles.js';
 import { indexOf } from './handles.js';
-import { followsFrame } from './refs.js';
+import { followsFrame, sizeKey } from './refs.js';
 
 /** A dynamic offset into a uniform buffer is taken at this alignment on both
  * backends — WebGPU's default `minUniformBufferOffsetAlignment` and WebGL 2's
@@ -479,6 +479,30 @@ function shapes(graph: FrameGraph): void {
       }
       if (index === shownIndex) {
         throw new Error(`the frame for "${id}" shows resource ${index}, which keeps several samples a pixel`);
+      }
+    }
+
+    // The picture is copied onto the frame, and a copy neither scales nor converts. So
+    // it is the frame's size and a format whose bytes mean the same (item 30). Without
+    // this WebGPU refused the copy after the fact, or copied a corner of a larger
+    // picture, and WebGL 2 stretched it.
+    //
+    // **A size in pixels is refused whatever it is**, though one equal to the canvas
+    // would copy. A graph has no pixel size to compare it with, and such a frame stops
+    // drawing at the first resize. A picture of a fixed size is drawn to the frame by a
+    // pass that samples it. **To reverse**: let a fixed size through here and compare it
+    // in each backend's draw. **What would change the answer**: a frame that carried its
+    // own pixel size, which could then be compared here.
+    if (index === shownIndex) {
+      if (!('scale' in texture.size) || texture.size.scale !== 1) {
+        throw new Error(
+          `the frame for "${id}" shows resource ${index} at ${sizeKey(texture.size)}, and the picture is copied out so it has to be the frame's own size, { scale: 1 }`
+        );
+      }
+      if (texture.format !== 'rgba8unorm' && texture.format !== 'rgba8unorm-srgb') {
+        throw new Error(
+          `the frame for "${id}" shows resource ${index}, which is ${texture.format}, and the picture is copied into a frame of rgba8unorm`
+        );
       }
     }
 

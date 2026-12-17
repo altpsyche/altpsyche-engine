@@ -820,7 +820,11 @@ interface FrameGraphCommon {
    * pass drew into the frame's own colour target. A compute pass writes a
    * texture rather than an attachment, so the frame names the one that is the
    * picture and the backend copies it out. Saying so is what keeps the copy off
-   * a guess about usage flags. */
+   * a guess about usage flags.
+   *
+   * It is made at `{ scale: 1 }` in `rgba8unorm` or its sRGB reading, since a copy
+   * neither scales nor converts, and `validate` refuses any other. A picture of another
+   * size or format is drawn to the frame by a pass that samples it. */
   present?: TextureHandle;
   /** Pairs of resources that trade places every frame. A shader cannot read the
    * texture it is writing, so a field that grows out of its own last state needs

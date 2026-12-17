@@ -180,6 +180,26 @@ describe('contents and the frame’s own size', () => {
 });
 
 describe('the resource a frame shows', () => {
+  const shown = (over: Partial<TextureResource>) =>
+    frameOf(image({ data: undefined, use: ['storage'], size: { scale: 1 }, ...over }), { present: texture(1) });
+
+  it('is the frame’s own size and format, or the sRGB reading of the same bytes', () => {
+    expect(() => validate(shown({}))).not.toThrow();
+    expect(() => validate(shown({ format: 'rgba8unorm-srgb' }))).not.toThrow();
+  });
+
+  it('is refused at any other size, a fixed one included, since the picture is copied and not scaled', () => {
+    expect(() => validate(shown({ size: { scale: 2 } }))).toThrow('shows resource 1 at scale2');
+    expect(() => validate(shown({ size: { scale: 0.5 } }))).toThrow('shows resource 1 at scale0.5');
+    expect(() => validate(shown({ size: { width: 800, height: 600 } }))).toThrow('shows resource 1 at 800x600');
+  });
+
+  it('is refused in a format a copy would have to convert', () => {
+    expect(() => validate(shown({ format: 'rgba16float' }))).toThrow(
+      'shows resource 1, which is rgba16float, and the picture is copied into a frame of rgba8unorm'
+    );
+  });
+
   it('is refused where the frame declares no such resource, in the handle safety net’s own words', () => {
     // Not a rule item 4 moved: `validate`'s handle net had been refusing this all
     // along, and what the two backends held were a second and a third wording of it.

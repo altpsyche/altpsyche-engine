@@ -459,6 +459,37 @@ describe('a frame captured into a caller-supplied texture', () => {
     expect([...pixels.slice(32, 48)]).toEqual(Array(16).fill(3));
   });
 
+  const handed = (gpu: ReturnType<typeof createFakeGPU>, size: [number, number], format: GPUTextureFormat) =>
+    gpu.device.createTexture({ label: 'capture', size, format, usage: GPUTextureUsage.COPY_DST });
+
+  it('is refused a texture too small to hold it, before anything is recorded', () => {
+    const { gpu, backend } = backendOver();
+    backend.resize(4, 3);
+    const program = backend.program(graph());
+    expect(() => program.draw(handed(gpu, [4, 2], 'rgba8unorm'))).toThrow(
+      /is 4x3 and was handed a texture of 4x2 to draw into, which cannot hold it/
+    );
+    expect(() => program.draw(handed(gpu, [3, 3], 'rgba8unorm'))).toThrow(/a texture of 3x3/);
+    expect(gpu.calls('submit')).toHaveLength(0);
+  });
+
+  it('is refused a texture whose bytes mean something else, and takes the sRGB reading of its own', () => {
+    const { gpu, backend } = backendOver();
+    backend.resize(4, 3);
+    const program = backend.program(graph());
+    expect(() => program.draw(handed(gpu, [4, 3], 'bgra8unorm'))).toThrow(
+      /is rgba8unorm and was handed a texture of bgra8unorm to draw into/
+    );
+    expect(() => program.draw(handed(gpu, [4, 3], 'rgba8unorm-srgb'))).not.toThrow();
+  });
+
+  it('lands in a texture larger than itself, as it did', () => {
+    const { gpu, backend } = backendOver();
+    backend.resize(4, 3);
+    backend.program(graph()).draw(handed(gpu, [8, 8], 'rgba8unorm'));
+    expect(gpu.calls('copyTextureToTexture')).toContainEqual(expect.objectContaining({ to: 'capture' }));
+  });
+
   it('leaves the frame out of any caller texture when none is given', () => {
     const { gpu, backend } = backendOver({ connected: true });
     backend.resize(4, 3);
@@ -598,6 +629,8 @@ describe('the texture a compute pass writes', () => {
         frame.resources[0]!,
         { kind: 'texture', size: { width: 64, height: 64 }, format: 'rgba8unorm', use: ['storage'] },
       ],
+      // Shown by nothing, since a picture of a fixed size is refused as one (item 30).
+      present: undefined,
     });
 
     expect(gpu.calls('createTexture')[0]!.size).toEqual([64, 64]);
@@ -627,6 +660,8 @@ describe('the texture a compute pass writes', () => {
         frame.resources[0]!,
         { kind: 'texture', size: { width: 64, height: 64 }, format: 'rgba8unorm', use: ['storage'] },
       ],
+      // Shown by nothing, since a picture of a fixed size is refused as one (item 30).
+      present: undefined,
     });
     program.draw();
     backend.resize(320, 180);

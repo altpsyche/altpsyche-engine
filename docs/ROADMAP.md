@@ -15,7 +15,7 @@ consuming site recorded as its D118 and which put this file here in the first pl
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
-1. **Defects**: item 30 from its step 2, with 28 and 29 landed. Each draws something wrong or fails without saying so. They change no name on the
+1. **Defects**: item 30 from its step 3, with 28 and 29 landed. Each draws something wrong or fails without saying so. They change no name on the
    door, so they could ship as a fix release, which is Siva's call.
 2. **Making `refusal` true**: item 31. The items after it add refusals to the same place.
 3. **Features**: item 27, then 25, then 26, then the decision in 37.
@@ -4575,7 +4575,7 @@ caller gets none.
 
 ## Item 30 — the WebGPU path assumes the frame's size and format, and the clock counts time nobody saw
 
-**Opened on 2026-12-17. Step 1 landed the same day, and steps 2 to 4 are not worked.** Four defects of one size, read off the source, the first also on the
+**Opened on 2026-12-17. Steps 1 and 2 landed the same day, and steps 3 and 4 are not worked.** Four defects of one size, read off the source, the first also on the
 recording double.
 
 - **A presented pair copies from a texture that cannot be copied.** Only the half `present` names is made with
@@ -4597,6 +4597,10 @@ recording double.
    since `validate` refuses a pair of them and nothing could have run the code. They go to item 25 step 3.
 2. **A copy and a scissor read the texture's own size, and a `present` that is not the frame's size and format is
    refused by `validate`.** The measurement: node tests for a target larger than the frame and for the refusal.
+   **Landed on 2026-12-17.** At a frame of 800 by 600, a rectangle at 1000,700 in a target twice the size reaches the
+   card as written. The clamp was WebGPU's alone, since WebGL 2 already read the target. **Two things were settled**: a
+   `present` given in pixels is refused even where it equals the canvas, because a graph has no pixel size to compare it
+   with, and a texture handed in as `into` is refused at the draw where it is smaller than the frame or another format.
 3. **An `OffscreenCanvas` is presented to.** A caller that only reads pixels says so, rather than the backend guessing
    it from the document. The measurement: a node test, and a worker drawing one in `gate:browser`.
 4. **A long gap moves the clock by one frame's worth.** The most a gap may add is settled in the step and written

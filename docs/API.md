@@ -60,7 +60,9 @@ actually draws. Where no translation was needed it is the same object.
 `createSurface` is a running loop on a canvas: it draws, resizes, pauses and recovers a lost
 card. `createFrameRenderer` is the primitive under `openRenderer` — one renderer and no loop,
 building the backend it is told to build — for a caller that already knows which one it wants;
-`submit` draws one frame through it, and `SubmitOptions.into` says where the frame lands.
+`submit` draws one frame through it, and `SubmitOptions.into` says where the frame lands: a WebGPU
+texture at least the frame's size, in `rgba8unorm` or `rgba8unorm-srgb`, or the draw throws a
+sentence naming both.
 `resolveDensity` is the device-pixel-ratio arithmetic a surface does, exposed so a caller can
 do the same sum. `PROGRAM_CACHE_LIMIT` is how many built programs a renderer keeps before
 evicting the stalest.
@@ -182,6 +184,10 @@ sentence naming the disagreement**, which matters because every one of them is s
 card: a dispatch of an entry point the file does not declare is a pipeline the driver refuses
 after the fact, a texture nothing binds is a picture that stays whatever the memory held, and a
 `present` naming nothing copies out the wrong texture.
+
+What `present` names is copied onto the frame, so it is declared at `{ scale: 1 }` in `rgba8unorm` or
+`rgba8unorm-srgb`, and `validate` refuses any other size or format. A picture of another size is
+drawn to the frame by a pass that samples it.
 
 A count in a declaration, whether a size, a byte count, a group count or an instance count, may be a
 number or a name the source declares with `const` or `override`, or `+ - * /` and brackets over

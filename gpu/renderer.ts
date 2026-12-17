@@ -60,7 +60,9 @@ export interface SubmitOptions {
   /** Where the frame lands, per §17 decision 7: the caller's target, not the
    * library's. Absent, the frame lands in the backend's own target — and, on the
    * live path, the canvas the browser composites — exactly as a bare draw does.
-   * A caller that owns an XR layer's texture or a capture target names it here. */
+   * A caller that owns an XR layer's texture or a capture target names it here. It is
+   * at least the frame's size and in `rgba8unorm` or its sRGB reading, or the draw
+   * throws: a larger one takes the frame in its top-left corner. */
   into?: GPUTexture;
 }
 

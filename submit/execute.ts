@@ -296,16 +296,24 @@ export function runFrame(exec: FrameExecution): void {
     // which is the origin `ScissorRect` is declared in, so it is passed through
     // unchanged and the WebGL 2 backend is the one that flips (item 16).
     //
-    // Clamped to the attachment rather than refused, because `validate` cannot see a
+    // Clamped to the attachment, whose size is read off the texture since it may be
+    // larger or smaller than the frame (item 30), and clamped rather than refused
+    // because `validate` cannot see a
     // frame's pixel size — a texture may follow the frame — and the card rejects a
     // rectangle reaching past the target with a message naming neither the pass nor
     // the frame. A rectangle wholly outside the attachment clamps to zero extent,
     // which the card refuses, so it is pulled to the edge instead and the pass draws
     // the sliver that is actually inside.
     if (run.scissor !== undefined) {
-      const x = Math.min(run.scissor.x, width);
-      const y = Math.min(run.scissor.y, height);
-      run_pass.setScissorRect(x, y, Math.min(run.scissor.width, width - x), Math.min(run.scissor.height, height - y));
+      const attached = run.colour ? (run.colour[0]?.texture ?? run.depth?.texture ?? target) : target;
+      const x = Math.min(run.scissor.x, attached.width);
+      const y = Math.min(run.scissor.y, attached.height);
+      run_pass.setScissorRect(
+        x,
+        y,
+        Math.min(run.scissor.width, attached.width - x),
+        Math.min(run.scissor.height, attached.height - y)
+      );
     }
     // One or several bundles into one render pass: a lone pass replays its own,
     // and a merged group replays every member's in order, which is the two
@@ -336,7 +344,8 @@ export function runFrame(exec: FrameExecution): void {
   // A frame whose picture ended up in a texture of its own is copied into
   // the target, which is what a compute pass writing a picture needs: it
   // writes a storage texture and a storage texture cannot be an
-  // attachment in the same pass.
+  // attachment in the same pass. The frame's size is the picture's own, since
+  // `validate` refuses a `present` that is any other (item 30).
   if (picture) encoder.copyTextureToTexture({ texture: picture }, { texture: target }, [width, height]);
 
   // The frame lands in the caller's own texture too where it asked for one,

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createWebGPUBackend } from '../gpu/webgpu';
 import { createFakeGPU } from './support/fake-gpu';
 import { moduleHandle, pipelineHandle, texture, uniform } from '../graph/handles.js';
-import type { RenderPipelineSpec, FrameGraph, TextureResource } from '@altpsyche/engine';
+import type { RenderPassSpec, RenderPipelineSpec, FrameGraph, TextureResource } from '@altpsyche/engine';
 
 /**
  * A fragment stage returning more than one colour, and a colour mixed with what
@@ -169,6 +169,31 @@ describe('a fragment stage writing more than one colour', () => {
     expect(attachments(gpu).map((attachment) => [attachment.view, attachment.loadOp])).toEqual([
       ['frame.view', 'clear'],
     ]);
+  });
+
+  it('is clipped to a rectangle held to the attachment it writes and not to the frame', () => {
+    const clippedTo = (scale: number, scissor: { x: number; y: number; width: number; height: number }) => {
+      const { gpu, backend } = backendOver();
+      const frame = pairFrame();
+      const pass = { ...(frame.passes[0] as RenderPassSpec), scissor };
+      backend
+        .program(
+          pairFrame({
+            resources: [frame.resources[0] as never, holds({ size: { scale } }), holds({ size: { scale } })],
+            passes: [pass],
+            present: undefined,
+          })
+        )
+        .draw();
+      const { x, y, width, height } = gpu.calls('setScissorRect')[0]!;
+      return [x, y, width, height];
+    };
+    // The frame is 800 by 600. In a target twice that, this rectangle is wholly past the
+    // frame and wholly inside the target, and clamping it to the frame left nothing.
+    expect(clippedTo(2, { x: 1000, y: 700, width: 100, height: 200 })).toEqual([1000, 700, 100, 200]);
+    // In one half that it runs past the edge, which a clamp to the frame let through to
+    // a card that refuses it.
+    expect(clippedTo(0.5, { x: 300, y: 200, width: 400, height: 300 })).toEqual([300, 200, 100, 100]);
   });
 
   it('turns with the swap, so a pass never writes the half its pipeline is reading', () => {

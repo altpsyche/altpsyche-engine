@@ -204,6 +204,7 @@ describe('what a description keeping several samples a pixel is refused for', ()
           picture('edges', { samples: 4 }),
           picture('flat', { size: { width: 64, height: 64 } }),
         ],
+        present: undefined,
       }),
       'the pass on pipeline 0 averages resource 1 into resource 2, which is not the same picture keeping one sample'
     );

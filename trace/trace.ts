@@ -289,6 +289,9 @@ export function wrapDevice(device: GPUDevice, trace: TraceEntry[], lifetimes?: L
       get height() {
         return texture.height;
       },
+      get format() {
+        return texture.format;
+      },
       createView(descriptor?: GPUTextureViewDescriptor) {
         // A view is how a destroyed texture is most often reached, and it never
         // passes through `unwrap`, so the liveness check the funnel does is done

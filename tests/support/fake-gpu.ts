@@ -287,6 +287,7 @@ export function createFakeGPU({
       return {
         width: size[0],
         height: size[1],
+        format: descriptor.format,
         createView: () => ({}),
         destroy() {},
       };
