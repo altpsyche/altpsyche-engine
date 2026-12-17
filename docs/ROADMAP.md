@@ -4446,6 +4446,10 @@ caller writes that today by copying the passes N times into the graph, and to ch
 1. **The type, `validate` and the key.** Refused by name: an empty or reversed range, one outside the list, two that
    overlap, a `max` below 1, a `default` above `max` and a fixed count of 0. The measurement: the node tests added, a
    case in `tests/program-key-fields.test.ts`, and the suite's total.
+   **Landed on 2026-12-17.** 19 node tests, and the suite reads 1,371 where it read 1,352. The type is `PassRepeat`.
+   **Two things the plan did not have.** `frameOf` and `glslFrameOf` copy a frame field by field, so both had to be
+   told to carry the list. And a pass that keeps what only a run the feed may skip wrote is refused: with a count of 0
+   it would keep the last frame's picture and say nothing.
 2. **What an attachment keeps is worked out round the loop.** `frameStores` looks only at later passes, so a repeated
    pass that loads what it drew last time would have it thrown away between iterations, and `cost` reads the same
    function. Inside a run, later wraps to the run's start. `mergeGroups` stops at the edge of a run. The order passes
@@ -5408,6 +5412,13 @@ real card, and that `setGraph` returns its refusal from the call, which a build 
 `createSurface` runs the loop over a backend its caller picked. A page that wants both joins them itself, as
 `examples/orbit-shadow` does. **What makes it doubtful** is only its shape, since it may be an option on `createSurface`
 rather than a third way in.
+
+### One candidate left on 2026-12-17 by item 26, a defect read off the source and not run
+
+**`frameOf` drops `requires`.** It builds the filled frame field by field in `toy/frame.ts` and that field is not
+among them, where `glslFrameOf` beside it carries it. So a description that names `depth-clamp` or `timestamp`, the two
+needs no other field shows, is filled into a graph that `refusal` answers null for. **What would settle it** is a test
+that fills a description with `requires` and reads it back, and one line.
 
 ### One candidate left on 2026-12-17 by item 29, an idea and not an item
 

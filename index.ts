@@ -133,6 +133,7 @@ export type {
   Groups,
   IndexResource,
   ModuleSpec,
+  PassRepeat,
   PassSpec,
   PipelineSpec,
   RenderPassSpec,

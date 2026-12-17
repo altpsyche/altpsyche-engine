@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { pipelineHandle, texture } from '../graph/handles';
+import type { GlslFrameGraph, PassRepeat, PassSpec, WgslFrameGraph } from '../graph/types';
+import { validate } from '../graph/validate';
+import { frameOf, glslFrameOf } from '../toy/frame';
+
+/** A run of passes that goes round several times in one frame (item 26). */
+
+/** Draws into texture `into`, keeping what is there or starting it over. */
+const pass = (into: number, keeps = false): PassSpec => ({
+  pipeline: pipelineHandle(0),
+  draws: [{ vertices: 3 }],
+  colour: [{ resource: texture(into), ...(keeps ? {} : { clear: [0, 0, 0, 1] as [number, number, number, number] }) }],
+});
+const graph = (passes: PassSpec[], repeat?: PassRepeat[]): WgslFrameGraph => ({
+  id: 'again',
+  authored: 'wgsl',
+  modules: [],
+  resources: [0, 1].map(() => ({ kind: 'texture', size: { scale: 1 }, format: 'rgba8unorm', use: ['attachment', 'sample'] })),
+  pipelines: [
+    {
+      kind: 'render',
+      source: { wgsl: { vertex: '', fragment: '' }, glsl: { vertex: 'void main(){}', fragment: 'void main(){}' } },
+      vertex: { document: 'wgsl', entry: 'cover' },
+      fragment: { document: 'wgsl', entry: 'shade' },
+      targets: [{ format: 'rgba8unorm' }],
+      bindings: [],
+    },
+  ],
+  passes,
+  ...(repeat ? { repeat } : {}),
+});
+const four = (...repeat: PassRepeat[]) => graph([pass(0), pass(0, true), pass(0, true), pass(0, true)], repeat);
+const fed = (over: Partial<{ max: number; default: number }> = {}) => ({ uniform: 'u_steps', max: 8, default: 4, ...over });
+
+describe('what a run of repeated passes may not be', () => {
+  const refused: [string, PassRepeat[], string][] = [
+    ['one that ends before it starts', [{ from: 2, to: 1, count: 2 }], 'repeats passes 2 to 1, which ends before it starts'],
+    ['one that ends past the list', [{ from: 2, to: 4, count: 2 }], 'and it has 4 passes, counted from 0'],
+    ['one that starts before it', [{ from: -1, to: 1, count: 2 }], 'and it has 4 passes, counted from 0'],
+    ['one at no whole index', [{ from: 0.5, to: 1, count: 2 }], 'and it has 4 passes, counted from 0'],
+    ['two that share a pass', [{ from: 0, to: 2, count: 2 }, { from: 2, to: 3, count: 2 }], 'and passes 0 to 2, which overlap'],
+    ['one inside another', [{ from: 1, to: 1, count: 2 }, { from: 0, to: 3, count: 2 }], 'and passes 1 to 1, which overlap'],
+    ['a fixed count of 0', [{ from: 1, to: 1, count: 0 }], 'exactly 0 times, where a whole number from 1 is wanted'],
+    ['a fixed count in halves', [{ from: 1, to: 1, count: 1.5 }], 'exactly 1.5 times'],
+    ['a fixed count that is no number', [{ from: 1, to: 1, count: NaN }], 'exactly NaN times'],
+    ['a max below 1', [{ from: 1, to: 1, count: fed({ max: 0, default: 0 }) }], 'at most 0 times, where a whole number from 1 is wanted'],
+    ['a max without end', [{ from: 1, to: 1, count: fed({ max: Infinity }) }], 'at most Infinity times'],
+    ['a default below 0', [{ from: 1, to: 1, count: fed({ default: -1 }) }], 'by default -1 times, where a whole number from 0 is wanted'],
+    ['a default over the max', [{ from: 1, to: 1, count: fed({ default: 9 }) }], '9 times by default, which is over its max of 8'],
+  ];
+  it.each(refused)('%s', (_name, repeat, said) => {
+    expect(() => validate(four(...repeat))).toThrow(said);
+    expect(() => validate(four(...repeat))).toThrow('the frame for "again" repeats passes');
+  });
+
+  it('is nothing else: runs side by side pass, and so does a fed one that may be skipped', () => {
+    expect(() => validate(four({ from: 2, to: 3, count: fed({ default: 0 }) }, { from: 0, to: 1, count: 1 }))).not.toThrow();
+  });
+});
+
+describe('a pass that keeps what a run wrote', () => {
+  // The first pass starts texture 1 and the second keeps it.
+  const kept = (from: number, to: number, count: PassRepeat['count']) => graph([pass(0), pass(1), pass(1, true)], [{ from, to, count }]);
+
+  it('is refused where the feed may skip that run, and not where the run always happens', () => {
+    expect(() => validate(kept(1, 1, fed()))).toThrow('keeps the colour in resource 1, which only passes the feed may skip wrote');
+    expect(() => validate(kept(1, 1, 3))).not.toThrow();
+  });
+
+  it('is sound inside the same run, and after it where a pass before the run wrote it too', () => {
+    expect(() => validate(kept(1, 2, fed()))).not.toThrow();
+    expect(() => validate(four({ from: 1, to: 1, count: fed() }))).not.toThrow();
+  });
+
+  it('is refused in a first iteration that has nothing to keep', () => {
+    expect(() => validate(graph([pass(0, true)], [{ from: 0, to: 0, count: 3 }]))).toThrow('which no earlier pass wrote');
+  });
+});
+
+describe('a repeat on its way to a backend', () => {
+  it('is carried by the frame a loader fills and by its translation', () => {
+    const repeat: PassRepeat[] = [{ from: 1, to: 2, count: fed() }];
+    const filled = frameOf('again', four(...repeat), { wgsl: 'text' });
+    expect(filled.repeat).toEqual(repeat);
+    expect((glslFrameOf(four(...repeat)) as GlslFrameGraph).repeat).toEqual(repeat);
+  });
+});

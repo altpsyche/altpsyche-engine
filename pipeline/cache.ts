@@ -352,7 +352,7 @@ function canonical(value: unknown): string {
  * inline key in the renderer. A program fuses three lifetimes, so its key carries
  * all three: the static one as the structure key of each pipeline the frame names,
  * the resident one as the resources it allocates, and the per-frame one as the
- * passes it records, plus what it presents and what it swaps. Two frames equal in
+ * passes it records, plus what it presents, what it swaps and which passes it repeats. Two frames equal in
  * every one of those are one program; a difference in any is two, which is what
  * keeps a frame from being handed a program built for another with the wrong
  * resources under it.
@@ -442,5 +442,7 @@ export function frameKey(frame: FrameGraph): string {
     frame.passes,
     frame.present ?? null,
     frame.swap ?? null,
+    // Last, and only where a frame has it, so every other frame keeps the key it had.
+    ...(frame.repeat ? [frame.repeat] : []),
   ]);
 }

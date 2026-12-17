@@ -215,6 +215,7 @@ export function frameOf(
     ...(description.translated !== undefined ? { translated: description.translated } : {}),
     ...(description.present !== undefined ? { present: description.present } : {}),
     ...(description.swap ? { swap: description.swap } : {}),
+    ...(description.repeat ? { repeat: description.repeat } : {}),
   };
 
   // A frame's remaining documents are its compute modules, filled the same way: the
@@ -424,5 +425,6 @@ export function glslFrameOf(frame: WgslFrameGraph): GlslFrameGraph | null {
     ...(frame.requires !== undefined ? { requires: frame.requires } : {}),
     ...(frame.present !== undefined ? { present: frame.present } : {}),
     ...(frame.swap ? { swap: frame.swap } : {}),
+    ...(frame.repeat ? { repeat: frame.repeat } : {}),
   };
 }

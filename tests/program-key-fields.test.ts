@@ -72,6 +72,12 @@ describe('every field the program key reads separates two frames', () => {
     expect(frameKey(one)).not.toBe(frameKey(other));
   });
 
+  it('repeat', () => {
+    const run = (count: number) => withField({ repeat: [{ from: 0, to: 0, count }] });
+    expect(frameKey(run(2))).not.toBe(frameKey(base()));
+    expect(frameKey(run(2))).not.toBe(frameKey(run(3)));
+  });
+
   it('a resource’s byte length, which is what the bytes were replaced by', () => {
     const withBytes = (length: number): FrameGraph => {
       const frame = base();

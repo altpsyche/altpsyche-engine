@@ -770,6 +770,35 @@ export interface ComputePassSpec {
 export type PassSpec = RenderPassSpec | ComputePassSpec;
 
 /**
+ * A run of passes a frame goes through several times before it goes on (item 26), such
+ * as a solver's iterations or a blur's.
+ *
+ * It is a list beside `passes` and not passes nested in a pass, so everything that reads
+ * `passes` by index still does. **To reverse**: write the passes out that many times.
+ * **What would change the answer**: a run inside a run, which a list of ranges that may
+ * not overlap cannot say.
+ *
+ * A pass in a run that names `timed` or `visible` writes its answer every time round, so
+ * the buffer holds the last one's. Where the count is 0 nothing runs, and the buffer
+ * keeps what an earlier frame left in it.
+ *
+ * Two resources in `swap` trade places once a frame and not once an iteration.
+ */
+export interface PassRepeat {
+  /** The first pass of the run, by its index in `passes`. */
+  from: number;
+  /** The last pass of the run, which is in it. The same as `from` for a run of one. */
+  to: number;
+  /** How many times the run goes round: a whole number from 1, or a number read every
+   * frame from the uniforms the frame is fed.
+   *
+   * A fed count is rounded down and held between 0 and `max`, since `max` is what `cost`
+   * prices. 0 skips the run. `default` is what a feed that leaves the name out gets. The
+   * shader may declare the name as well and need not, and a change compiles nothing. */
+  count: number | { uniform: string; max: number; default: number };
+}
+
+/**
  * One shader at one rung, as the build wrote it and the manifest named it.
  *
  * It is a description of a frame rather than a source, so a capability arrives as
@@ -826,6 +855,9 @@ interface FrameGraphCommon {
   pipelines: PipelineSpec[];
   /** Run in this order on one command encoder, every frame. */
   passes: PassSpec[];
+  /** Runs of those passes that go round more than once before the frame goes on. They
+   * neither overlap nor nest. Absent, every pass runs once. */
+  repeat?: PassRepeat[];
   /** Which resource holds the picture once every pass has run, absent where a
    * pass drew into the frame's own colour target. A compute pass writes a
    * texture rather than an attachment, so the frame names the one that is the

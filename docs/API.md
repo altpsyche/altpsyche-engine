@@ -386,7 +386,7 @@ The first four are type guards, so reading a graph narrows a type instead of cas
 **The graph's own types**: `FrameGraph`, `WgslFrameGraph`, `GlslFrameGraph`, `ModuleSpec`,
 `WgslModule`, `GlslModule`, `WgslPair`, `GlslPair`, `RenderSource`, `WgslRenderSource`,
 `GlslRenderSource`, `RenderStage`, `PipelineSpec`, `RenderPipelineSpec`,
-`ComputePipelineSpec`, `PassSpec`, `RenderPassSpec`, `ComputePassSpec`, `DrawSpec`,
+`ComputePipelineSpec`, `PassSpec`, `RenderPassSpec`, `ComputePassSpec`, `PassRepeat`, `DrawSpec`,
 `BindingSpec`, `ResourceSpec`, `BufferResource`, `TextureResource`, `SamplerResource`,
 `UniformResource`, `VertexResource`, `IndexResource`, `UniformSlot`, `UniformValue`, `Groups`,
 `StencilMode`, `ShaderTarget`, `Backend`, `BackendName`, `TransientSize`.

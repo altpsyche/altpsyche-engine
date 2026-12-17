@@ -18,7 +18,7 @@
  * make (a texture the source never samples, a binding no resource backs) stay in
  * the build, because a graph carries no source to check them against.
  */
-import type { BufferResource, FrameGraph, ResourceSpec, TextureResource } from './types.js';
+import type { BufferResource, FrameGraph, PassRepeat, ResourceSpec, TextureResource } from './types.js';
 import { isRenderPass, perDrawBinding, resourceOf, drawsCorners, drawsIndirectly, groupsIndirectly } from './types.js';
 import type { BufferHandle, ModuleHandle, PipelineHandle, ResourceHandle, TextureHandle } from './handles.js';
 import { indexOf } from './handles.js';
@@ -388,7 +388,45 @@ export function validate(graph: FrameGraph): void {
   // never be what it says is named for that and not for the pass that attaches it.
   shapes(graph);
   pairs(graph);
+  repeats(graph);
   attachments(graph);
+}
+
+/**
+ * What a run of repeated passes may be (item 26 step 1).
+ *
+ * A fixed count of 0 is refused, since a run that never happens is passes left out. A
+ * count read from the feed may be 0, which is how a pass runs on some frames and not on
+ * others.
+ */
+function repeats(graph: FrameGraph): void {
+  const held: PassRepeat[] = [];
+  for (const run of graph.repeat ?? []) {
+    const { from, to, count } = run;
+    const said = `the frame for "${graph.id}" repeats passes ${from} to ${to}`;
+    if (![from, to].every((index) => Number.isInteger(index) && index >= 0 && index < graph.passes.length)) {
+      throw new Error(`${said}, and it has ${graph.passes.length} passes, counted from 0`);
+    }
+    if (to < from) throw new Error(`${said}, which ends before it starts`);
+    const other = held.find((one) => from <= one.to && one.from <= to);
+    if (other) throw new Error(`${said} and passes ${other.from} to ${other.to}, which overlap`);
+    held.push(run);
+
+    const whole = (what: string, value: number, least: number) => {
+      if (!Number.isInteger(value) || value < least) {
+        throw new Error(`${said} ${what} ${value} times, where a whole number from ${least} is wanted`);
+      }
+    };
+    if (typeof count === 'number') {
+      whole('exactly', count, 1);
+      continue;
+    }
+    whole('at most', count.max, 1);
+    whole('by default', count.default, 0);
+    if (count.default > count.max) {
+      throw new Error(`${said} ${count.default} times by default, which is over its max of ${count.max}`);
+    }
+  }
 }
 
 /**
@@ -489,9 +527,23 @@ function attachments(graph: FrameGraph): void {
   const textureOf = (handle: TextureHandle) => resourceOf(graph, handle) as TextureResource;
   // What an earlier pass of this frame has written, which is what separates a pass
   // keeping the picture so far from one keeping whatever the frame before it left.
-  const filled = new Set<number>();
+  //
+  // Each is held with the run that wrote it, where the feed may skip that run (item 26).
+  // Such a run may write nothing this frame, so a pass outside it cannot count on it.
+  const filled = new Map<number, PassRepeat | undefined>();
+  const skippable = (graph.repeat ?? []).filter((run) => typeof run.count !== 'number');
 
-  for (const pass of graph.passes) {
+  for (const [order, pass] of graph.passes.entries()) {
+    const within = skippable.find((run) => run.from <= order && order <= run.to);
+    const fill = (index: number) => {
+      if (!filled.has(index) || filled.get(index) !== undefined) filled.set(index, within);
+    };
+    /** Why a pass may not keep what a resource holds, or undefined where it may. */
+    const unwritten = (index: number): string | undefined => {
+      if (!filled.has(index)) return 'which no earlier pass wrote';
+      const run = filled.get(index);
+      return run === undefined || run === within ? undefined : 'which only passes the feed may skip wrote';
+    };
     const pipe = indexOf(pass.pipeline);
     const spec = graph.pipelines[pipe]!;
     // The kind of pass is the pipeline's. A draw count means nothing to a compute
@@ -534,11 +586,11 @@ function attachments(graph: FrameGraph): void {
       // An attachment with no clear value keeps what is in it, which is what a second
       // surface tested against the first needs. Keeping what no earlier pass wrote is a
       // frame reading its own last one, and a pair of textures exists for that.
-      if (keepsDepth && pass.depth.clear === undefined && !filled.has(at)) {
-        throw new Error(`the pass on pipeline ${pipe} keeps the depth in resource ${at}, which no earlier pass wrote`);
+      if (keepsDepth && pass.depth.clear === undefined && unwritten(at)) {
+        throw new Error(`the pass on pipeline ${pipe} keeps the depth in resource ${at}, ${unwritten(at)}`);
       }
-      if (keepsStencil && pass.depth.stencilClear === undefined && !filled.has(at)) {
-        throw new Error(`the pass on pipeline ${pipe} keeps the mask in resource ${at}, which no earlier pass wrote`);
+      if (keepsStencil && pass.depth.stencilClear === undefined && unwritten(at)) {
+        throw new Error(`the pass on pipeline ${pipe} keeps the mask in resource ${at}, ${unwritten(at)}`);
       }
     }
 
@@ -573,19 +625,19 @@ function attachments(graph: FrameGraph): void {
         if (!resource.use.includes('attachment')) {
           throw new Error(`the frame for "${id}" writes colour into resource ${src}, which is no attachment it declares`);
         }
-        if (attachment.clear === undefined && !filled.has(src)) {
-          throw new Error(`the pass on pipeline ${pipe} keeps the colour in resource ${src}, which no earlier pass wrote`);
+        if (attachment.clear === undefined && unwritten(src)) {
+          throw new Error(`the pass on pipeline ${pipe} keeps the colour in resource ${src}, ${unwritten(src)}`);
         }
         averaged(graph, pipe, attachment, resource);
       }
     }
 
-    if (pass.depth) filled.add(indexOf(pass.depth.resource));
+    if (pass.depth) fill(indexOf(pass.depth.resource));
     for (const attachment of pass.colour ?? []) {
-      filled.add(indexOf(attachment.resource));
+      fill(indexOf(attachment.resource));
       // An average is a write. Leaving it out refused a pass drawing over a picture
       // the pass before it had averaged.
-      if (attachment.resolve !== undefined) filled.add(indexOf(attachment.resolve));
+      if (attachment.resolve !== undefined) fill(indexOf(attachment.resolve));
     }
   }
 }
