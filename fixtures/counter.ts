@@ -94,3 +94,27 @@ export const NOW = bufferNamed(TRADED, 'now');
 export const ROUND = counter('counter-round', {
   repeat: [{ from: 0, to: 0, count: { uniform: 'u_steps', max: 8, default: 5 } }],
 });
+
+/** Nine storage buffers in one stage, one more than a device has where nobody asked for
+ * more (item 32). The first counts the frames by way of all the others. */
+const ALSO = [1, 2, 3, 4, 5, 6, 7, 8];
+const NINE_WGSL = `${[0, ...ALSO].map((at) => `@group(0) @binding(${at}) var<storage, read_write> b${at}: array<u32, 4>;`).join('\n')}
+@compute @workgroup_size(1)
+fn plan() {
+  ${ALSO.map((at) => `b${at}[0] += 1u;`).join(' ')}
+  b0[0] = (${ALSO.map((at) => `b${at}[0]`).join(' + ')}) / 8u;
+}
+@fragment
+fn shade() -> @location(0) vec4<f32> { return vec4<f32>(0.9, 0.3, 0.2, 1.0); }`;
+
+export const NINE = assembleFrame(
+  'nine-buffers',
+  declaredFrame('nine-buffers', NINE_WGSL, {
+    buffers: [0, ...ALSO].map((at) => ({ name: `b${at}`, bytes: 16 })),
+    passes: [{ pipeline: 'plan', groups: [1, 1, 1] }, { pipeline: 'shade' }],
+  }),
+  new Map([[WGSL_DOCUMENT, NINE_WGSL]]),
+  new Map()
+);
+
+export const FIRST = bufferNamed(NINE, 'b0');

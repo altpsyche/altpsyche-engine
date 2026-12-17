@@ -107,11 +107,30 @@ const gl = document.createElement('canvas').getContext('webgl2');
 const selection = resolve(frame, {
   webgpu: device ? webgpuCapabilities(device.features) : null,
   webgl2: gl ? webgl2Capabilities(gl.getSupportedExtensions() ?? []) : null,
+  limits: {
+    ...(device ? { webgpu: device.limits } : {}),
+    ...(gl ? { webgl2: { MAX_UNIFORM_BLOCK_SIZE: gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) } } : {}),
+  },
 });
 
 if ('refusal' in selection) console.error(selection.refusal);
 else console.log('drawing on', selection.backend);
 ```
+
+**`limits` is how much of a thing, where a capability is whether.** Hand them over and a graph that asks
+for too much is refused with both numbers: "pipeline 0 binds 9 storage buffers in its compute stage, and
+maxStorageBuffersPerShaderStage is 8". Leave them out and the driver refuses it in its own words.
+`refusal` takes the same field, and `renderer.report().limits` has every one by name. These are read:
+
+| what is counted | WebGPU | WebGL 2 |
+| --- | --- | --- |
+| storage buffers in one stage | `maxStorageBuffersPerShaderStage` | not counted |
+| bytes of a buffer a shader binds | `maxStorageBufferBindingSize` | `MAX_UNIFORM_BLOCK_SIZE` |
+| bytes of a per-draw slice | `maxUniformBufferBindingSize` | `MAX_UNIFORM_BLOCK_SIZE` |
+| the longer side of a texture | `maxTextureDimension2D` | `MAX_TEXTURE_SIZE`, and `MAX_RENDERBUFFER_SIZE` with several samples |
+| colours one pass draws into | `maxColorAttachments` | `MAX_DRAW_BUFFERS` and `MAX_COLOR_ATTACHMENTS` |
+
+A texture sized as a share of the frame is not checked, since its size is not known until it is drawn.
 
 One rule holds the design together: **no backend grows a method the other has to throw
 from.** If WebGL 2 cannot do a thing, a graph that needs it is refused by name before a driver

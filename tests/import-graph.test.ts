@@ -38,6 +38,7 @@ const SHIPPING = [
   'graph/validate.ts',
   'graph/cost.ts',
   'graph/refusal.ts',
+  'graph/limits.ts',
   'graph/attachments.ts',
   'graph/blend.ts',
   'graph/webgl2-formats.ts',

@@ -17,7 +17,7 @@ const PORT = Number(process.env.PORT ?? 3161);
 // The descriptions are built by the library's own builders, so a probe of the live
 // surface cannot pass against a shape only it makes.
 const { glslFrame, glslFrameOf, wgslFrame } = await loadFromRoot('toy/frame.ts');
-const { COUNTER, COUNTED, ROUND, TRADED, WAS, NOW } = /** @type {typeof import('../fixtures/counter.js')} */ (await loadFromRoot('fixtures/counter.ts'));
+const { COUNTER, COUNTED, FIRST, NINE, ROUND, TRADED, WAS, NOW } = /** @type {typeof import('../fixtures/counter.js')} */ (await loadFromRoot('fixtures/counter.ts'));
 const { BY_PAIR, BY_TURNS, FIELD, stepping } = /** @type {typeof import('../fixtures/steps.js')} */ (await loadFromRoot('fixtures/steps.ts'));
 const { AGREEMENTS } = /** @type {typeof import('../fixtures/agreement.js')} */ (await loadFromRoot('fixtures/agreement.ts'));
 /** A drawn run that goes round as often as it is fed, in each backend's language. */
@@ -160,6 +160,8 @@ const perdrawBytes = Object.fromEntries([...perdraw.bytes].map(([index, made]) =
 const { bundle, staging } = bundleForPage({
   'host/surface': ['createSurface'],
   'gpu/webgpu-device': ['requestWebGPUDevice'],
+  'gpu/select': ['webgpuCapabilities'],
+  'graph/refusal': ['refusal'],
   // What the worker check below draws with, since a surface wants an element.
   'gpu/renderer': ['createFrameRenderer'],
   'toy/frame': ['frameOf'],
@@ -413,7 +415,7 @@ await gpuPage.goto(`http://127.0.0.1:${PORT}/`);
 await gpuPage.addScriptTag({ path: bundle });
 
 const gpuResults = await gpuPage.evaluate(
-  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw, counter, counted, round, adding, traded, stepped, handed, held }) => {
+  async ({ graph, broken, misbound, misboundAgain, red, state, perdraw, counter, counted, round, adding, traded, stepped, nine, handed, held }) => {
     /** @param {number} ms */
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const canvas = document.createElement('canvas');
@@ -436,6 +438,40 @@ const gpuResults = await gpuPage.evaluate(
       name: 'a device is given the limits asked for by name, up to what the adapter has',
       ok: `${ceilings[0]}` === '8,8192' && `${ceilings[1]}` === `9,${most?.maxTextureDimension2D}`,
       detail: `storage buffers a stage and texture side ${ceilings.join(' then ')}, the adapter has ${most?.maxStorageBuffersPerShaderStage},${most?.maxTextureDimension2D}`,
+    });
+
+    // A graph one storage buffer past the first device and within the second. What
+    // `refusal` says of each has to be what the card does with it.
+    const judged = [];
+    for (const one of [device, roomy]) {
+      if (!one) continue;
+      /** @type {string[]} */
+      const refused = [];
+      const drawer = await window.createFrameRenderer(document.createElement('canvas'), {
+        backend: 'webgpu',
+        device: one,
+        pixelsOnly: true,
+        onRefused: (message) => refused.push(message),
+      });
+      drawer?.resize(16, 16);
+      const answered = window.refusal(nine.frame, { backend: 'webgpu', capabilities: window.webgpuCapabilities(one.features), limits: one.limits });
+      drawer?.draw(nine.frame, {});
+      await one.queue.onSubmittedWorkDone();
+      await sleep(100);
+      const read = refused.length ? null : await drawer?.readBuffer(nine.frame, nine.first);
+      judged.push({ answered, refused: refused.length, count: read ? new Uint32Array(read.bytes)[0] : null });
+      drawer?.dispose();
+    }
+    checks.push({
+      name: 'a graph past a limit is refused by name where the card refuses it, and draws on a device given more',
+      ok:
+        judged.length === 2 &&
+        !!judged[0]?.answered?.includes('binds 9 storage buffers in its compute stage, and maxStorageBuffersPerShaderStage is 8') &&
+        judged[0].refused === 1 &&
+        judged[1]?.answered === null &&
+        judged[1].refused === 0 &&
+        judged[1].count === 1,
+      detail: judged.map((one) => `${one.answered ?? 'not refused'}, the card said no ${one.refused} times, count ${one.count}`).join(' / '),
     });
     roomy?.destroy();
 
@@ -980,6 +1016,7 @@ const gpuResults = await gpuPage.evaluate(
     adding: { webgpu: ADDING, webgl2: /** @type {import('../graph/types.js').FrameGraph} */ (glslFrameOf(ADDING)) },
     traded: { frame: TRADED, was: WAS, now: NOW },
     stepped: { byPair: BY_PAIR, byTurns: BY_TURNS, side: FIELD, frames: [1, 2, 0, 5, 16, 3].map((steps) => ({ steps, fed: stepping(steps) })) },
+    nine: { frame: NINE, first: FIRST },
     handed: /** @type {any} */ (HANDED),
     held: /** @type {import('../graph/handles.js').BufferHandle} */ (0),
     perdraw: { description: perdrawDescription, texts: perdrawTexts, block: perdraw.block, uniforms: perdraw.entry.uniforms, bytes: perdrawBytes, copies: COPIES },

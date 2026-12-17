@@ -26,6 +26,8 @@ import type { BackendName, FrameGraph, PassSpec, PipelineSpec, ResourceSpec } fr
 import { drawsIndirectly, groupsIndirectly, isRenderPass } from './types.js';
 import type { Capability } from './capability.js';
 import { indexOf } from './handles.js';
+import { pastLimits } from './limits.js';
+import type { DeviceCeilings } from './limits.js';
 import { WEBGL2_DEPTHS, WEBGL2_TEXTURES, webgl2Attribute } from './webgl2-formats.js';
 
 /** What a device is, for the one question this answers: which backend it is and
@@ -35,6 +37,9 @@ import { WEBGL2_DEPTHS, WEBGL2_TEXTURES, webgl2Attribute } from './webgl2-format
 export interface DeviceCapabilities {
   backend: BackendName;
   capabilities: ReadonlySet<Capability>;
+  /** Its ceilings by its own API's names, such as `device.limits`. Absent, none is
+   * compared, and a graph past one is refused by the driver. */
+  limits?: DeviceCeilings;
 }
 
 /** The colour formats whose blending is optional on both backends: WebGPU gates it
@@ -232,6 +237,9 @@ function lacks(backend: BackendName, count: number): string {
  *
  * A graph that needs no capability the device lacks may still ask WebGL 2 for something
  * no such device has, such as a format it has no place for. That is named the same way.
+ *
+ * Where the device's `limits` are handed over too, a graph with everything else it needs
+ * is refused for each one it goes past, with both numbers (item 32).
  */
 export function refusal(
   graph: Pick<FrameGraph, 'id' | 'requires'> & {
@@ -249,6 +257,9 @@ export function refusal(
   // A texture this backend reads as storage is already named by the capability, so what
   // it withholds is asked only of a graph that has everything else.
   if (missing.length === 0 && device.backend === 'webgl2') missing.push(...withheldByWebGL2(resources, pipelines, passes));
-  if (missing.length === 0) return null;
+  if (missing.length === 0) {
+    const past = device.limits ? pastLimits(device.backend, device.limits, resources, pipelines, passes) : [];
+    return past.length === 0 ? null : `the graph "${graph.id}" goes past what ${device.backend} has here: ${past.join('; ')}`;
+  }
   return `the graph "${graph.id}" needs ${andList(missing)}; ${lacks(device.backend, missing.length)}`;
 }

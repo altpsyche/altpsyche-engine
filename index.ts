@@ -340,6 +340,7 @@ export type { FrameCost } from './graph/cost.js';
 // as a method a backend throws from.
 export { refusal } from './graph/refusal.js';
 export type { DeviceCapabilities } from './graph/refusal.js';
+export type { DeviceCeilings } from './graph/limits.js';
 export type { Capability } from './graph/capability.js';
 
 // How much of a frame carries a picture, which is one reading rather than one per

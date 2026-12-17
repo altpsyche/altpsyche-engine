@@ -14,7 +14,7 @@ asking for it.
 **A feature release when it goes: a buffer the card wrote can be read back, two buffers or two textures
 trade places on every backend that can hold them, a run of passes can go round several times in a frame,
 and the two backends draw the same picture in places they did not.** The door gains `bufferNamed` and the
-types `BufferReading`, `PassRepeat` and `DeviceLimits`, and no name moves, so no import line changes.
+types `BufferReading`, `PassRepeat`, `DeviceLimits` and `DeviceCeilings`, and no name moves, so no import line changes.
 
 ### What you may have to change
 
@@ -66,6 +66,11 @@ backends play it. The type is `PassRepeat`.
 `requestWebGPUDevice({ limits: { maxStorageBuffersPerShaderStage: 10 } })` asks for a limit by WebGPU's own
 name. Each is held to what the card has, so a card with less still gives a device and `device.limits` says
 what came. Ask for nothing and you get what you got before. The type is `DeviceLimits`.
+
+**`refusal` and `resolve` read limits too**, where you hand them over as `limits`. A graph one storage buffer,
+one byte of a binding, one pixel of a texture or one colour too many is refused with the limit's name and
+both numbers, where the driver used to answer. Leave `limits` out and nothing changes. The type is
+`DeviceCeilings`.
 
 ### Added: `BindingSpec.sampler`
 

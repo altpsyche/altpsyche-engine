@@ -448,6 +448,10 @@ backend will draw a frame, from the language it is authored in and what the devi
 `refusal` is the second half, and it names what a device has not got. The two `…Capabilities`
 functions turn what a device reported into the capability set both readings take.
 
+Both take `limits` as well, a `DeviceCeilings` by the API's own names, such as `device.limits`. A graph
+past one is refused with the limit's name and both numbers. Left out, none is compared.
+[GUIDE-backends.md](GUIDE-backends.md) lists which are read.
+
 `cost` gives `passes`, `draws`, `dispatches`, `pipelineSwitches`, `bindSwitches`,
 `attachmentLoads`, `attachmentStores` and `transientBytes` at a size, before a pixel is drawn.
 A run in `repeat` with a fed count is priced at its `max`. Pass the feed as the third argument to price
@@ -505,7 +509,7 @@ selection, which is a `DeviceProfile`. `browserProbeHost` is the browser half, i
 `readingOf` can be tested without a browser, and `readingRow` prints a reading as a table
 row.
 
-Types: `BackendSelection`, `DeviceLimits`, `DeviceOffer`, `DeviceProfile`, `DeviceCapabilities`, `Capability`,
+Types: `BackendSelection`, `DeviceLimits`, `DeviceOffer`, `DeviceProfile`, `DeviceCapabilities`, `DeviceCeilings`, `Capability`,
 `FrameCost`, `DeviceReading`, `ProbeFacts`, `ProbeHost`, `ProbeTier`, `BackendFacts`.
 
 ## Reflection, over the source and not the built program

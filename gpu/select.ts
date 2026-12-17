@@ -57,6 +57,7 @@
 import type { BackendName, FrameGraph, PassSpec, PipelineSpec, ResourceSpec, ShaderTarget } from '../graph/types.js';
 import type { Capability } from '../graph/capability.js';
 import { refusal } from '../graph/refusal.js';
+import type { DeviceCeilings } from '../graph/limits.js';
 
 /**
  * What this device offers, gathered once before any backend is chosen.
@@ -180,6 +181,9 @@ export interface DeviceProfile {
   webgpu: ReadonlySet<Capability> | null;
   /** WebGL 2's capabilities where a context could be had, `null` where none could. */
   webgl2: ReadonlySet<Capability> | null;
+  /** Each backend's ceilings by its own API's names, such as `device.limits`. A backend
+   * left out has none compared. */
+  limits?: { webgpu?: DeviceCeilings; webgl2?: DeviceCeilings };
 }
 
 /** The capabilities every WebGPU device has, whatever optional features it adds:
@@ -304,12 +308,14 @@ export function resolve(
   if ('backend' in selection) {
     // The selected backend is on offer, so its entry is a set rather than null.
     const capabilities = selection.backend === 'webgpu' ? device.webgpu! : device.webgl2!;
-    const named = refusal(frame, { backend: selection.backend, capabilities });
+    const limits = device.limits?.[selection.backend];
+    const named = refusal(frame, { backend: selection.backend, capabilities, ...(limits ? { limits } : {}) });
     return named ? { refusal: named } : selection;
   }
   // Selection empty. Name the missing capability of an offered backend where the
   // graph requires one it lacks, preferring the richer backend so the message
-  // names what the graph needs rather than which adapter did not come back.
+  // names what the graph needs rather than which adapter did not come back. No limit is
+  // compared, since a smaller graph would still have no backend that speaks its language.
   for (const backend of ['webgpu', 'webgl2'] as const) {
     const capabilities = device[backend];
     if (!capabilities) continue;

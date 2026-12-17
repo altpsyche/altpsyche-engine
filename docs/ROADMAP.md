@@ -11,7 +11,7 @@ because a piece of work with no place to be written down is a piece of work that
 done twice. A piece of work is filed where the thing it changes lives, which is the rule the
 consuming site recorded as its D118 and which put this file here in the first place.
 
-**What is open, as of 2026-12-17: items 32 to 36, planned and not worked.** Items 25 to 31, 37 and 38 landed the same day. They came out of one day's planning and a
+**What is open, as of 2026-12-17: items 33 to 36, planned and not worked.** Items 25 to 32, 37 and 38 landed the same day. They came out of one day's planning and a
 review of the whole tree, which ran no browser and no card. **They are worked in this order, and not by number**,
 since an item keeps its number and the review put defects in front of features.
 
@@ -20,7 +20,7 @@ since an item keeps its number and the review put defects in front of features.
    account has a billing lock. So it carries no provenance attestation, and neither does `0.8.0`.
 2. **Making `refusal` true**: item 31, landed and not released. The items after it add refusals to the same place.
 3. **Features**: items 27, 25 and 26, landed and not released. Item 37 is closed, and what it asked about is not built.
-4. **Reach**: items 32, 33 and 34, and item 32 is next. Step 1 of item 34 corrects the README and may go at any time.
+4. **Reach**: items 33 and 34, with item 33 next. Item 32 landed and is not released. Step 1 of item 34 corrects the README and may go at any time.
 5. **Structure**: item 36, then item 35.
 
 Nothing is tagged until Siva says so.
@@ -4816,7 +4816,7 @@ never calling `refusal` are under "Four candidates left on 2026-12-17 by item 31
 
 ## Item 32 — a graph is never checked against what the device can hold
 
-**Opened on 2026-12-17.** Before step 1, `requestWebGPUDevice` asked for every feature an adapter has and none
+**Opened and landed on 2026-12-17, both steps.** Before step 1, `requestWebGPUDevice` asked for every feature an adapter has and none
 of its limits, so a device has the specification's defaults on any card: 8 storage buffers a stage, whatever the
 adapter offers. Nothing compares a graph with a limit on either backend, so a graph that asks for too much is refused
 by the driver and not by name.
@@ -4833,6 +4833,15 @@ by the driver and not by name.
 2. **`refusal` reads limits.** It names the limit, the resource or pipeline and both numbers: storage buffers a stage,
    the size of a binding, texture size, colour targets, and on WebGL 2 the size of a uniform block, which is what a
    read-only storage buffer becomes there. The measurement: a test each.
+   **Landed on 2026-12-17.** 16 node tests, and the suite reads 1,423 where it read 1,407. `refusal` and `resolve` take
+   the device's ceilings as `limits`, and the rules are in `graph/limits.ts`. Left out, nothing is compared, so a call
+   written before this answers as it did. In `node gates/surface.mjs`, 41 of 41 from 40, a graph of 9 storage buffers
+   is refused by name on a device with 8 and the card refuses it too, and on one given 9 it is not refused and draws.
+   No corpus preset goes past the least either specification allows. **What it cannot read** is a texture sized as a
+   share of the frame, since `refusal` is handed no frame size.
+
+**`gate:browser` was run once over the item on 2026-12-17**: 5 of 5, with 36 of 36 corpus draws, 52 of 52 in `agree`,
+21 of 21 on the recording contract and 41 of 41 surface checks. No card has read it.
 
 ### Done when
 
@@ -5477,6 +5486,14 @@ A throw between two of them leaves the bind groups holding a texture that was de
 starts again, and one back at the old size does not, since the size still written down matches. **What makes it
 doubtful** is that WebGPU reports a texture it cannot make after the fact rather than by throwing, so nobody has shown
 a resize that throws on a real device. A double told to throw on the second texture would say what it costs.
+
+### One candidate left on 2026-12-17 by item 32, an idea and not an item
+
+**`refusal` reads `maxColorAttachmentBytesPerSample`.** A pass may name no more colours than a device allows and still
+write too many bytes a pixel across them, 32 on the specification's own default. Eight `rgba16float` targets are within
+the first and, by the specification's table, past the second. **What makes it doubtful** is that the table is not
+`BYTES_PER_PIXEL`: a target in `rgba8unorm` counts as 8 there and not 4, and each is aligned, so it is a second table of
+formats to keep right. No graph here has gone past it.
 
 ### Four candidates left on 2026-12-17 by item 31, each an idea and none an item
 
