@@ -56,7 +56,7 @@ import type { WebGL2Texture } from '../graph/webgl2-formats.js';
 import type { GL2Geometry, GL2PerDraw } from '../submit/gl2.js';
 import { drawGL2Frame } from '../submit/gl2.js';
 import { PipelineCache, pipelineStructureOf } from '../pipeline/cache.js';
-import { sizeAt, followsFrame } from '../graph/refs.js';
+import { readsOf, sizeAt, followsFrame } from '../graph/refs.js';
 import { WEBGL2_DEPTHS, WEBGL2_TEXTURES, webgl2Attribute } from '../graph/webgl2-formats.js';
 import { validate } from '../graph/validate.js';
 import { reflect } from '../toy/reflect.js';
@@ -660,6 +660,7 @@ export function createWebGL2Backend(
     gl.useProgram(encoder.program);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.bindSampler(0, null);
     gl.uniform2fv(encoder.scale, [across / onto.width, down / onto.height]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
@@ -720,6 +721,11 @@ export function createWebGL2Backend(
       // and refuses any graph carrying the faults it names.
       validate(frame);
 
+      // Whether this frame's GLSL came out of WGSL through `glslFrameOf`, which is what
+      // sets the field. It decides which way up the frame draws and how its source names
+      // what it binds.
+      const translated = frame.framebufferOrigin === 'top-left';
+
       // The per-draw uniform buffers this frame's pipelines slice, one record a
       // draw reached by the byte offset it names (item 27). A per-draw slice is a
       // uniform bound with a dynamic offset, which GLSL ES 3.00 has where it has no
@@ -765,7 +771,6 @@ export function createWebGL2Backend(
       // (item 80), and a depth keeping as many of them as the colour beside it
       // (item 21). The one narrower texture kind still refused here is a storage
       // texture, a compute output this backend has no compute stage to fill.
-      const samplerSpecs = frame.resources.filter((resource): resource is SamplerResource => resource.kind === 'sampler');
       for (const [index, resource] of frame.resources.entries()) {
         // The uniform block, the samplers, and the vertex/index buffers of the
         // shader's own geometry (item 77) are the resource kinds this backend keeps.
@@ -938,10 +943,36 @@ export function createWebGL2Backend(
         repeat: gl.REPEAT,
         mirror: gl.MIRRORED_REPEAT,
       };
-      // One sampler stands for how every sampled texture is read between its
-      // pixels. A per-binding sampler, where a scene binds two textures through two
-      // samplers, is item 52's; a toy chain reads its one scratch target one way.
-      const sampler = samplerSpecs[0];
+      // One sampler object for each sampler the frame declares, bound beside the texture
+      // it reads (item 31 step 4). Every texture used to carry the first sampler's
+      // filter and wrap on itself, so a second sampler changed nothing. The min filter
+      // climbs the ladder where the texture has one: a texture with a single level is
+      // told so below, and then the climb has nowhere to go and the read is the plain one.
+      const samplerArena = new Arena<WebGLSampler>((sampler) => gl.deleteSampler(sampler));
+      const samplers = new Map<number, WebGLSampler>();
+      for (const [index, spec] of frame.resources.entries()) {
+        if (spec.kind !== 'sampler') continue;
+        const sampler = samplerArena.resolve(own(samplerArena, () => gl.createSampler() as WebGLSampler));
+        const linear = spec.filter === 'linear';
+        gl.samplerParameteri(sampler, gl.TEXTURE_MIN_FILTER, linear ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST_MIPMAP_NEAREST);
+        gl.samplerParameteri(sampler, gl.TEXTURE_MAG_FILTER, linear ? gl.LINEAR : gl.NEAREST);
+        gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_S, WRAPS[spec.wrap]);
+        gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_T, WRAPS[spec.wrap]);
+        samplers.set(index, sampler);
+      }
+      /** The sampler one texture is read through: the one its binding names, then the
+       * first its pipeline binds, then the first the frame declares for a hand-written
+       * GLSL frame, whose pipelines list none. A translated pipeline that binds none
+       * loads its textures a texel at a time, so it gets none. */
+      const samplerOf = (binding: BindingSpec, spec: RenderPipelineSpec): WebGLSampler | null => {
+        const isSampler = (index: number) => frame.resources[index]?.kind === 'sampler';
+        const index =
+          binding.sampler !== undefined
+            ? indexOf(binding.sampler)
+            : (spec.bindings.map((at) => indexOf(at.resource)).find(isSampler) ??
+              (translated ? -1 : frame.resources.findIndex((resource) => resource.kind === 'sampler')));
+        return samplers.get(index) ?? null;
+      };
       const buildTexture = (record: TextureRecord) => {
         const { width: across, height: down } = sizeAt(record.spec.size, { width, height });
         record.width = across;
@@ -973,20 +1004,13 @@ export function createWebGL2Backend(
         // `buildTexture` runs once for it. A texture with no ladder keeps its one level.
         const laddered = record.spec.mips === 'generate';
         if (laddered && contents) gl.generateMipmap(gl.TEXTURE_2D);
-        // How the texture is read between its pixels; and between levels too where a
-        // ladder exists, which is the trilinear min filter a smooth read of a
-        // shrinking picture wants — the two levels either side of the wanted size
-        // mixed, so the climb across the frame shows no hard step where one level
-        // gives way to the next. The mag filter has no levels to mix, so it stays the
-        // plain one.
-        const linear = sampler?.filter === 'linear';
-        const magFilter = linear ? gl.LINEAR : gl.NEAREST;
-        const minFilter = laddered ? (linear ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST_MIPMAP_NEAREST) : magFilter;
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minFilter);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, magFilter);
-        const wrap = sampler ? WRAPS[sampler.wrap] : gl.CLAMP_TO_EDGE;
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+        // How a texture is read between its pixels is its sampler's. What the texture
+        // keeps is the plain read, for a shader that loads texels and binds no sampler,
+        // and how many levels it has, since a sampler that climbs a ladder reads black
+        // from a texture whose ladder is missing.
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, laddered ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        if (!laddered) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0);
         if (record.fboHandle !== null) {
           gl.bindFramebuffer(gl.FRAMEBUFFER, framebufferArena.resolve(record.fboHandle));
           gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
@@ -1275,12 +1299,13 @@ export function createWebGL2Backend(
         /** The texture this binding samples, by its handle: the record it binds is
          * `textures.get(indexOf(texture))` (item 87). */
         texture: ResourceHandle;
-        /** The GLSL sampler variable this binding feeds, which `getUniformLocation`
-         * looks up by name. It is a shader fact rather than resource identity — the
-         * `_group_G_binding_B` a translated shader declares its combined sampler
-         * under — so it is named from the binding's own group and binding, not from
-         * the resource the handle points at, which no longer carries a name (item 87). */
-        sampler: string;
+        /** How it is read, or null for a shader that only loads texels. */
+        sampler: WebGLSampler | null;
+        /** The GLSL variables this binding feeds. The name is a shader fact rather than
+         * resource identity, so it comes from the binding's own group and binding
+         * (item 87): `_group_G_binding_B`, and in a translated source the same name
+         * once for each stage that reads it, ending `_vs` or `_fs`. */
+        locations: WebGLUniformLocation[];
       }
       interface PassPlan {
         program: WebGLProgram;
@@ -1503,17 +1528,20 @@ export function createWebGL2Backend(
           );
         }
         const sampled: Sampled[] = spec.bindings
-          .filter((binding: BindingSpec) => binding.reads === 'sample')
+          .filter((binding: BindingSpec) => {
+            const resource = frame.resources[indexOf(binding.resource)];
+            return resource?.kind === 'texture' && readsOf(binding, resource) === 'sample';
+          })
           .map((binding, unit) => {
             const record = textures.get(indexOf(binding.resource));
             if (!record || !record.spec.use.includes('sample')) {
               throw new Error(`the frame for "${frame.id}" samples resource ${indexOf(binding.resource)}, which is no texture it reads`);
             }
-            // The texture is resolved by handle; the GL sampler uniform is bound by
-            // the GLSL variable name the shader declares it under, which is the
-            // binding's own `_group_G_binding_B` rather than the resource's identity
-            // (item 87).
-            return { unit, texture: binding.resource, sampler: `_group_${binding.group}_binding_${binding.binding}` };
+            const name = `_group_${binding.group}_binding_${binding.binding}`;
+            const locations = (translated ? [`${name}_vs`, `${name}_fs`] : [name])
+              .map((variable) => gl.getUniformLocation(compiled.program, variable))
+              .filter((location) => location !== null);
+            return { unit, texture: binding.resource, sampler: samplerOf(binding, spec), locations };
           });
         // A pass writing several colours draws through a framebuffer of its own
         // carrying all of them; one or none keeps the single-texture framebuffer or
@@ -1796,7 +1824,7 @@ export function createWebGL2Backend(
           //
           // Set every draw rather than once at build, because a context draws more
           // than one program and the two kinds of frame want opposite answers.
-          const topFirst = 'framebufferOrigin' in frame && frame.framebufferOrigin === 'top-left';
+          const topFirst = translated;
           gl.frontFace(topFirst ? gl.CW : gl.CCW);
           framebufferTopFirst = topFirst;
           // The surface every frame lands in, at the canvas's current size (item
@@ -1916,8 +1944,8 @@ export function createWebGL2Backend(
               const source = textures.get(indexOf(read.texture)) as TextureRecord;
               gl.activeTexture(gl.TEXTURE0 + read.unit);
               gl.bindTexture(gl.TEXTURE_2D, textureArena.resolve(source.handle));
-              const location = gl.getUniformLocation(plan.program, read.sampler);
-              if (location) gl.uniform1i(location, read.unit);
+              gl.bindSampler(read.unit, read.sampler);
+              for (const location of read.locations) gl.uniform1i(location, read.unit);
             }
             // The read-only storage buffers this pass reads (item 92), each bound
             // whole to the point its uniform-block form was linked at, so the shader

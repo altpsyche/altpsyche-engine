@@ -1537,7 +1537,7 @@ function textureFrame(size: { width: number; height: number } | { scale: number 
 }
 
 describe('a pass sampling a resident image (item 78)', () => {
-  const TEXTURE_MIN_FILTER = 0x2801;
+  const TEXTURE_MAG_FILTER = 0x2800;
   const TEXTURE_WRAP_S = 0x2802;
   const LINEAR = 0x2601;
   const REPEAT = 0x2901;
@@ -1568,10 +1568,10 @@ describe('a pass sampling a resident image (item 78)', () => {
   it('reads the image between its pixels the way its sampler says — smooth and tiling', () => {
     const { gl, backend } = backendOver();
     backend.program(textureFrame());
-    const params = gl.of('texParameteri');
-    // The sampler is linear and repeating, so the texture is built with a LINEAR
-    // min filter and a REPEAT wrap rather than the nearest/clamp default.
-    expect(params).toContainEqual(expect.objectContaining({ pname: TEXTURE_MIN_FILTER, param: LINEAR }));
+    const params = gl.of('samplerParameteri');
+    // The sampler is linear and repeating, and it is an object of its own rather than
+    // two settings on the texture, so another texture may be read another way.
+    expect(params).toContainEqual(expect.objectContaining({ pname: TEXTURE_MAG_FILTER, param: LINEAR }));
     expect(params).toContainEqual(expect.objectContaining({ pname: TEXTURE_WRAP_S, param: REPEAT }));
   });
 
@@ -1687,7 +1687,7 @@ describe('a pass sampling a laddered image (item 50)', () => {
   it('reads the ladder with the trilinear min filter a shrinking picture wants', () => {
     const { gl, backend } = backendOver();
     backend.program(mipsFrame());
-    const params = gl.of('texParameteri');
+    const params = gl.of('samplerParameteri');
     // The min filter mixes the two levels either side of the wanted size; the mag
     // filter has no levels to mix and stays the plain linear one.
     expect(params).toContainEqual(
@@ -1699,10 +1699,11 @@ describe('a pass sampling a laddered image (item 50)', () => {
   it('generates no ladder for a texture that carries none', () => {
     const { gl, backend } = backendOver();
     backend.program(mipsFrame({ mips: undefined }));
-    // A texture with no ladder keeps its one level and its plain min filter.
+    // A texture with no ladder says it has one level, since a sampler that climbs a
+    // ladder reads black from a texture that promises one and has none.
     expect(gl.of('generateMipmap')).toHaveLength(0);
-    const params = gl.of('texParameteri');
-    expect(params).toContainEqual(expect.objectContaining({ pname: TEXTURE_MIN_FILTER, param: LINEAR }));
+    const TEXTURE_MAX_LEVEL = 0x813d;
+    expect(gl.of('texParameteri')).toContainEqual(expect.objectContaining({ pname: TEXTURE_MAX_LEVEL, param: 0 }));
   });
 });
 

@@ -80,6 +80,7 @@ const CONSTANTS = {
   TEXTURE_MIN_FILTER: 0x2801,
   TEXTURE_MAG_FILTER: 0x2800,
   TEXTURE_WRAP_S: 0x2802,
+  TEXTURE_MAX_LEVEL: 0x813d,
   TEXTURE_WRAP_T: 0x2803,
   NEAREST: 0x2600,
   LINEAR: 0x2601,
@@ -209,7 +210,7 @@ export interface FakeGLCall {
 }
 
 /** The kinds of object a context hands out and takes back through a delete of its own. */
-export type GLObjectKind = 'buffer' | 'texture' | 'framebuffer' | 'renderbuffer' | 'program' | 'shader';
+export type GLObjectKind = 'buffer' | 'sampler' | 'texture' | 'framebuffer' | 'renderbuffer' | 'program' | 'shader';
 
 export interface FakeGL {
   canvas: HTMLCanvasElement;
@@ -295,6 +296,7 @@ export function createFakeGL({ context = true } = {}): FakeGL {
 
   const live: Record<GLObjectKind, Set<object>> = {
     buffer: new Set(),
+    sampler: new Set(),
     texture: new Set(),
     framebuffer: new Set(),
     renderbuffer: new Set(),
@@ -317,6 +319,7 @@ export function createFakeGL({ context = true } = {}): FakeGL {
    * attachment records the framebuffer it landed in and not only the point (item 21).
    * `null` is the canvas, which is what a real context calls framebuffer zero. */
   let framebuffers = 0;
+  let samplers = 0;
   let boundFramebuffer: number | null = null;
 
   /** Every uniform a program reports, flattened across its blocks in block order,
@@ -487,6 +490,16 @@ export function createFakeGL({ context = true } = {}): FakeGL {
       died('texture', held);
       record('deleteTexture');
     },
+    // A sampler object, which says how a texture bound to the same unit is read. The
+    // identity is carried so a test can say which sampler a unit was given.
+    createSampler: () => born('sampler', { sampler: samplers++ }),
+    deleteSampler: (held: object | null) => {
+      died('sampler', held);
+      record('deleteSampler');
+    },
+    samplerParameteri: (held: { sampler: number }, pname: number, param: number) =>
+      record('samplerParameteri', { sampler: held.sampler, pname, param }),
+    bindSampler: (unit: number, held: { sampler: number } | null) => record('bindSampler', { unit, sampler: held?.sampler ?? null }),
     bindTexture: (target: number) => record('bindTexture', { target }),
     activeTexture: (unit: number) => record('activeTexture', { unit }),
     texImage2D: (

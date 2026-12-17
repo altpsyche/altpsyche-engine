@@ -18,6 +18,7 @@ import type {
   ModuleHandle,
   PipelineHandle,
   ResourceHandle,
+  SamplerHandle,
   TextureHandle,
   VertexHandle,
 } from './handles.js';
@@ -336,6 +337,12 @@ export interface BindingSpec {
    * binding's rather than the resource's. Absent for a texture used one way and
    * for everything that is not a texture. */
   reads?: 'storage' | 'sample';
+  /** Which sampler this texture is read through, for a source whose language keeps the
+   * two as one variable. GLSL does, so a WebGL 2 frame says it here and
+   * `glslFrameOf` works it out from the WGSL it translated. WebGPU reads the pair off
+   * the shader and ignores this. Absent, a WebGL 2 texture is read through the first
+   * sampler its pipeline binds. */
+  sampler?: SamplerHandle;
   /** How this binding reaches its buffer, where the resource alone cannot say. A
    * buffer one stage writes and another only reads is bound under two
    * declarations, and a vertex stage may hold the read-only kind alone, so the

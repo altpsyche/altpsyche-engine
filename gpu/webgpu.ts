@@ -46,7 +46,7 @@ import type { FrameTraffic } from '../graph/types.js';
 import type { RendererOptions } from './renderer.js';
 import type { BufferHandle, ModuleHandle, VertexHandle } from '../graph/handles.js';
 import { indexOf } from '../graph/handles.js';
-import { followsFrame, sizeAt, sizeKey } from '../graph/refs.js';
+import { followsFrame, readsOf, sizeAt, sizeKey } from '../graph/refs.js';
 import { Arena } from '../resource/arena.js';
 import { refillBuffers } from '../resource/refill.js';
 import type { Handle, Range } from '../resource/arena.js';
@@ -1701,7 +1701,7 @@ function buildPipelines(
     // How the binding reads it wins over what the resource is used for, since
     // a texture used both ways says nothing on its own and the two kinds are
     // entries the card tells apart.
-    if ((at.reads ?? (resource.use.includes('storage') ? 'storage' : 'sample')) === 'storage') {
+    if (readsOf(at, resource) === 'storage') {
       return {
         binding: at.binding,
         visibility,

@@ -15,15 +15,20 @@
  * translation between two types.
  */
 import { uniformBindingOf } from '../wgsl-binding.js';
+import { samplersRead } from '../wgsl-samplers.js';
 import { pipelineHandle, uniform } from '../graph/handles.js';
+import type { SamplerHandle } from '../graph/handles.js';
+import type { BoundAt } from '../wgsl-samplers.js';
 import { resourceOf } from '../graph/types.js';
 import type {
+  BindingSpec,
   FrameGraph,
   GlslFrameGraph,
   RenderPipelineSpec,
   UniformResource,
   UniformSlot,
   WgslFrameGraph,
+  WgslRenderSource,
 } from '../graph/types.js';
 
 /** The name every one-pass shader's pipeline carries. Nothing reads it but the
@@ -313,6 +318,18 @@ export function glslFrame(id: string, vertex: string, fragment: string): FrameGr
   return frameOf(id, glslDescription(), { vertex, fragment });
 }
 
+/** A pipeline's bindings, each texture naming the sampler the source reads it through. */
+const withSamplers = (spec: RenderPipelineSpec, wgsl: WgslRenderSource['wgsl']): BindingSpec[] => {
+  const read = [...new Set([wgsl.fragment, wgsl.vertex])].flatMap(samplersRead);
+  const boundAt = (at: BoundAt) => spec.bindings.find((binding) => binding.group === at.group && binding.binding === at.binding);
+  return spec.bindings.map((binding) => {
+    if (binding.sampler !== undefined) return binding;
+    const pair = read.find(({ texture }) => boundAt(texture) === binding);
+    const sampler = pair && boundAt(pair.sampler);
+    return sampler ? { ...binding, sampler: sampler.resource as SamplerHandle } : binding;
+  });
+};
+
 /**
  * A WGSL frame turned into the GLSL frame a WebGL 2 device draws, reading the baked
  * GLSL translation off the source that carries it (`WgslModule.glsl`, keyed by
@@ -349,7 +366,8 @@ export function glslFrameOf(frame: WgslFrameGraph): GlslFrameGraph | null {
     // The bake is this pipeline's own `{ vertex; fragment }` pair now (item 103),
     // built per pipeline from the two entry points it ran; `glslFrameOf` reads the
     // two halves straight off it rather than looking each entry up in a shared map.
-    const bake = spec.source.glsl;
+    const source = spec.source as WgslRenderSource;
+    const bake = source.glsl;
     const vertexGlsl = bake?.vertex;
     const fragmentGlsl = bake?.fragment;
     // A stage the build refused to translate — a capability WebGL 2 withholds —
@@ -362,7 +380,7 @@ export function glslFrameOf(frame: WgslFrameGraph): GlslFrameGraph | null {
       vertex: { document: 'vertex', entry: 'main' },
       fragment: { document: 'fragment', entry: 'main' },
       // A GLSL program answers where each uniform block sits, so the shared uniform
-      // block's binding drops. Two kinds of binding must survive: a per-draw slice's
+      // block's binding drops. Three kinds of binding must survive: a per-draw slice's
       // (item 27/85), whose group and binding tell the per-draw block apart from the
       // shared one and whose `perDraw` size is one record's; and a read-only storage
       // buffer's (item 92/105), whose group and binding the WebGL 2 backend reads to
@@ -372,9 +390,14 @@ export function glslFrameOf(frame: WgslFrameGraph): GlslFrameGraph | null {
       // uniform. This is the last span of the WGSL-storage-buffer→GLSL bridge: the
       // bake (item 105) gives the shader, and keeping the binding gives the backend
       // the buffer to feed it.
-      bindings: spec.bindings.filter(
-        (binding) => binding.perDraw !== undefined || resourceOf(frame, binding.resource)?.kind === 'buffer'
-      ),
+      //
+      // The third is a texture's and a sampler's (item 31 step 4), whose group and
+      // binding are in the name the translated shader reads the pair under. Dropped, a
+      // frame reading two textures read whichever was bound last through both names.
+      bindings: withSamplers(spec, source.wgsl).filter((binding) => {
+        const kind = resourceOf(frame, binding.resource)?.kind;
+        return binding.perDraw !== undefined || (kind !== undefined && kind !== 'uniform');
+      }),
     });
   }
 

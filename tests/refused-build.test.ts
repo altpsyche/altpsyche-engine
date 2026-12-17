@@ -129,7 +129,7 @@ describe('a build WebGL 2 refuses', () => {
     renderer.draw(frameOver('glsl'), {});
     expect(gl.alive().texture).toBeGreaterThan(0);
     renderer.dispose();
-    expect(gl.alive()).toEqual({ buffer: 0, texture: 0, framebuffer: 0, renderbuffer: 0, program: 0, shader: 0 });
+    expect(gl.alive()).toEqual({ buffer: 0, sampler: 0, texture: 0, framebuffer: 0, renderbuffer: 0, program: 0, shader: 0 });
   });
 });
 

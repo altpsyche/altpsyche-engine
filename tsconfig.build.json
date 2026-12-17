@@ -38,6 +38,7 @@
     "shader-geometry.ts",
     "wgsl-pipelines.ts",
     "wgsl-binding.ts",
+    "wgsl-samplers.ts",
     "wgsl-layout.ts",
     "wgsl-references.ts"
   ],

@@ -22,9 +22,10 @@
  * resident resolution is the arena's and transient allocation is the executor's,
  * and neither is the graph's to perform.
  *
- * Imports only the handles, per §7 rule 1.
+ * Imports only the handles and the types of `graph/`, per §7 rule 1.
  */
 import type { BufferHandle, TextureHandle, TransientId } from './handles.js';
+import type { BindingSpec, TextureResource } from './types.js';
 
 /** A reference to a resource: either a resident one by its arena handle, or a
  * transient one by the id of the descriptor the graph declares it under. `H` is
@@ -61,6 +62,13 @@ export function sizeAt(
   }
   return { width: size.width, height: size.height };
 }
+
+/** How one binding reads its texture: what the binding says, or what the texture is used
+ * for where it says nothing. A texture a pass writes as storage is bound that way, and
+ * any other is sampled. Both backends ask here, so a binding that leaves it out is bound
+ * on both (item 31 step 4). */
+export const readsOf = (binding: Pick<BindingSpec, 'reads'>, texture: Pick<TextureResource, 'use'>): 'storage' | 'sample' =>
+  binding.reads ?? (texture.use.includes('storage') ? 'storage' : 'sample');
 
 /** Whether a size follows the frame, which is what makes a texture carrying
  * contents a contradiction: the contents arrive once and a frame-following

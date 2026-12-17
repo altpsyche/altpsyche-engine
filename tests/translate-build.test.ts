@@ -181,7 +181,7 @@ describe('the build-time translation path bakes GLSL and ships no translator', (
   it('no shipped source carries a translator: the bake is at build time', () => {
     // The library's published surface, named by tsconfig.build.json's include.
     const shippedDirs = ['graph', 'gpu', 'resource', 'pipeline', 'submit', 'toy', 'scene', 'host', 'trace'];
-    const shippedFiles = ['index.ts', 'shader-geometry.ts', 'wgsl-binding.ts', 'wgsl-layout.ts', 'wgsl-references.ts'];
+    const shippedFiles = ['index.ts', 'shader-geometry.ts', 'wgsl-binding.ts', 'wgsl-layout.ts', 'wgsl-references.ts', 'wgsl-samplers.ts'];
 
     const walk = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
