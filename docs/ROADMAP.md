@@ -4756,7 +4756,9 @@ before a driver is reached. This item makes that true.
 **Both hold as of 2026-12-17.** The first is 37 tests in `tests/refusal-reads-graph.test.ts`, one a preset and one a
 small frame, on both doubles; the corpus gate says the same on a real context, with its 7 skips each named. **The 21
 presets among those tests reach the WebGPU double alone**, read on 2026-12-17 under item 27: the frame that test builds
-carries no GLSL, so its WebGL 2 arm is skipped. The gate is what holds them there. For the
+carries no GLSL, so its WebGL 2 arm is skipped. The gate is what holds them there. **Closed the same day**: the test
+puts each preset's translation on its frame, through the function the gates use, so 14 of the 21 are built and drawn on
+the WebGL 2 double, and it names the 7 that are not. For the
 second: the depth test on the frame itself is refused by name, and formats, samplers, the clear, `timed`, `reads`,
 names, whole numbers and the shared rules are gone, each in its own commit.
 

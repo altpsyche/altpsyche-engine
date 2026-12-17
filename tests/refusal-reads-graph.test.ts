@@ -9,7 +9,7 @@ import { createFakeGL } from './support/fake-gl';
 import { createFakeGPU } from './support/fake-gpu';
 import { webgl2Attribute } from '../graph/webgl2-formats';
 import { CAPABILITY_FIXTURES } from '../fixtures/capability-fixtures';
-import { corpusFrame } from './support/fixture';
+import { corpusFrame, withBake } from './support/fixture';
 
 /**
  * `refusal` reads a capability off the graph that shows it, whatever `requires` says.
@@ -204,9 +204,21 @@ describe('the corpus, with nothing declared', () => {
  * makes for itself. What the pixels come to is `gates/agree.mjs`'s and the corpus's. */
 describe('a graph that refusal is silent about builds', () => {
   const FRAMES: [string, FrameGraph][] = [
-    ...CAPABILITY_FIXTURES.map((one) => [one.id, corpusFrame(one.id)] as [string, FrameGraph]),
+    ...CAPABILITY_FIXTURES.map((one) => [one.id, withBake(one.id, corpusFrame(one.id))] as [string, FrameGraph]),
     ...AGREEMENTS.map(({ name, frame }) => [name, frame] as [string, FrameGraph]),
   ];
+
+  // Built once with no GLSL on it, every preset here skipped its WebGL 2 half and passed.
+  // These are the seven `gates/corpus.mjs` skips too, so a name more is a preset that
+  // stopped being asked.
+  it('asks WebGL 2 about every preset but the seven with no path there', () => {
+    const capabilities = webgl2Capabilities(['EXT_color_buffer_float']);
+    const unasked = CAPABILITY_FIXTURES.map((one) => one.id).filter((id) => {
+      const frame = withBake(id, corpusFrame(id));
+      return refusal(frame, { backend: 'webgl2', capabilities }) !== null || !glslFrameOf(frame as WgslFrameGraph);
+    });
+    expect([...unasked].sort()).toEqual(['core-compute', 'core-depth', 'core-indirect', 'core-pairs', 'core-perdraw', 'core-report', 'core-state']);
+  });
 
   it.each(FRAMES)('%s', (_name, frame) => {
     const gpu = createFakeGPU();

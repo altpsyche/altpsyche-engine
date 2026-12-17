@@ -17,7 +17,7 @@
 //     carries neither the backends nor the fake device, on purpose, so a gate
 //     reading `dist` could not reach what it exists to measure.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,71 +121,13 @@ export async function loadFromRoot(module) {
 export async function loadCorpus() {
   const { frameOf } = await loadFromRoot('toy/frame.ts');
   const { uniformBlockOf } = await loadFromRoot('wgsl-layout.ts');
-  const { loadFixture } = await loadFromRoot('tests/support/fixture.ts');
+  const { loadFixture, withBake } = await loadFromRoot('tests/support/fixture.ts');
   const { CAPABILITY_FIXTURES } = await loadFromRoot('fixtures/capability-fixtures.ts');
-
-  // Every preset's source is WGSL; the GLSL ES 3.00 the build baked from it with
-  // naga (item 41) travels with that source here, keyed by entry point on each WGSL
-  // document's `glsl`, so a WebGPU-less device reaches WebGL 2 through the source
-  // rather than through a gate-local stitch (item 94). `naga` is a build-time tool
-  // never shipped (§17 decision 5), so this reads the bake it left.
-  const artifact = JSON.parse(
-    readFileSync(path.join(ROOT, 'fixtures', 'source', 'glsl', 'corpus.generated.json'), 'utf8')
-  );
 
   return CAPABILITY_FIXTURES.map((entry) => {
     const { description, code, generated } = loadFixture(entry.id);
 
-    // The baked GLSL for this preset, keyed by the entry point each stage baked, or
-    // an empty map where naga refused every stage. Attached to the WGSL documents so
-    // the translation rides the source; `glslFrameOf` reads it off there.
-    const baked = artifact.presets?.[entry.id]?.entries ?? {};
-    const glslBake = Object.fromEntries(
-      Object.entries(baked).map(([point, { glsl }]) => [point, glsl])
-    );
-    // The bake rides each render pipeline's own source now, collapsed to that
-    // pipeline's own `{ vertex; fragment }` pair (item 103): the pipeline that owns
-    // the source owns its translation, built from the two entry points it runs — the
-    // vertex the pipeline names (absent on a fullscreen frame) and its fragment — off
-    // the whole preset's entry-keyed bake. `glslFrameOf` reads the pair's two halves
-    // straight off there. A stage naga refused has no entry in `glslBake`, so its
-    // half is absent and `glslFrameOf` skips the frame by outcome.
-    const bakePair = (/** @type {any} */ spec) => {
-      const pair = {};
-      if (spec.vertex && glslBake[spec.vertex.entry] !== undefined) pair.vertex = glslBake[spec.vertex.entry];
-      if (glslBake[spec.fragment.entry] !== undefined) pair.fragment = glslBake[spec.fragment.entry];
-      return pair;
-    };
-    const hasBake = Object.keys(glslBake).length > 0;
-    // A frame is `translated` only when every pipeline is a render pipeline naming a
-    // vertex stage with both halves baked — the exact condition under which
-    // `glslFrameOf` returns a drawable frame (item 105). A fullscreen frame (no
-    // vertex), a compute pipeline, or a stage naga refused for a capability WebGL 2
-    // withholds leaves the frame partly baked, and a partly baked frame must not be
-    // routed to WebGL 2: `selectBackend` would pick a backend `glslFrameOf` then
-    // cannot build. Before item 105 gave core-material and core-draw-list a vertex
-    // bake, they baked only their fragment, so this was false and they were refused
-    // for a missing translation; with the vertex bake both stages are present and it
-    // is true. (The old test was `some bake exists`, which set it true for a
-    // fragment-only fullscreen frame that WebGL 2 cannot draw.)
-    const translated =
-      hasBake &&
-      description.pipelines.every(
-        (/** @type {any} */ spec) =>
-          spec.kind === 'render' &&
-          spec.vertex !== undefined &&
-          bakePair(spec).vertex !== undefined &&
-          bakePair(spec).fragment !== undefined
-      );
-    const described = hasBake
-      ? {
-          ...description,
-          pipelines: description.pipelines.map((/** @type {any} */ spec) =>
-            spec.kind === 'render' ? { ...spec, source: { ...spec.source, glsl: bakePair(spec) } } : spec
-          ),
-          translated,
-        }
-      : description;
+    const described = withBake(entry.id, description);
 
     // The bytes arrive keyed by the address a description sends a reader to, and a
     // frame wants them keyed by the resource that reads them, which is the

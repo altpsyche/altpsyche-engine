@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { FrameGraph } from '@altpsyche/engine';
+import type { FrameGraph, RenderPipelineSpec, WgslRenderSource } from '@altpsyche/engine';
 import { CAPABILITY_FIXTURES } from '../../fixtures/capability-fixtures';
 import { assembleFrame, declaredFrame, documentNames } from '../../index.js';
 import { generatedBytes, publishedFrame } from '../../fixtures/shader-content';
@@ -84,4 +84,33 @@ export function corpusFrame(id: FixtureName): FrameGraph {
   // any compute module — reads the one preset file, so each fetch key maps to `code`.
   const texts = new Map(documentNames(description).map((name) => [name, code]));
   return assembleFrame(id, description, texts, bytes);
+}
+
+/** Every preset's GLSL as `npm run translate` left it, keyed by preset and then by entry
+ * point. `naga` is a build-time tool that is never shipped, so this reads its output. */
+const bake = JSON.parse(
+  readFileSync(path.join(import.meta.dirname, '..', '..', 'fixtures', 'source', 'glsl', 'corpus.generated.json'), 'utf-8')
+) as { presets: Record<string, { entries: Record<string, { glsl: string }> }> };
+
+/** A preset's frame with its translation on it, the way a published one carries it, or
+ * the frame as it was where no stage of it would translate.
+ *
+ * Each render pipeline's source carries the pair of stages it runs. A stage `naga`
+ * refused leaves its half absent, and a fullscreen pipeline names no vertex stage and so
+ * has none. `translated` is said only where every pipeline has both halves, which is the
+ * condition `glslFrameOf` returns a frame on: said of a frame that is part baked,
+ * `selectBackend` would pick a backend that cannot build it. */
+export function withBake(id: FixtureName, frame: FrameGraph): FrameGraph {
+  const entries = bake.presets[id]?.entries ?? {};
+  if (Object.keys(entries).length === 0) return frame;
+  const pairOf = ({ vertex, fragment }: RenderPipelineSpec) => ({
+    ...(vertex && entries[vertex.entry] ? { vertex: entries[vertex.entry]!.glsl } : {}),
+    ...(entries[fragment.entry] ? { fragment: entries[fragment.entry]!.glsl } : {}),
+  });
+  const pipelines = frame.pipelines.map((spec) =>
+    spec.kind === 'render' ? { ...spec, source: { ...spec.source, glsl: pairOf(spec) } as WgslRenderSource } : spec
+  );
+  const whole = (glsl: WgslRenderSource['glsl']) => glsl?.vertex !== undefined && glsl.fragment !== undefined;
+  const translated = pipelines.every((spec) => spec.kind === 'render' && whole((spec.source as WgslRenderSource).glsl));
+  return { ...frame, pipelines, translated } as FrameGraph;
 }
